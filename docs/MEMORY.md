@@ -4,6 +4,11 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Player body-region expansion crash (`InDevReview`)
+Owner request; updated 2026-11-28 21:30 America/La_Paz. Removed intrinsic-height measurement and dependent fillMaxHeight from the failure/protection row in BodyRegionSection. Expanding a region composes IntegerField -> HudTextField -> AdaptiveSingleLineText -> BoxWithConstraints, which cannot answer intrinsic-size queries. Normal Row measurement retains weights, bottom alignment and existing mutations/read-only guards.
+Regression: four Compose scenarios navigate to CORPO as UserRole.USER and expand/collapse every canonical region at 360dp, in Standard/Cybergrunge and editable/read-only modes; first expanded region is captured per scenario. Added to CharacterSheetAccessInstrumentedTest, already selected by Adaptive UI runtime CI.
+Validation: focused connectedDevDebugAndroidTest attempted before production repair, but Gradle distribution download failed (network unreachable); no test executed, so RED/GREEN and local build/runtime remain unverified. No SDK/emulator available locally. Scoped diff check and mandatory cleanup passed. CI results will be recorded in the PR; no release/merge or physical-device acceptance is claimed.
+
 ### Admin field-update `ACCESS_DENIED` fixes, condition `summary` unification & admin Rules ACLs (`BACKLOG-024`, `InDevReview`)
 Updated: 2026-11-20 14:25 America/La_Paz on `main`.
 - **Nested-`null` `baseValue` & partial-convergence receipt fixes (`SparkFirestoreSyncEngine`, `SparkWireCodec`)**:
