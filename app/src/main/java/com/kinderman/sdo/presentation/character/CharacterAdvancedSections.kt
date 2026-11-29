@@ -276,6 +276,7 @@ internal fun BodyRegionSection(
         ChoiceField("Estado", region.state, BodyIntegrity.entries, enabled, display = { it.label }) { state ->
             updateRegion(region.copy(state = state))
         }
+        // Intrinsic height cannot measure the BoxWithConstraints inside the protection field.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

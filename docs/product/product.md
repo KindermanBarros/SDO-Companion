@@ -15,7 +15,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 
 | ID | Item | Requirements | Status |
 |---|---|---|---|
-| Owner bug request (2026-11-28) | Fix player crash when expanding body regions | [Memory](../MEMORY.md) | InDevReview; focused Compose regressions added, runtime CI pending |
+| Owner bug request (2026-11-28) | Fix player crash when expanding body regions | [Memory](../MEMORY.md) | InDevReview; PR #165 merged, Android checks passed; signed release requested |
 | BACKLOG-005 | Real-time shared battle grid in Session Mode | [Campaigns — CAMPAIGN-PLAN-004](requirements/campaigns.md#planned-changes) | ToDo |
 | BACKLOG-022 | Curate & verify `player_handbook_rules.json` in Biblioteca against canonical SDO rulebook | [Codex](requirements/codex.md) | InDevReview (1,853 atomic rules integrated) |
 | BACKLOG-023 | Commit-on-blur debouncing, pending intent coalescing & transitive conflict resolution audit/fixes | [Synchronization](requirements/synchronization.md) | InDevReview |
