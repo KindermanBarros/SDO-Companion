@@ -57,6 +57,49 @@ import org.junit.Test
 
 class SparkFirestoreSyncEngineTest {
 
+    @Test
+    fun playerCanRecoverLifeWithLegacyZeroStoredCeiling() = runBlocking {
+        val clock = MutableClock()
+        val store = InMemorySparkLocalStore()
+        val remote = InMemorySparkRemoteGateway(clock)
+        val engine = SparkFirestoreSyncEngine(
+            localStore = store, remoteGateway = remote,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            workScheduler = RecordingWorkScheduler(), clock = clock,
+            currentUidProvider = { "player-1" },
+        )
+        val user = session("player-1")
+        val character = Character(id = "sheet-1", ownerId = user.uid,
+            life = ResourceValue(current = 1, maximum = 0),
+            canonicalSchemaVersion = CURRENT_CHARACTER_SCHEMA_VERSION, dirty = false)
+        assertTrue(character.lifeMaximum > 1)
+        remote.seedFromCharacter(character.toRecord(), sheetRev = 1L)
+        engine.sync(user)
+        engine.applySessionCommand(user, character,
+            SessionCommand(idempotencyKey = "recover", type = SessionOperationType.RESOURCE,
+                resource = SessionResource.LIFE, amount = 1))
+        engine.drain(user.uid)
+        assertEquals(SheetIntentStatus.CONFIRMED.name,
+            store.getIntent(user.uid, "recover")?.status)
+        assertEquals(2, store.characters[character.id]?.life?.current)
+    }
+
+
+    @Test
+    fun playerCanApplyDamageToTheirOwnSheetInSession() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val user = session("player-1")
+        val character = baseSheet().copy(life = ResourceValue(10, 10))
+        remote.seedFromCharacter(character.toRecord(), sheetRev = 1L)
+        engine.sync(user)
+        engine.applySessionCommand(user, character, SessionCommand(idempotencyKey = "damage-own",
+            type = SessionOperationType.DAMAGE, amount = 1,
+            bodyRegion = com.kinderman.sdo.domain.model.BodyRegionSlot.Torso))
+        engine.drain(user.uid)
+        assertEquals(store.getIntent(user.uid, "damage-own")?.error, SheetIntentStatus.CONFIRMED.name,
+            store.getIntent(user.uid, "damage-own")?.status)
+    }
+
     private class MutableClock(var time: Long = 10_000L) : SparkClock {
         override fun nowMillis(): Long = time
     }
