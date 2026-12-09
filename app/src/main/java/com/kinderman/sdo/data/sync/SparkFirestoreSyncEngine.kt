@@ -679,7 +679,7 @@ class SparkFirestoreSyncEngine(
             } == true
             require(activeGm || command.type in setOf(
                 SessionOperationType.MONEY, SessionOperationType.RESOURCE,
-                SessionOperationType.DESTINY, SessionOperationType.HEAL,
+                SessionOperationType.DESTINY, SessionOperationType.HEAL, SessionOperationType.DAMAGE,
                 SessionOperationType.NOTE, SessionOperationType.CONDITION_ADD,
                 SessionOperationType.CONDITION_REMOVE, SessionOperationType.ABILITY_USE,
             ) || consume != null) {
@@ -2871,6 +2871,19 @@ class SparkFirestoreSyncEngine(
         )
         if (batches.isEmpty()) return null
         val allTargets = batches.flatMap { it.targets }
+        if (command.type in setOf(SessionOperationType.RESOURCE, SessionOperationType.HEAL,
+                SessionOperationType.DESTINY) && allTargets.all { it.kind == TargetKind.FIELD }) {
+            val first = allTargets.first()
+            return SheetIntent(
+                operationId = command.idempotencyKey, accountId = accountId, sheetId = before.id,
+                type = OperationType.PATCH_FIELDS, targetKey = first.canonicalTargetKey(),
+                targets = allTargets,
+                dependsOnOperationId = working.targetHeads[first.canonicalTargetKey()] ?: working.pendingCreateOpId,
+                baseRevision = first.expectedRevision, baseValueJson = first.baseValueJson.orEmpty(),
+                desiredPayloadJson = "", status = SheetIntentStatus.PENDING,
+                createdAt = createdAt, updatedAt = createdAt,
+            )
+        }
         // Atomic multi-effect session actions must fit within a single Spark transaction budget!
         validateAtomicSparkActionBudget(allTargets, command.label.ifBlank { command.type.name })
         val isItemConsume = command.type == SessionOperationType.ITEM_CONSUME ||
@@ -2990,6 +3003,7 @@ class SparkFirestoreSyncEngine(
         val key = resource.name.lowercase()
         val beforeRes = before.resourceValue(resource)
         val afterRes = after.resourceValue(resource)
+        if (beforeRes.maximum != afterRes.maximum) return null
         val delta = afterRes.current - beforeRes.current
         if (delta == 0) return null
         val rev = working.fieldRevisions["field:$key"] ?: 0L
