@@ -99,6 +99,7 @@ fun CharacterSheetScreen(
     onOpenJournal: (() -> Unit)? = null,
     fieldPresence: Map<String, String> = emptyMap(),
     onFieldFocus: (String, Boolean) -> Unit = { _, _ -> },
+    onImportAchievementIcon: (android.net.Uri, (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) -> Unit = { _, _ -> },
 ) {
     if (character == null || session == null) {
         MissingCharacterState(sessionAvailable = session != null, snackbarHost = snackbarHost, onBack = onBack)
@@ -369,6 +370,7 @@ fun CharacterSheetScreen(
                     editable = editable,
                     onChange = changeCharacter,
                     onOpenPhotoPicker = { if (editable) showPhotoPicker = true },
+                    onImportAchievementIcon = onImportAchievementIcon,
                     modifier = Modifier.padding(padding).fillMaxSize(),
                 )
             }
