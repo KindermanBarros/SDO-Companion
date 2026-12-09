@@ -26,7 +26,7 @@ import java.security.MessageDigest
         CampaignDeliveryRecord::class,
         CampaignAlertSettingsRecord::class,
     ],
-    version = 36,
+    version = 37,
     exportSchema = true,
 )
 @TypeConverters(CharacterConverters::class)
@@ -45,6 +45,12 @@ abstract class AppDatabase : RoomDatabase() {
         private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean =
             db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(tableName))
                 .use { cursor -> cursor.moveToFirst() }
+
+        val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE characters ADD COLUMN achievementsPayload TEXT NOT NULL DEFAULT ''")
+            }
+        }
 
         val MIGRATION_35_36 = object : Migration(35, 36) {
             override fun migrate(db: SupportSQLiteDatabase) {

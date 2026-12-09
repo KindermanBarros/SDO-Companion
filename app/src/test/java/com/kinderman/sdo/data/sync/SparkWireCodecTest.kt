@@ -847,7 +847,7 @@ class SparkWireCodecTest {
         val allowedFieldKeys = setOf(
             "name", "race", "subRace", "raceAttribute", "occupation", "height", "age", "sex", "size",
             "avatarPreset", "pathName", "pathMotto", "story", "agilityLimit", "creationStatus",
-            "itemCreationDraft", "migrationReviewPayload", "unrecognizedFieldsPayload", "canonicalBodyPayload",
+            "itemCreationDraft", "migrationReviewPayload", "unrecognizedFieldsPayload", "achievementsPayload", "canonicalBodyPayload",
             "activeModifiersPayload", "scopedItemCatalogPayload", "canonicalProgressionPayload",
             "transports", "familiars",
             "level", "creationStep", "creationRulesVersion", "creationCompletedAt",

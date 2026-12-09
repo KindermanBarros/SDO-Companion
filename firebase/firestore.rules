@@ -233,7 +233,7 @@ service cloud.firestore {
         fieldKey in [
           'name', 'race', 'subRace', 'raceAttribute', 'occupation', 'height', 'age', 'sex', 'size',
           'avatarPreset', 'pathName', 'pathMotto', 'story', 'agilityLimit', 'creationStatus',
-          'itemCreationDraft', 'migrationReviewPayload', 'unrecognizedFieldsPayload', 'canonicalBodyPayload',
+          'itemCreationDraft', 'migrationReviewPayload', 'unrecognizedFieldsPayload', 'achievementsPayload', 'canonicalBodyPayload',
           'activeModifiersPayload', 'scopedItemCatalogPayload', 'canonicalProgressionPayload',
           'transports', 'familiars'        ] && val is string && val.size() <= 250000
       ) || (
@@ -1306,7 +1306,11 @@ service cloud.firestore {
 
         function validSimpleSessionTarget(t, actionType) {
           return t is map && (
-            (actionType == 'NOTE' && (
+            (actionType == 'DAMAGE' && (
+              (t.kind == 'FIELD' && t.key == 'life' && t.op == 'DELTA' && t.get('delta', 0) < 0)
+              || (t.kind == 'FIELD' && t.key == 'canonicalBodyPayload' && t.op in ['CREATE', 'SET'])
+            ))
+            || (actionType == 'NOTE' && (
               (t.kind == 'ITEM' && t.itemId.matches('^note_.*') && t.op in ['CREATE', 'SET', 'TOMBSTONE'])
               || (t.kind == 'ITEM_FIELD' && t.itemId.matches('^note_.*') && t.op in ['CREATE', 'SET'])
             ))
@@ -1365,7 +1369,7 @@ service cloud.firestore {
             ? validAbilityUseAction(opData)
             : (isActiveGm || (
               n >= 1
-              && actionType in ['NOTE', 'CONDITION_ADD', 'CONDITION_REMOVE', 'RESOURCE']
+              && actionType in ['NOTE', 'CONDITION_ADD', 'CONDITION_REMOVE', 'RESOURCE', 'DAMAGE']
               && validSimpleSessionTarget(targets[0], actionType)
               && (n < 2 || validSimpleSessionTarget(targets[1], actionType))
               && (n < 3 || validSimpleSessionTarget(targets[2], actionType))

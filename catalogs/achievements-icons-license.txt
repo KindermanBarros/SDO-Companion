@@ -1,0 +1,5 @@
+Bundled achievement icons by Lorc, Game-icons.net.
+Source: https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc4/lorc
+License: Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+Each catalog entry identifies its source icon. Path data is rendered in theme colors.

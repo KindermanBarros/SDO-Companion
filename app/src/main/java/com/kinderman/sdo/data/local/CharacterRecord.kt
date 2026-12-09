@@ -124,6 +124,8 @@ data class CharacterRecord(
     val migrationReviewPayload: String = "",
     @ColumnInfo(defaultValue = "''")
     val unrecognizedFieldsJson: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val achievementsPayload: String = "",
     val canonicalAbilitiesPayload: String = "",
     val canonicalBodyPayload: String = "",
     val canonicalConditionsPayload: String = "",
@@ -258,6 +260,7 @@ fun CharacterRecord.toDomain(): Character {
     progression = decodedProgression,
     migrationReviews = runCatching { MigrationReviewCodec.decode(migrationReviewPayload) }.getOrDefault(emptyList()),
     unrecognizedFieldsJson = unrecognizedFieldsJson,
+    achievements = AchievementCodec.decode(achievementsPayload),
     progressionLifeBonus = progressionLifeBonus,
     progressionSanityBonus = progressionSanityBonus,
     progressionArcaneBonus = progressionArcaneBonus,
@@ -381,6 +384,7 @@ fun Character.toRecord(): CharacterRecord {
     canonicalSchemaVersion = canonicalSchemaVersion,
     migrationReviewPayload = MigrationReviewCodec.encode(migrationReviews),
     unrecognizedFieldsJson = unrecognizedFieldsJson,
+    achievementsPayload = AchievementCodec.encode(achievements),
     canonicalAbilitiesPayload = canonicalConverters.canonicalAbilitiesToString(abilitiesForPersistence()),
     canonicalBodyPayload = canonicalConverters.canonicalBodyToString(persistedBody).orEmpty(),
     canonicalConditionsPayload = canonicalConverters.canonicalConditionsToString(persistedConditions),
@@ -518,6 +522,7 @@ fun firestoreCharacterPatch(
     diff("canonicalSchemaVersion", before.canonicalSchemaVersion, after.canonicalSchemaVersion)
     diff("migrationReviewPayload", before.migrationReviewPayload, after.migrationReviewPayload)
     diff("unrecognizedFieldsPayload", before.unrecognizedFieldsJson, after.unrecognizedFieldsJson)
+    diff("achievementsPayload", before.achievementsPayload, after.achievementsPayload)
     diff("canonicalAbilitiesPayload", before.canonicalAbilitiesPayload, after.canonicalAbilitiesPayload)
     diff("canonicalBodyPayload", before.canonicalBodyPayload, after.canonicalBodyPayload)
     diff("canonicalConditionsPayload", before.canonicalConditionsPayload, after.canonicalConditionsPayload)
