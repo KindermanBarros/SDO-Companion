@@ -2921,12 +2921,24 @@ class SparkFirestoreSyncEngine(
                         val nextMap = jsonToPlainValue(target.valueJson) as? Map<*, *>
                         val prevCur = asInt(prevMap?.get("current"))
                         val nextCur = asInt(nextMap?.get("current"))
-                        if (prevCur != null && nextCur != null) {
+                        val prevMax = asInt(prevMap?.get("maximum"))
+                        val nextMax = asInt(nextMap?.get("maximum"))
+                        if (prevCur != null && nextCur != null && prevMax == nextMax) {
+                            val sessionRes = SessionResource.entries.firstOrNull {
+                                it.name.equals(target.key, ignoreCase = true)
+                            }
+                            val computedMax = if (target.key == "corruption") {
+                                100
+                            } else if (sessionRes != null) {
+                                maxOf(before.resourceMaximum(sessionRes), after.resourceMaximum(sessionRes), nextMax ?: 0)
+                            } else {
+                                nextMax ?: Int.MAX_VALUE
+                            }
                             target.copy(
                                 op = TargetOp.DELTA,
                                 delta = nextCur - prevCur,
                                 minValue = 0,
-                                maxValue = if (target.key == "corruption") 100 else asInt(nextMap?.get("maximum")) ?: Int.MAX_VALUE,
+                                maxValue = computedMax,
                             )
                         } else target
                     }
