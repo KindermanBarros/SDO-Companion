@@ -38,12 +38,20 @@ class AchievementsScreenTest(private val mode: SdoVisualMode) {
         val state = mutableStateOf(Character(id = "achievements", ownerId = "player", name = "Ayla"))
         compose.setContent {
             SdoTheme(SdoPreferences(visualMode = mode)) {
-                AchievementsScreen(listOf(state.value), state.value.id, { true }, {},
-                    { sheet, id -> state.value = sheet.copy(achievements = sheet.achievements.award(id, "player", 1)) },
-                    { sheet, id -> state.value = sheet.copy(achievements = sheet.achievements.feature(id)) },
-                    { sheet, name, description, icon -> state.value = sheet.copy(achievements = sheet.achievements.create(
-                        Achievement("custom-test", name, description, icon))) },
-                    { _, _ -> }, {})
+                AchievementsSheetPanel(
+                    character = state.value,
+                    editable = true,
+                    onAward = { id -> state.value = state.value.copy(achievements = state.value.achievements.award(id, "player", 1)) },
+                    onFeature = { id -> state.value = state.value.copy(achievements = state.value.achievements.feature(id)) },
+                    onCreate = { name, description, icon ->
+                        state.value = state.value.copy(
+                            achievements = state.value.achievements.create(
+                                Achievement("custom-test", name, description, icon),
+                            ),
+                        )
+                    },
+                    onImportIcon = { _, _ -> },
+                )
             }
         }
         compose.onNodeWithTag("achievements_screen").performScrollToNode(hasText("Conceder à ficha"))

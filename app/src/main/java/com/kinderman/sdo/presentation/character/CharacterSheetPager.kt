@@ -52,6 +52,17 @@ import com.kinderman.sdo.ui.TechCutDark
 import com.kinderman.sdo.ui.Void
 import kotlinx.coroutines.launch
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.kinderman.sdo.data.local.AchievementCodec
+import com.kinderman.sdo.domain.catalog.AchievementCatalog
+import com.kinderman.sdo.domain.model.Achievement
+import com.kinderman.sdo.domain.model.AchievementIcon
+import com.kinderman.sdo.presentation.achievements.achievementsSheetItems
+import com.kinderman.sdo.presentation.achievements.rememberAchievementsUiState
+import java.util.UUID
+
 internal enum class SheetPage(val code: String, val label: String) {
     PROFILE("01—03", "PERFIL"),
     APTITUDES("04—06", "APTIDÕES"),
@@ -65,6 +76,7 @@ internal enum class SheetPage(val code: String, val label: String) {
     FAMILIARS("15", "FAMILIARES"),
     NOTES("16", "ANOTAÇÕES"),
     HISTORY("17", "HISTÓRIA"),
+    ACHIEVEMENTS("18", "CONQUISTAS"),
 }
 
 @Composable
@@ -75,6 +87,7 @@ internal fun CharacterSheetPager(
     editable: Boolean,
     onChange: (Character) -> Unit,
     onOpenPhotoPicker: () -> Unit = {},
+    onImportAchievementIcon: (Uri, (AchievementIcon) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     saveError: String? = null,
 ) {
@@ -106,6 +119,7 @@ internal fun CharacterSheetPager(
                 editable = editable,
                 onChange = onChange,
                 onOpenPhotoPicker = onOpenPhotoPicker,
+                onImportAchievementIcon = onImportAchievementIcon,
                 scrollState = pageScrollStates[pageIndex],
                 saveError = saveError,
             )
@@ -227,10 +241,15 @@ private fun SheetPageContent(
     editable: Boolean,
     onChange: (Character) -> Unit,
     onOpenPhotoPicker: () -> Unit,
+    onImportAchievementIcon: (Uri, (AchievementIcon) -> Unit) -> Unit,
     scrollState: LazyListState,
     saveError: String?,
 ) {
     val compactCards = com.kinderman.sdo.ui.LocalSdoPreferences.current.compactCards
+    val achievementsUi = rememberAchievementsUiState(character)
+    val achievementSvgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportAchievementIcon(uri, achievementsUi.onIconSelected)
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = scrollState,
@@ -299,6 +318,49 @@ private fun SheetPageContent(
             SheetPage.HISTORY -> item("narrative") {
                 com.kinderman.sdo.ui.CollapsibleSection("História", "17") { NarrativeSection(character, editable, onChange) }
             }
+
+            SheetPage.ACHIEVEMENTS -> achievementsSheetItems(
+                character = character,
+                editable = editable,
+                ui = achievementsUi,
+                onAward = { id ->
+                    if (editable && (AchievementCatalog.find(id) != null || character.achievements.custom.any { it.id == id })) {
+                        runCatching {
+                            val next = character.achievements.award(id, session.uid, System.currentTimeMillis())
+                            AchievementCodec.encode(next)
+                            next
+                        }.onSuccess { onChange(character.copy(achievements = it)) }
+                    }
+                },
+                onFeature = { id ->
+                    if (editable) {
+                        runCatching {
+                            val next = character.achievements.feature(id)
+                            AchievementCodec.encode(next)
+                            next
+                        }.onSuccess { onChange(character.copy(achievements = it)) }
+                    }
+                },
+                onCreate = { name, description, icon ->
+                    if (editable) {
+                        runCatching {
+                            val credit = AchievementCatalog.entries.firstOrNull { it.icon == icon }?.credit.orEmpty()
+                            val next = character.achievements.create(
+                                Achievement(
+                                    id = "custom-${UUID.randomUUID()}",
+                                    name = name.trim(),
+                                    description = description.trim(),
+                                    icon = icon,
+                                    credit = credit,
+                                ),
+                            )
+                            AchievementCodec.encode(next)
+                            next
+                        }.onSuccess { onChange(character.copy(achievements = it)) }
+                    }
+                },
+                onLaunchSvgPicker = { achievementSvgPicker.launch(arrayOf("image/svg+xml", "application/octet-stream")) },
+            )
         }
     }
 }
