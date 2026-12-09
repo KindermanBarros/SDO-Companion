@@ -17,3 +17,8 @@ Active architecture (`protocolVersion = 2`, `schemaVersion = 2`) running 100% on
 | **Presence, Media & Grid** | Firestore `presence/{uid}_{connId}` (`<=120s` TTL); local full-res `localPhotoUri` + optional `<=64 KiB` `media/avatar` thumbnail; isolated RTDB `grid/{campaignId}/{gridId}` with RTDB-only `acl/{uid}`. |
 
 Deployment and migration procedures: [Firebase deploy](../../firebase-deploy.md).
+
+## Achievement state and Session ceiling repair (`BACKLOG-027`, `BACKLOG-028`)
+
+`fields/achievementsPayload` stores optional version-compatible achievement state with existing field revisions and owner/GM permissions. Empty or invalid payloads decode safely; writes are bounded below the Rules string limit.
+Session resource commands retain deltas when the stored ceiling matches the computed maximum. A stale or zero ceiling is repaired together with the current value using a revision-checked field SET, so valid recovery is accepted and concurrent updates surface a conflict. Spending, bounds, ownership, archive and lock policies remain enforced.

@@ -4,6 +4,15 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Nulvara achievements and sheet-card adornments (BACKLOG-027, InDevReview)
+Updated: 2026-12-08 22:56 America/La_Paz on lab/nulvara-achievements.
+- Direct owner request: deliver separately from deity PR #164; add an Achievements tab, at least 20 spoiler-free achievements in each of five rarities (100 total), preserve the 50 supplied achievements, unlock sheet-card icons, and support choosing a phone SVG during manual creation.
+- Owner confirmed self or GM awards, per-sheet ownership, and custom achievements with name, description and icon (including phone SVG). Owner authorized implementation and also requested fixing player Session value edits. Contract: [specification](current/achievements-spec.md).
+- Implemented the 100-entry catalog (`catalogs/achievements.json`, `schemaVersion = 1`), per-sheet typed state, Room v37 / Spark payload mapping, Firestore Rules coverage, owner/GM grants, a featured dashboard icon, custom creation and bounded monochrome SVG import. Original 50 entries are preserved; bundled monochrome paths credit Lorc / Game-icons.net, CC BY 3.0.
+- Session regression (`BACKLOG-028`, `InDevReview`): resource recovery rejected stale/zero stored ceilings despite a positive computed UI maximum. Reproduced RED, then repaired ceiling/current together with revision-checked SET; matching-ceiling operations retain DELTA semantics.
+- This branch starts from main (Room v36) and adds v37 for achievements. Deity PR #164 independently uses v37; its eventual integration requires migration/schema reconciliation rather than silently overwriting either schema.
+- Verification note: initial checks before the catalog `schemaVersion` alignment passed (186 domain tests, 192 Dev and 192 Prod app tests, Prod lint 0 errors, 65 Rules tests). Post-alignment local test reruns were intentionally omitted at explicit owner request to push the PR immediately and monitor GitHub Actions CI, with device install on the owner's phone. No production deployment or automated end-to-end acceptance claimed.
+
 ### Player body-region expansion crash (`InDevReview`)
 Owner request; updated 2026-11-28 21:30 America/La_Paz. Removed intrinsic-height measurement and dependent fillMaxHeight from the failure/protection row in BodyRegionSection. Expanding a region composes IntegerField -> HudTextField -> AdaptiveSingleLineText -> BoxWithConstraints, which cannot answer intrinsic-size queries. Normal Row measurement retains weights, bottom alignment and existing mutations/read-only guards.
 Regression: four Compose scenarios navigate to CORPO as UserRole.USER and expand/collapse every canonical region at 360dp, in Standard/Cybergrunge and editable/read-only modes; first expanded region is captured per scenario. Added to CharacterSheetAccessInstrumentedTest, already selected by Adaptive UI runtime CI.

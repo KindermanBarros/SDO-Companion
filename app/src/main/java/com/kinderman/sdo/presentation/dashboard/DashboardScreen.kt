@@ -1184,6 +1184,12 @@ private fun CharacterAccessCard(
                         color = MaterialTheme.colorScheme.primary,
                         style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     )
+                    val featuredAchievement = (com.kinderman.sdo.domain.catalog.AchievementCatalog.entries + character.achievements.custom)
+                        .firstOrNull { entry -> entry.id == character.achievements.featuredId &&
+                            character.achievements.awards.any { award -> award.achievementId == entry.id } }
+                    if (featuredAchievement != null) {
+                        com.kinderman.sdo.ui.AchievementEmblem(featuredAchievement.icon, featuredAchievement.name)
+                    }
                     Text(
                         listOf(character.race, character.occupation)
                             .filter(String::isNotBlank)

@@ -402,6 +402,7 @@ data class Character(
     val canonicalSchemaVersion: Int = CURRENT_CHARACTER_SCHEMA_VERSION,
     val migrationReviews: List<NeedsReview> = emptyList(),
     val unrecognizedFieldsJson: String = "",
+    val achievements: CharacterAchievements = CharacterAchievements(),
     val progressionLifeBonus: Int = 0,
     val progressionSanityBonus: Int = 0,
     val progressionArcaneBonus: Int = 0,

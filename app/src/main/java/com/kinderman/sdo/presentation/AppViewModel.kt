@@ -402,6 +402,65 @@ class AppViewModel(
         save(character.withItemInventoryState(itemId, state))
     }
 
+    fun awardAchievement(character: Character, id: String) = updateAchievements(character) { state, actor ->
+        require(com.kinderman.sdo.domain.catalog.AchievementCatalog.find(id) != null ||
+            state.custom.any { it.id == id })
+        state.award(id, actor, System.currentTimeMillis())
+    }
+
+    fun featureAchievement(character: Character, id: String?) = updateAchievements(character) { state, _ ->
+        state.feature(id)
+    }
+
+    fun createAchievement(character: Character, name: String, description: String,
+        icon: com.kinderman.sdo.domain.model.AchievementIcon) = updateAchievements(character) { state, _ ->
+        state.create(com.kinderman.sdo.domain.model.Achievement(
+            id = "custom-${java.util.UUID.randomUUID()}", name = name.trim(),
+            description = description.trim(), icon = icon,
+            credit = com.kinderman.sdo.domain.catalog.AchievementCatalog.entries.firstOrNull { it.icon == icon }?.credit.orEmpty()))
+    }
+
+    private fun updateAchievements(character: Character,
+        update: (com.kinderman.sdo.domain.model.CharacterAchievements, String) -> com.kinderman.sdo.domain.model.CharacterAchievements) {
+        val session = currentSession.value ?: return
+        val latest = characters.value.firstOrNull { it.id == character.id } ?: return
+        runCatching {
+            val gm = campaigns.value.any { it.id == latest.campaignId && it.ownerId == session.uid }
+            require(com.kinderman.sdo.domain.policy.CharacterAccessPolicy.canEdit(session, latest, gm))
+            val next = update(latest.achievements, session.uid)
+            com.kinderman.sdo.data.local.AchievementCodec.encode(next)
+            latest.copy(achievements = next)
+        }.onSuccess(::save).onFailure { _message.value = userMessage(it, "Falha ao salvar conquista") }
+    }
+
+    fun importAchievementIcon(context: android.content.Context, uri: android.net.Uri,
+        onImported: (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) {
+        scope.launch {
+            try {
+                val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    require(uri.scheme == "content")
+                    val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(4096)
+                        while (output.size() <= com.kinderman.sdo.data.media.AchievementSvgParser.MAX_BYTES) {
+                            val count = it.read(buffer, 0, minOf(buffer.size,
+                                com.kinderman.sdo.data.media.AchievementSvgParser.MAX_BYTES + 1 - output.size()))
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    com.kinderman.sdo.data.media.AchievementSvgParser.parse(bytes)
+                }
+                onImported(icon)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _message.value = context.getString(com.kinderman.sdo.R.string.achievement_svg_error)
+            }
+        }
+    }
+
     fun applySessionCommand(character: Character, command: SessionCommand) {
         if (!ensureSheetMutation(character)) return
         val session = currentSession.value ?: return

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
@@ -73,7 +74,7 @@ import com.kinderman.sdo.ui.SdoPreferences
 import com.kinderman.sdo.ui.SdoTextButton
 import kotlinx.coroutines.delay
 
-private enum class AppSurface { DASHBOARD, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, SETTINGS }
+private enum class AppSurface { DASHBOARD, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, ACHIEVEMENTS, SETTINGS }
 
 @Composable
 fun SdoApp(
@@ -291,6 +292,7 @@ fun SdoApp(
                     if (canOpenHistorian) add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { navigate(AppSurface.HISTORIAN) })
                     add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { navigate(AppSurface.SETTINGS) })
                     add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { navigate(AppSurface.LIBRARY) })
+                    add(SdoNavigationItem(stringResource(R.string.achievements_title), surface == AppSurface.ACHIEVEMENTS, Icons.Default.Star) { navigate(AppSurface.ACHIEVEMENTS) })
                 })
                 Column(Modifier.weight(1f).fillMaxSize()) {
                 Row(
@@ -531,6 +533,20 @@ fun SdoApp(
                     )
                 }
 
+                AppSurface.ACHIEVEMENTS -> com.kinderman.sdo.presentation.achievements.AchievementsScreen(
+                    characters = characters, selectedId = selectedId,
+                    canEdit = { target ->
+                        val targetCampaign = campaigns.firstOrNull { it.id == target.campaignId }
+                        val gm = appSession?.isAdmin == true || targetCampaign?.ownerId == appSession?.uid
+                        !sheetReadOnlyOffline && (targetCampaign?.isArchived != true || appSession?.isAdmin == true) &&
+                            (gm || (target.ownerId == appSession?.uid && target.lockType != com.kinderman.sdo.domain.model.CharacterLock.HISTORIAN))
+                    },
+                    onSelect = { selectedId = it }, onAward = appViewModel::awardAchievement,
+                    onFeature = appViewModel::featureAchievement, onCreate = appViewModel::createAchievement,
+                    onImport = { uri, callback -> appViewModel.importAchievementIcon(activity.applicationContext, uri, callback) },
+                    onBack = { goBack() },
+                )
+
                 AppSurface.SETTINGS -> SettingsScreen(
                     preferences = preferences,
                     onPreferencesChange = onPreferencesChange,
@@ -545,6 +561,7 @@ fun SdoApp(
                     if (canOpenHistorian) add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { navigate(AppSurface.HISTORIAN) })
                     add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { navigate(AppSurface.SETTINGS) })
                     add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { navigate(AppSurface.LIBRARY) })
+                    add(SdoNavigationItem(stringResource(R.string.achievements_title), surface == AppSurface.ACHIEVEMENTS, Icons.Default.Star) { navigate(AppSurface.ACHIEVEMENTS) })
                 })
             }
             }
