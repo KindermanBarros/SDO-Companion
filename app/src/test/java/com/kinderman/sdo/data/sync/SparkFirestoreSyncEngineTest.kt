@@ -100,6 +100,25 @@ class SparkFirestoreSyncEngineTest {
             store.getIntent(user.uid, "damage-own")?.status)
     }
 
+    @Test
+    fun savingFeaturedAchievementPreservesAdornmentInProjectedCharacter() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val user = session("player-1")
+        val character = baseSheet()
+        remote.seedFromCharacter(character.toRecord(), sheetRev = 1L)
+        engine.sync(user)
+        val achievementId = com.kinderman.sdo.domain.catalog.AchievementCatalog.entries.first().id
+        val updated = character.copy(
+            achievements = character.achievements
+                .award(achievementId, user.uid, 123L)
+                .feature(achievementId),
+        )
+        engine.save(user, updated.copy(editingBase = character))
+        assertEquals(achievementId, store.getCharacter(character.id)?.toDomain()?.achievements?.featuredId)
+        engine.drain(user.uid)
+        assertEquals(achievementId, store.getCharacter(character.id)?.toDomain()?.achievements?.featuredId)
+    }
+
     private class MutableClock(var time: Long = 10_000L) : SparkClock {
         override fun nowMillis(): Long = time
     }
