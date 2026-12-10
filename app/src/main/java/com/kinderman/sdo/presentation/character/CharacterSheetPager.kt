@@ -312,7 +312,7 @@ private fun SheetPageContent(
 ) {
     val compactCards = com.kinderman.sdo.ui.LocalSdoPreferences.current.compactCards
     val conceptual = character.derivedDivineEffects().usesConceptualPillars
-    val showDivineInProfile = !conceptual && (canChangeAscension || character.divineAscension.tier != com.kinderman.sdo.domain.model.DivineTier.MORTAL)
+    val showDivineInProfile = !conceptual && canChangeAscension
     val achievementsUi = rememberAchievementsUiState(character)
     val achievementSvgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAchievementIcon(uri, achievementsUi.onIconSelected)
@@ -358,6 +358,8 @@ private fun SheetPageContent(
             SheetPage.PROFILE -> {
                 item("hero") { SheetHero(character, session, saveError, editable = editable, onOpenPhotoPicker = onOpenPhotoPicker) }
                 item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
+                item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", "02") { ResourceSection(character, editable, onChange) } }
+                item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", "03") { TraitSection(character, editable, onChange) } }
                 if (showDivineInProfile) {
                     item("divine_profile") {
                         CharacterDivineSection(
@@ -371,8 +373,6 @@ private fun SheetPageContent(
                         )
                     }
                 }
-                item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", "02") { ResourceSection(character, editable, onChange) } }
-                item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", "03") { TraitSection(character, editable, onChange) } }
             }
 
             SheetPage.APTITUDES -> {
