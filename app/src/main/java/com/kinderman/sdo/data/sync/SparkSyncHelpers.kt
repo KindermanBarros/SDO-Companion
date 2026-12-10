@@ -420,6 +420,11 @@ internal fun applyExtendedTargetProjection(
             "unrecognizedFieldsPayload" -> {
                 character.copy(unrecognizedFieldsJson = plain?.toString().orEmpty())
             }
+            "achievementsPayload" -> {
+                val payload = plain?.toString().orEmpty()
+                val rec = character.toRecord().copy(achievementsPayload = payload).toDomain()
+                character.copy(achievements = rec.achievements)
+            }
             "itemCreationDraft" -> {
                 val payload = plain?.toString().orEmpty()
                 character.copy(itemCreationDraft = sharedConverters.stringToItemCreationDraft(payload))
