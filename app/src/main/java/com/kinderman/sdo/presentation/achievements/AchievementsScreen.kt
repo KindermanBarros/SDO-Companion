@@ -406,22 +406,7 @@ internal fun LazyListScope.achievementsSheetItems(
                     Text(stringResource(R.string.achievement_award))
                 }
             }
-            if (entry.credit.isNotBlank()) {
-                SdoMetadataText(
-                    text = entry.credit,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
         }
-    }
-
-    item("achievements_credits") {
-        SdoMetadataText(
-            text = stringResource(R.string.achievement_credits),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-        )
     }
 }
 

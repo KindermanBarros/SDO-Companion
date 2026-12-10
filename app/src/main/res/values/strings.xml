@@ -112,5 +112,4 @@
     <string name="achievement_legendary">Lendária</string>
     <string name="achievement_svg_error">SVG inválido ou não suportado. Use um SVG monocromático de até 32 KiB, com viewBox e caminhos, sem imagens ou efeitos.</string>
     <string name="achievement_svg_hint">SVG de até 32 KiB, com viewBox e caminhos. O ícone será exibido nas cores do tema.</string>
-    <string name="achievement_credits">Ícones: Lorc / Game-icons.net — CC BY 3.0. https://game-icons.net · https://creativecommons.org/licenses/by/3.0/</string>
 </resources>
