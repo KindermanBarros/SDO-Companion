@@ -2,6 +2,8 @@ package com.kinderman.sdo.domain.model
 
 import kotlinx.serialization.Serializable
 
+const val DIVINE_VESSEL_LINK_ID = "receptaculo-fisico"
+
 @Serializable
 enum class DivineLinkKind(val capacityCost: Int) { ANCHOR(1), AVATAR(2) }
 
@@ -127,6 +129,94 @@ fun Character.changePermanentDivinePillar(
     ).settleDivineLinks(sceneId)
 }
 
+fun Character.isConceptualDeity(): Boolean = derivedDivineEffects().usesConceptualPillars
+
+/** A deity's physical Receptáculo is valid only while alive (PV > 0) and the deity is ACTIVE. */
+fun Character.isVesselAlive(): Boolean =
+    life.current > 0 && divineRuntime.divineFate == DivineFate.ACTIVE
+
+/** True when tactical Receptáculo mechanics apply (always true for tactical tiers). */
+fun Character.isVesselOperational(): Boolean =
+    !isConceptualDeity() || (divineRuntime.vesselActive && isVesselAlive())
+
+/** True when Receptáculo tactical sheet tabs should be visible. */
+fun Character.showsVesselTabs(): Boolean =
+    !isConceptualDeity() || (isVesselOperational() && !divineRuntime.hideVesselTabs)
+
+fun Character.withHideVesselTabs(hidden: Boolean): Character =
+    copy(divineRuntime = divineRuntime.copy(hideVesselTabs = hidden))
+
+/**
+ * Activates or deactivates the deity's physical Receptáculo (counts as an Avatar link, cost 2).
+ * Activation requires the physical body to be alive (PV > 0) and the deity ACTIVE.
+ */
+fun Character.withVesselActive(active: Boolean, sceneId: String = "cena-atual"): Character {
+    if (!isConceptualDeity()) return this
+    if (!active) {
+        return copy(
+            divineRuntime = divineRuntime.copy(
+                vesselActive = false,
+                links = divineRuntime.links.filterNot { it.id == DIVINE_VESSEL_LINK_ID },
+            ),
+        )
+    }
+    require(isVesselAlive()) {
+        "O Receptáculo só pode ser ativado enquanto o corpo físico estiver vivo (PV > 0) e a deidade ativa."
+    }
+    val withLink = withDivineLink(
+        DivineLink(id = DIVINE_VESSEL_LINK_ID, kind = DivineLinkKind.AVATAR, active = true),
+        sceneId,
+    )
+    val linkSurvived = withLink.divineRuntime.links.any { it.id == DIVINE_VESSEL_LINK_ID && it.active }
+    require(linkSurvived) {
+        "Capacidade de Presença insuficiente para sustentar o Receptáculo (custo 2)."
+    }
+    return withLink.copy(divineRuntime = withLink.divineRuntime.copy(vesselActive = true))
+}
+
+fun Character.withAddedDivinePassive(passive: DivinePassiveCapability): Character {
+    val clean = passive.copy(
+        id = passive.id.ifBlank { java.util.UUID.randomUUID().toString() },
+        name = passive.name.trim(),
+        description = passive.description.trim(),
+        trigger = passive.trigger.trim(),
+        limitation = passive.limitation.trim(),
+    )
+    require(clean.name.isNotBlank() && clean.description.isNotBlank()) {
+        "Informe nome e efeito da Passiva Divina."
+    }
+    return copy(
+        divineAscension = divineAscension.copy(
+            passiveCapabilities = divineAscension.passiveCapabilities + clean,
+        ),
+    )
+}
+
+fun Character.withUpdatedDivinePassive(passive: DivinePassiveCapability): Character {
+    val clean = passive.copy(
+        name = passive.name.trim(),
+        description = passive.description.trim(),
+        trigger = passive.trigger.trim(),
+        limitation = passive.limitation.trim(),
+    )
+    require(clean.name.isNotBlank() && clean.description.isNotBlank()) {
+        "Informe nome e efeito da Passiva Divina."
+    }
+    return copy(
+        divineAscension = divineAscension.copy(
+            passiveCapabilities = divineAscension.passiveCapabilities.map {
+                if (it.id == clean.id) clean else it
+            },
+        ),
+    )
+}
+
+fun Character.withRemovedDivinePassive(passiveId: String): Character = copy(
+    divineAscension = divineAscension.copy(
+        passiveCapabilities = divineAscension.passiveCapabilities.filterNot { it.id == passiveId },
+    ),
+)
+
 /** Defeat and sealing never imply death. Vulnerability IDs attest GM-established fiction. */
 fun Character.withDivineFate(
     fate: DivineFate,
@@ -134,11 +224,16 @@ fun Character.withDivineFate(
     establishedVulnerabilityId: String = "",
 ): Character {
     if (divineFateValidationError(fate, causeId, establishedVulnerabilityId) != null) return this
+    val vesselRemainsActive = if (fate == DivineFate.ACTIVE) divineRuntime.vesselActive else false
+    val nextLinks = when (fate) {
+        DivineFate.SEALED -> divineRuntime.links.map { it.copy(active = false) }
+        DivineFate.DEFEATED -> divineRuntime.links.filterNot { it.id == DIVINE_VESSEL_LINK_ID }
+        else -> divineRuntime.links
+    }
     return copy(divineRuntime = divineRuntime.copy(
         divineFate = fate,
-        links = if (fate == DivineFate.SEALED) {
-            divineRuntime.links.map { it.copy(active = false) }
-        } else divineRuntime.links,
+        vesselActive = vesselRemainsActive,
+        links = nextLinks,
         divineFateCauseIds = divineRuntime.divineFateCauseIds + causeId,
     ))
 }

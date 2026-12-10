@@ -110,10 +110,35 @@ data class DivineMark(
 }
 
 @Serializable
+enum class DivinePassiveCategory(val label: String) {
+    DIVINE_SENSE("Sentido Divino"),
+    DOMAIN_AUTHORITY("Autoridade de Domínio"),
+    SANCTUARY_LAW("Lei do Santuário"),
+    CONCEPTUAL_IMMUNITY("Imunidade Conceitual"),
+    PRESENCE_SOVEREIGNTY("Soberania de Presença"),
+    MARK_ECHO("Marca / Eco"),
+}
+
+@Serializable
+enum class DivinePassiveScope(val label: String) {
+    ALWAYS_ACTIVE("Sempre Ativa"),
+    NEAR_ANCHOR("Perto de Âncora"),
+    IN_SANCTUARY("No Santuário"),
+    VESSEL_ACTIVE("Com Receptáculo Ativo"),
+    ON_TRIGGER("Por Gatilho"),
+}
+
+@Serializable
 data class DivinePassiveCapability(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
     val description: String = "",
+    val pillar: DivinePillarKind = DivinePillarKind.DOMINIO,
+    val category: DivinePassiveCategory = DivinePassiveCategory.DOMAIN_AUTHORITY,
+    val scope: DivinePassiveScope = DivinePassiveScope.ALWAYS_ACTIVE,
+    val trigger: String = "",
+    val limitation: String = "",
+    val presetId: String = "",
 )
 
 @Serializable
@@ -198,6 +223,8 @@ data class CharacterDivineRuntime(
     val pillarMilestoneIds: Set<String> = emptySet(),
     val linkScenePayments: Map<String, Int> = emptyMap(),
     val divineFate: DivineFate = DivineFate.ACTIVE,
+    val vesselActive: Boolean = true,
+    val hideVesselTabs: Boolean = false,
     val divineFateCauseIds: Set<String> = emptySet(),
     val ascensionDraft: DivineAscensionDraft? = null,
 )

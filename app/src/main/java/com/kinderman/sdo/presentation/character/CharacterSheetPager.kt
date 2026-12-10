@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.R
 import com.kinderman.sdo.domain.model.derivedDivineEffects
+import com.kinderman.sdo.domain.model.showsVesselTabs
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.domain.model.Character
@@ -56,17 +57,20 @@ import com.kinderman.sdo.ui.TechCutDark
 import com.kinderman.sdo.ui.Void
 import kotlinx.coroutines.launch
 
-internal enum class SheetPage(val code: String, val label: String) {
-    PROFILE("01—03", "PERFIL"),
-    APTITUDES("04—06", "APTIDÕES"),
-    PATH("07", "CAMINHO"),
-    POWERS("08", "PODERES"),
-    MYSTIC("09", "MÍSTICO"),
-    INVENTORY("10", "INVENTÁRIO"),
-    BODY("11—12", "CORPO"),
-    RECORD("13", "ESTADO"),
-    TRANSPORT("14", "TRANSPORTE"),
-    FAMILIARS("15", "FAMILIARES"),
+internal enum class SheetPage(val code: String, val label: String, val isVesselTab: Boolean = false) {
+    DIVINE_ESSENCE("01", "ESSÊNCIA DIVINA"),
+    DIVINE_ACTS_LINKS("02", "ATOS E VÍNCULOS"),
+    DIVINE_PASSIVES("03", "PASSIVAS DIVINAS"),
+    PROFILE("01—03", "PERFIL", isVesselTab = true),
+    APTITUDES("04—06", "APTIDÕES", isVesselTab = true),
+    PATH("07", "CAMINHO", isVesselTab = true),
+    POWERS("08", "PODERES", isVesselTab = true),
+    MYSTIC("09", "MÍSTICO", isVesselTab = true),
+    INVENTORY("10", "INVENTÁRIO", isVesselTab = true),
+    BODY("11—12", "CORPO", isVesselTab = true),
+    RECORD("13", "ESTADO", isVesselTab = true),
+    TRANSPORT("14", "TRANSPORTE", isVesselTab = true),
+    FAMILIARS("15", "FAMILIARES", isVesselTab = true),
     NOTES("16", "ANOTAÇÕES"),
     HISTORY("17", "HISTÓRIA"),
 }
@@ -86,10 +90,11 @@ internal fun CharacterSheetPager(
     characters: List<Character> = emptyList(),
 ) {
     val conceptual = character.derivedDivineEffects().usesConceptualPillars
-    key(character.id, conceptual) {
+    val showVesselTabs = character.showsVesselTabs()
+    key(character.id, conceptual, showVesselTabs) {
         CharacterSheetPages(
             character, session, catalog, characters, editable, onChange, onOpenPhotoPicker,
-            modifier, saveError, canChangeAscension, conceptual, patronPresenca,
+            modifier, saveError, canChangeAscension, conceptual, showVesselTabs, patronPresenca,
         )
     }
 }
@@ -107,15 +112,24 @@ private fun CharacterSheetPages(
     saveError: String?,
     canChangeAscension: Boolean,
     conceptual: Boolean,
+    showVesselTabs: Boolean,
     patronPresenca: Int?,
 ) {
     val pages = if (conceptual) {
-        listOf(
-            SheetPage.PROFILE, SheetPage.POWERS, SheetPage.MYSTIC, SheetPage.INVENTORY,
-            SheetPage.RECORD, SheetPage.NOTES, SheetPage.HISTORY,
-        )
+        buildList {
+            add(SheetPage.DIVINE_ESSENCE)
+            add(SheetPage.DIVINE_ACTS_LINKS)
+            add(SheetPage.DIVINE_PASSIVES)
+            if (showVesselTabs) {
+                addAll(SheetPage.entries.filter { it.isVesselTab })
+            }
+            add(SheetPage.NOTES)
+            add(SheetPage.HISTORY)
+        }
     } else {
-        SheetPage.entries
+        SheetPage.entries.filterNot {
+            it == SheetPage.DIVINE_ESSENCE || it == SheetPage.DIVINE_ACTS_LINKS || it == SheetPage.DIVINE_PASSIVES
+        }
     }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val pageScrollStates = pages.map { rememberLazyListState() }
@@ -126,6 +140,7 @@ private fun CharacterSheetPages(
         SheetPageNavigator(
             pages = pages,
             currentPage = pagerState.currentPage,
+            conceptual = conceptual,
             menuExpanded = pageMenu,
             onMenuExpandedChange = { pageMenu = it },
             onNavigate = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
@@ -180,11 +195,15 @@ private fun CharacterSheetPages(
 private fun SheetPageNavigator(
     pages: List<SheetPage>,
     currentPage: Int,
+    conceptual: Boolean = false,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onNavigate: (Int) -> Unit,
 ) {
     val page = pages[currentPage]
+    fun displayLabel(option: SheetPage): String =
+        if (conceptual && option.isVesselTab) "RECEPTÁCULO // ${option.label}" else option.label
+    val navAccent = if (conceptual && !page.isVesselTab) DivineGoldAccent else MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -223,7 +242,7 @@ private fun SheetPageNavigator(
                         AdaptiveSingleLineText(page.code, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, minimumSize = 8.sp, color = MaterialTheme.colorScheme.onPrimary)
                     }
                     Column(Modifier.weight(1f)) {
-                        AdaptiveSingleLineText(page.label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, minimumSize = 10.sp)
+                        AdaptiveSingleLineText(displayLabel(page), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, minimumSize = 10.sp)
                         AdaptiveSingleLineText(
                             "SEÇÃO ${currentPage + 1} DE ${pages.size}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,7 +250,7 @@ private fun SheetPageNavigator(
                             minimumSize = 7.sp,
                         )
                     }
-                    Icon(Icons.Default.ExpandMore, "Escolher seção", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.ExpandMore, "Escolher seção", tint = navAccent)
                 }
                 androidx.compose.material3.DropdownMenu(
                     expanded = menuExpanded,
@@ -239,8 +258,8 @@ private fun SheetPageNavigator(
                 ) {
                     pages.forEachIndexed { index, option ->
                         androidx.compose.material3.DropdownMenuItem(
-                            leadingIcon = { Text(option.code, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall) },
-                            text = { Text(option.label) },
+                            leadingIcon = { Text(option.code, color = navAccent, style = MaterialTheme.typography.labelSmall) },
+                            text = { Text(displayLabel(option)) },
                             onClick = {
                                 onMenuExpandedChange(false)
                                 onNavigate(index)
@@ -275,7 +294,8 @@ private fun SheetPageContent(
     patronPresenca: Int?,
 ) {
     val compactCards = com.kinderman.sdo.ui.LocalSdoPreferences.current.compactCards
-    val showDivineInProfile = canChangeAscension || character.divineAscension.tier != com.kinderman.sdo.domain.model.DivineTier.MORTAL
+    val conceptual = character.derivedDivineEffects().usesConceptualPillars
+    val showDivineInProfile = !conceptual && (canChangeAscension || character.divineAscension.tier != com.kinderman.sdo.domain.model.DivineTier.MORTAL)
     LazyColumn(
         Modifier.fillMaxSize(),
         state = scrollState,
@@ -283,6 +303,37 @@ private fun SheetPageContent(
         verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 13.dp),
     ) {
         when (page) {
+            SheetPage.DIVINE_ESSENCE -> item("divine_essence") {
+                CharacterDivineEssenceTab(
+                    character = character,
+                    catalog = catalog,
+                    characters = characters,
+                    editable = editable,
+                    canChangeAscension = canChangeAscension,
+                    onChange = onChange,
+                    onOpenPhotoPicker = onOpenPhotoPicker,
+                )
+            }
+
+            SheetPage.DIVINE_ACTS_LINKS -> item("divine_acts_links") {
+                CharacterDivineActsLinksTab(
+                    character = character,
+                    catalog = catalog,
+                    characters = characters,
+                    editable = editable,
+                    canChangeAscension = canChangeAscension,
+                    onChange = onChange,
+                )
+            }
+
+            SheetPage.DIVINE_PASSIVES -> item("divine_passives") {
+                CharacterDivinePassivesSection(
+                    character = character,
+                    editable = editable,
+                    onChange = onChange,
+                )
+            }
+
             SheetPage.PROFILE -> {
                 item("hero") { SheetHero(character, session, saveError, editable = editable, onOpenPhotoPicker = onOpenPhotoPicker) }
                 item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }

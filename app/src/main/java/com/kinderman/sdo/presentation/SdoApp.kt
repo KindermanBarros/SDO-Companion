@@ -475,6 +475,7 @@ fun SdoApp(
                     readOnly = offlineReadOnly,
                     offlineEditableIds = offlineEditableIds,
                     onApplyCommand = appViewModel::applySessionCommand,
+                    onSaveCharacter = appViewModel::save,
                     onSaveLibrary = appViewModel::saveLibrary,
                     onDuplicateLibrary = appViewModel::duplicateLibrary,
                     onArchiveLibrary = appViewModel::archiveLibrary,

@@ -25,4 +25,12 @@ class CharacterSheetPagerTest {
     fun `sheet pages do not expose standalone divine tab`() {
         assertFalse(SheetPage.entries.any { it.name == "DIVINE" })
     }
+
+    @Test
+    fun `conceptual deity tabs start with essence acts and passives`() {
+        val entries = SheetPage.entries
+        assertEquals(SheetPage.DIVINE_ESSENCE, entries[0])
+        assertEquals(SheetPage.DIVINE_ACTS_LINKS, entries[1])
+        assertEquals(SheetPage.DIVINE_PASSIVES, entries[2])
+    }
 }

@@ -188,4 +188,49 @@ class DivinePowerTest {
         assertEquals(2, replaced.divineLinkCapacity())
         assertEquals(4, replaced.divineLinkLoad())
     }
+
+    @Test
+    fun vesselRequiresLivingBodyAndSufficientPresenceCapacity() {
+        val aliveDeity = deity().copy(life = ResourceValue(current = 10, maximum = 10))
+        val activated = aliveDeity.withVesselActive(true, "scene-1")
+        assertTrue(activated.isVesselOperational())
+        assertTrue(activated.showsVesselTabs())
+        assertEquals(2, activated.divineLinkLoad())
+
+        val hidden = activated.withHideVesselTabs(true)
+        assertTrue(hidden.isVesselOperational())
+        assertFalse(hidden.showsVesselTabs())
+
+        val deactivated = activated.withVesselActive(false)
+        assertFalse(deactivated.isVesselOperational())
+        assertFalse(deactivated.showsVesselTabs())
+        assertEquals(0, deactivated.divineLinkLoad())
+
+        val deadBody = aliveDeity.copy(life = ResourceValue(current = 0, maximum = 10))
+        assertFalse(deadBody.isVesselAlive())
+        assertFalse(deadBody.isVesselOperational())
+        assertTrue(runCatching { deadBody.withVesselActive(true, "scene-1") }.isFailure)
+
+        val defeated = activated.withDivineFate(DivineFate.DEFEATED, "banished")
+        assertFalse(defeated.isVesselOperational())
+        assertFalse(defeated.showsVesselTabs())
+    }
+
+    @Test
+    fun structuredDivinePassiveCatalogAndCrudWork() {
+        val presets = com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.presets
+        assertEquals(24, presets.size)
+        assertEquals(24, presets.map { it.id }.distinct().size)
+        DivinePillarKind.entries.forEach { pillar ->
+            assertEquals(6, com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.byPillar(pillar).size)
+        }
+        val base = deity()
+        val added = base.withAddedDivinePassive(presets.first().toCapability())
+        assertEquals(1, added.divineAscension.passiveCapabilities.size)
+        val first = added.divineAscension.passiveCapabilities.single()
+        val updated = added.withUpdatedDivinePassive(first.copy(name = "Carne Renovada"))
+        assertEquals("Carne Renovada", updated.divineAscension.passiveCapabilities.single().name)
+        val removed = updated.withRemovedDivinePassive(first.id)
+        assertTrue(removed.divineAscension.passiveCapabilities.isEmpty())
+    }
 }

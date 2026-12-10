@@ -66,6 +66,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.kinderman.sdo.domain.model.isConceptualDeity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.domain.model.Campaign
@@ -1138,8 +1140,19 @@ private fun CharacterAccessCard(
     onOpen: () -> Unit,
     onOwnerClick: () -> Unit,
 ) {
+    val isDeity = character.isConceptualDeity()
+    val pendingAscension = character.divineAscension.pendingPromotionTier
+    val deityMagenta = Color(0xFFD81B8A)
+    val deityGold = Color(0xFFD4AF37)
+    val deityContainer = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        Color(0xFF280A20)
+    } else {
+        Color(0xFFFCE8F3)
+    }
     val cardAccent = when {
         character.isLocked -> MaterialTheme.colorScheme.error
+        isDeity -> deityGold
+        pendingAscension != null -> deityMagenta
         character.dirty -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.secondary
     }
@@ -1147,10 +1160,10 @@ private fun CharacterAccessCard(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = CutCornerShape(topEnd = 24.dp, bottomStart = 12.dp),
-        border = BorderStroke(1.dp, cardAccent.copy(alpha = 0.72f)),
+        border = BorderStroke(if (isDeity) 1.5.dp else 1.dp, cardAccent.copy(alpha = if (isDeity) 0.92f else 0.72f)),
         accent = cardAccent,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
+            containerColor = if (isDeity) deityContainer else MaterialTheme.colorScheme.surface.copy(alpha = .96f),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
@@ -1159,7 +1172,16 @@ private fun CharacterAccessCard(
             verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TelemetryTag("NV.${character.level}", MaterialTheme.colorScheme.secondary)
+                if (isDeity) {
+                    TelemetryTag(
+                        "${character.divineAscension.tier.label.uppercase()} · ${character.destiny.current}/${character.destinyMaximum} PD",
+                        deityGold,
+                    )
+                } else if (pendingAscension != null) {
+                    TelemetryTag("ASCENSÃO LIBERADA · ${pendingAscension.label.uppercase()}", deityMagenta)
+                } else {
+                    TelemetryTag("NV.${character.level}", MaterialTheme.colorScheme.secondary)
+                }
                 TelemetryTag(
                     when {
                         character.lockType == CharacterLock.HISTORIAN -> "LOCK.H"
@@ -1167,7 +1189,7 @@ private fun CharacterAccessCard(
                         character.dirty -> "LOCAL_DELTA"
                         else -> "SYNC_OK"
                     },
-                    cardAccent,
+                    if (isDeity && !character.isLocked) deityMagenta else cardAccent,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1175,20 +1197,28 @@ private fun CharacterAccessCard(
                     photoUri = character.photoUri,
                     name = character.name,
                     size = if (compact) 44.dp else 52.dp,
-                    accent = cardAccent,
+                    accent = if (isDeity) deityGold else cardAccent,
                 )
                 Spacer(Modifier.size(if (compact) 9.dp else 12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
                     SdoCardTitle(
                         character.name.uppercase(),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isDeity) deityGold else MaterialTheme.colorScheme.primary,
                         style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     )
                     Text(
-                        listOf(character.race, character.occupation)
-                            .filter(String::isNotBlank)
-                            .joinToString(" · ")
-                            .ifBlank { "Sem raça ou ocupação" },
+                        if (isDeity) {
+                            listOf(
+                                character.divineAscension.dominio.takeIf(String::isNotBlank),
+                                character.divineAscension.postura.takeIf(String::isNotBlank),
+                            ).filterNotNull().joinToString(" · ")
+                                .ifBlank { character.divineAscension.tier.label }
+                        } else {
+                            listOf(character.race, character.occupation)
+                                .filter(String::isNotBlank)
+                                .joinToString(" · ")
+                                .ifBlank { "Sem raça ou ocupação" }
+                        },
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodySmall,
                     )

@@ -526,7 +526,7 @@ internal fun DivineAction(label: Int, tag: String, enabled: Boolean = true, onCl
 }
 
 @Composable
-private fun DivineConfirmation(title: Int, message: String, dismiss: () -> Unit, apply: () -> Unit) {
+internal fun DivineConfirmation(title: Int, message: String, dismiss: () -> Unit, apply: () -> Unit) {
     DivineEditorDialog(title, dismiss, onApply = apply) { Text(message) }
 }
 

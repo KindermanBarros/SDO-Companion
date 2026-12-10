@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.R
+import com.kinderman.sdo.domain.creation.DivineAscensionCreation
 import com.kinderman.sdo.domain.model.Campaign
 import com.kinderman.sdo.domain.model.CampaignAlertSettings
 import com.kinderman.sdo.domain.model.CampaignContentKind
@@ -65,6 +66,14 @@ import com.kinderman.sdo.domain.model.CampaignDelivery
 import com.kinderman.sdo.domain.model.CampaignLibraryEntry
 import com.kinderman.sdo.domain.model.CampaignMember
 import com.kinderman.sdo.domain.model.CampaignRole
+import com.kinderman.sdo.domain.model.DivineTier
+import com.kinderman.sdo.domain.model.currentDivinePillars
+import com.kinderman.sdo.domain.model.divineLinkCapacity
+import com.kinderman.sdo.domain.model.divineLinkLoad
+import com.kinderman.sdo.domain.model.isConceptualDeity
+import com.kinderman.sdo.domain.model.isVesselOperational
+import com.kinderman.sdo.presentation.character.DivineGoldAccent
+import com.kinderman.sdo.presentation.character.DivinePinkAccent
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.CatalogKind
 import com.kinderman.sdo.domain.model.Character
@@ -200,6 +209,7 @@ fun HistorianDashboardScreen(
     readOnly: Boolean = false,
     offlineEditableIds: Set<String> = emptySet(),
     onApplyCommand: (Character, SessionCommand) -> Unit,
+    onSaveCharacter: (Character) -> Unit = {},
     onSaveLibrary: (CampaignLibraryEntry) -> Unit,
     onDuplicateLibrary: (CampaignLibraryEntry) -> Unit,
     onArchiveLibrary: (CampaignLibraryEntry, Boolean) -> Unit,
@@ -222,6 +232,7 @@ fun HistorianDashboardScreen(
     var libraryChoice by rememberSaveable { mutableStateOf<String?>(null) }
     var showArchivedLibrary by rememberSaveable { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<Pair<String, QuickActionKind?>?>(null) }
+    var ascensionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingLibrary by remember { mutableStateOf<CampaignLibraryEntry?>(null) }
     var delivering by remember { mutableStateOf<CampaignLibraryEntry?>(null) }
     var choosingCampaign by remember { mutableStateOf(false) }
@@ -415,6 +426,9 @@ fun HistorianDashboardScreen(
                                     },
                                     onAdjustStat = { statField ->
                                         if (canOperate(character)) singleStatTarget = character.id to statField
+                                    },
+                                    onManageAscension = {
+                                        if (canOperate(character)) ascensionTargetId = character.id
                                     },
                                     onRemoveCondition = { condition ->
                                         if (canOperate(character)) {
@@ -612,6 +626,72 @@ fun HistorianDashboardScreen(
             )
         }
     }
+    ascensionTargetId?.let { id ->
+        val target = selectedCharacters.firstOrNull { it.id == id }
+        if (target == null) {
+            ascensionTargetId = null
+        } else {
+            val pending = target.divineAscension.pendingPromotionTier
+            val nextTier = when (target.divineAscension.tier) {
+                DivineTier.LESSER_GOD -> DivineTier.GREATER_GOD
+                DivineTier.GREATER_GOD -> null
+                else -> DivineTier.LESSER_GOD
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { ascensionTargetId = null },
+                title = { Text("ASCENSÃO DIVINA // ${target.name.uppercase()}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Categoria atual: ${target.divineAscension.tier.label}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (pending != null) {
+                            Text(
+                                "Ascensão para ${pending.label} já está liberada. Ao abrir a ficha, o jogador verá imediatamente o assistente de Ascensão.",
+                                color = DivinePinkAccent,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else if (nextTier != null) {
+                            Text(
+                                "Liberar ascensão para ${nextTier.label}? Assim que o jogador abrir esta ficha, o fluxo de Ascensão Divina será a primeira tela exibida.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            Text(
+                                "Esta ficha já alcançou a categoria máxima jogável (Deus Maior).",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (pending != null) {
+                        com.kinderman.sdo.ui.SdoTextButton(
+                            onClick = {
+                                if (canOperate(target)) {
+                                    onSaveCharacter(DivineAscensionCreation.cancelPromotion(target))
+                                }
+                                ascensionTargetId = null
+                            },
+                        ) { Text("CANCELAR ASCENSÃO") }
+                    } else if (nextTier != null) {
+                        com.kinderman.sdo.ui.SdoTextButton(
+                            onClick = {
+                                if (canOperate(target)) {
+                                    onSaveCharacter(DivineAscensionCreation.unlockPromotion(target, nextTier))
+                                }
+                                ascensionTargetId = null
+                            },
+                        ) { Text("LIBERAR ${nextTier.label.uppercase()}") }
+                    }
+                },
+                dismissButton = {
+                    com.kinderman.sdo.ui.SdoTextButton(onClick = { ascensionTargetId = null }) { Text("FECHAR") }
+                },
+            )
+        }
+    }
     actionTarget?.let { (characterId, preset) ->
         val character = selectedCharacters.firstOrNull { it.id == characterId }
         if (character == null) {
@@ -768,6 +848,7 @@ private fun OperationalCharacterCard(
     onOpenSheet: (String) -> Unit,
     onQuickAction: (QuickActionKind?) -> Unit,
     onAdjustStat: (HistorianSingleStatField) -> Unit,
+    onManageAscension: () -> Unit = {},
     onRemoveCondition: (com.kinderman.sdo.domain.model.ConditionInstance) -> Unit,
 ) {
     var expanded by rememberSaveable(character.id) { mutableStateOf(false) }
@@ -776,7 +857,14 @@ private fun OperationalCharacterCard(
     val failedRegions = body?.regions.orEmpty().filter { it.failures > 0 }
     val failedOrgans = body?.organs.orEmpty().filter { it.failures > 0 }
     val alerts = telemetry.alerts
-    val accentColor = if (alerts.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val isDeity = character.isConceptualDeity()
+    val pendingAscension = character.divineAscension.pendingPromotionTier
+    val accentColor = when {
+        alerts.isNotEmpty() -> MaterialTheme.colorScheme.error
+        isDeity -> DivineGoldAccent
+        pendingAscension != null -> DivinePinkAccent
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     TechPanel(accent = accentColor) {
         Row(
@@ -791,32 +879,63 @@ private fun OperationalCharacterCard(
                 accent = accentColor,
             )
             Column(Modifier.weight(1f)) {
-                SdoCardTitle(character.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                SdoCardTitle(
+                    character.name.uppercase(),
+                    color = if (isDeity) DivineGoldAccent else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 Text(
-                    "${character.race.ifBlank { "SEM RAÇA" }} // ${character.pathName.ifBlank { "SEM CAMINHO" }}",
-                    color = MaterialTheme.colorScheme.primary,
+                    if (isDeity) {
+                        val p = character.currentDivinePillars()
+                        "${character.divineAscension.tier.label.uppercase()} · A${p.aspecto} D${p.dominio} S${p.santuario} P${p.presenca} · Presença ${character.divineLinkLoad()}/${character.divineLinkCapacity()}"
+                    } else {
+                        "${character.race.ifBlank { "SEM RAÇA" }} // ${character.pathName.ifBlank { "SEM CAMINHO" }}"
+                    },
+                    color = if (isDeity) DivinePinkAccent else MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 2,
                 )
+                if (pendingAscension != null) {
+                    TelemetryTag("ASCENSÃO LIBERADA: ${pendingAscension.label.uppercase()}", DivinePinkAccent)
+                } else if (isDeity) {
+                    TelemetryTag(
+                        if (character.isVesselOperational()) "RECEPTÁCULO ATIVO" else "RECEPTÁCULO INATIVO",
+                        if (character.isVesselOperational()) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
-                TelemetryTag("NV.${character.level}")
+                TelemetryTag(
+                    if (isDeity) "${character.destiny.current}/${character.destinyMaximum} PD" else "NV.${character.level}",
+                    if (isDeity) DivineGoldAccent else MaterialTheme.colorScheme.primary,
+                )
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     if (expanded) "Recolher personagem" else "Expandir personagem",
                 )
             }
         }
-        val clickableStats = listOf(
-            Triple("Vida", "${character.life.current}/${character.lifeMaximum}", HistorianSingleStatField.LIFE),
-            Triple("Sanidade", "${character.sanity.current}/${character.sanityMaximum}", HistorianSingleStatField.SANITY),
-            Triple("Energia", "${character.energy.current}/${character.energyMaximum}", HistorianSingleStatField.ENERGY),
-            Triple("Arcano", "${character.arcane.current}/${character.arcaneMaximum}", HistorianSingleStatField.ARCANE),
-            Triple("Exaustão", "${character.exhaustion.current}/${character.exhaustion.maximum}", HistorianSingleStatField.EXHAUSTION),
-            Triple("Destino", "${character.destiny.current}/${character.destinyMaximum}", HistorianSingleStatField.DESTINY),
-            Triple("Corrupção", "${character.corruption.current}%", HistorianSingleStatField.CORRUPTION),
-            Triple("Dinheiro", "${character.money}", HistorianSingleStatField.MONEY),
-        )
+        val clickableStats = if (isDeity) {
+            listOf(
+                Triple("Destino (PD)", "${character.destiny.current}/${character.destinyMaximum}", HistorianSingleStatField.DESTINY),
+                Triple("Corrupção", "${character.corruption.current}%", HistorianSingleStatField.CORRUPTION),
+                Triple("Receptáculo PV", "${character.life.current}/${character.lifeMaximum}", HistorianSingleStatField.LIFE),
+                Triple("Sanidade", "${character.sanity.current}/${character.sanityMaximum}", HistorianSingleStatField.SANITY),
+                Triple("Energia", "${character.energy.current}/${character.energyMaximum}", HistorianSingleStatField.ENERGY),
+                Triple("Arcano", "${character.arcane.current}/${character.arcaneMaximum}", HistorianSingleStatField.ARCANE),
+            )
+        } else {
+            listOf(
+                Triple("Vida", "${character.life.current}/${character.lifeMaximum}", HistorianSingleStatField.LIFE),
+                Triple("Sanidade", "${character.sanity.current}/${character.sanityMaximum}", HistorianSingleStatField.SANITY),
+                Triple("Energia", "${character.energy.current}/${character.energyMaximum}", HistorianSingleStatField.ENERGY),
+                Triple("Arcano", "${character.arcane.current}/${character.arcaneMaximum}", HistorianSingleStatField.ARCANE),
+                Triple("Exaustão", "${character.exhaustion.current}/${character.exhaustion.maximum}", HistorianSingleStatField.EXHAUSTION),
+                Triple("Destino", "${character.destiny.current}/${character.destinyMaximum}", HistorianSingleStatField.DESTINY),
+                Triple("Corrupção", "${character.corruption.current}%", HistorianSingleStatField.CORRUPTION),
+                Triple("Dinheiro", "${character.money}", HistorianSingleStatField.MONEY),
+            )
+        }
         SdoResponsiveGrid(clickableStats, minItemWidth = 128.dp, maxColumns = 2) { (label, value, field), tileModifier ->
             SdoInsetCard(
                 modifier = tileModifier.then(if (writable) Modifier.sdoClickable { onAdjustStat(field) } else Modifier),
@@ -888,9 +1007,23 @@ private fun OperationalCharacterCard(
                     "Mental / Arcana" to "${character.protectionTotal("Mental")} / ${character.protectionTotal("Arcana")}",
                 ),
             )
-            SdoResponsiveGrid(listOf("SESSION", "SHEET"), minItemWidth = 136.dp) { action, modifier ->
+            SdoResponsiveGrid(
+                buildList {
+                    add("SESSION")
+                    add("SHEET")
+                    if (writable && (character.divineAscension.tier != DivineTier.GREATER_GOD || pendingAscension != null)) {
+                        add("ASCENSION")
+                    }
+                },
+                minItemWidth = 136.dp,
+            ) { action, modifier ->
                 when (action) {
                     "SESSION" -> SdoActionButton("ABRIR SESSÃO", { onOpenSession(character.id) }, modifier, style = SdoActionStyle.PRIMARY)
+                    "ASCENSION" -> SdoActionButton(
+                        if (pendingAscension != null) "ASCENSÃO (PENDENTE)" else "HABILITAR ASCENSÃO",
+                        onManageAscension,
+                        modifier,
+                    )
                     else -> SdoActionButton("ABRIR FICHA", { onOpenSheet(character.id) }, modifier)
                 }
             }

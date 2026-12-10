@@ -75,4 +75,6 @@
     <string name="character_divine_defeated">Manifestação banida; derrota não implica morte divina.</string>
     <string name="character_divine_fate_blocked">Entidade selada ou apagada: canalização bloqueada.</string>
     <string name="character_divine_pillar_milestones_only">Altere Pilares permanentes pelo fluxo de marcos do poder divino.</string>
+    <string name="character_divine_passives_presets_title">Presets de Passivas Divinas (Nobilis × SDO)</string>
+    <string name="character_divine_passives_editor_title">Passiva Divina</string>
 </resources>

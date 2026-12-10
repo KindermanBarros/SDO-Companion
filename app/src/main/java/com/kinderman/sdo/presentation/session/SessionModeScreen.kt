@@ -73,6 +73,14 @@ import com.kinderman.sdo.domain.model.BodyRegionSlot
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.ConditionInstance
 import com.kinderman.sdo.domain.model.SessionCommand
+import com.kinderman.sdo.domain.model.currentDivinePillars
+import com.kinderman.sdo.domain.model.derivedDivineEffects
+import com.kinderman.sdo.domain.model.divineLinkCapacity
+import com.kinderman.sdo.domain.model.divineLinkLoad
+import com.kinderman.sdo.domain.model.isConceptualDeity
+import com.kinderman.sdo.domain.model.isVesselOperational
+import com.kinderman.sdo.presentation.character.DivineGoldAccent
+import com.kinderman.sdo.presentation.character.DivinePinkAccent
 import com.kinderman.sdo.domain.model.SessionOperationType
 import com.kinderman.sdo.domain.model.SessionResource
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
@@ -349,6 +357,33 @@ private fun SessionContent(
                             )
                         }
                     }
+                    val isDeity = character.isConceptualDeity()
+                    val vesselOperational = character.isVesselOperational()
+                    if (isDeity) {
+                        val p = character.currentDivinePillars()
+                        val effects = character.derivedDivineEffects()
+                        com.kinderman.sdo.ui.SdoInsetCard(accent = DivineGoldAccent, contentPadding = 10.dp, verticalSpacing = 4.dp) {
+                            com.kinderman.sdo.ui.TelemetryTag(
+                                "${character.divineAscension.tier.label.uppercase()} · PD ${character.destiny.current}/${character.destinyMaximum} · CORRUPÇÃO ${character.corruption.current}%",
+                                DivineGoldAccent,
+                            )
+                            SdoMetadataText(
+                                text = "PILARES: ASP ${p.aspecto} · DOM ${p.dominio} · SAN ${p.santuario} · PRE ${p.presenca} · PRESENÇA ${character.divineLinkLoad()}/${character.divineLinkCapacity()}",
+                                color = DivinePinkAccent,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            if (effects.domainActsBlockedByTabu) {
+                                Text("Tabu violado na cena — Atos de Domínio bloqueados.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (!vesselOperational) {
+                                Text(
+                                    "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos na ficha).",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
                     SdoMetadataText(
                         text = stringResource(
                             R.string.session_resources_summary,
@@ -376,8 +411,8 @@ private fun SessionContent(
                     }
                     Text(stringResource(R.string.session_quick_actions), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CharacterActionButton(stringResource(R.string.session_damage), !readOnly, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage")) { damageDialog = true }
-                        CharacterActionButton(stringResource(R.string.session_heal), !readOnly, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal")) { healingDialog = true }
+                        CharacterActionButton(stringResource(R.string.session_damage), !readOnly && vesselOperational, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage")) { damageDialog = true }
+                        CharacterActionButton(stringResource(R.string.session_heal), !readOnly && vesselOperational, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal")) { healingDialog = true }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CharacterActionButton(stringResource(R.string.session_quick_items), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_items")) {
@@ -393,15 +428,27 @@ private fun SessionContent(
             item(key = "session_resources") {
                 TechPanel(accent = MaterialTheme.colorScheme.secondary) {
                     SectionHeader("01", stringResource(R.string.session_resources))
-                    val resources = listOf(
-                        SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE),
-                        SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY),
-                        SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY),
-                        SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE),
-                        SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY),
-                        SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION),
-                        SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION),
-                    )
+                    val resources = if (character.isConceptualDeity()) {
+                        listOf(
+                            SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY),
+                            SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION),
+                            SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE),
+                            SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY),
+                            SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY),
+                            SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE),
+                            SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION),
+                        )
+                    } else {
+                        listOf(
+                            SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE),
+                            SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY),
+                            SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY),
+                            SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE),
+                            SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY),
+                            SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION),
+                            SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION),
+                        )
+                    }
                     val columns = if (LocalDensity.current.fontScale > 1.2f) 1 else 2
                     (if (allResources) resources else resources.take(2)).chunked(columns).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
