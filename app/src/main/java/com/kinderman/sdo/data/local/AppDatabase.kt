@@ -27,7 +27,7 @@ import java.security.MessageDigest
         CampaignAlertSettingsRecord::class,
         DeityGmCacheRecord::class,
     ],
-    version = 37,
+    version = 38,
     exportSchema = true,
 )
 @TypeConverters(CharacterConverters::class)
@@ -48,7 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
             db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(tableName))
                 .use { cursor -> cursor.moveToFirst() }
 
-        val MIGRATION_36_37 = object : Migration(36, 37) {
+        val MIGRATION_37_38 = object : Migration(37, 38) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val columns = db.query("PRAGMA table_info(characters)").use { cursor ->
                     val nameColumn = cursor.getColumnIndex("name")
@@ -72,6 +72,12 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent(),
                 )
+            }
+        }
+
+        val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE characters ADD COLUMN achievementsPayload TEXT NOT NULL DEFAULT ''")
             }
         }
 

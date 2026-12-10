@@ -18,4 +18,9 @@ Active architecture (`protocolVersion = 2`, `schemaVersion = 2`) running 100% on
 
 Deployment and migration procedures: [Firebase deploy](../../firebase-deploy.md).
 
-**Deity data (BACKLOG-025)**. Ascension and scene runtime use independent Spark fields. Ascension changes require administrator or campaign GM access. Room v37 stores the GM lore cache by viewer, campaign and deity.
+**Deity data (BACKLOG-025)**. Ascension and scene runtime use independent Spark fields. Ascension changes require administrator or campaign GM access. Room v38 (`MIGRATION_37_38`) stores the GM lore cache by viewer, campaign and deity alongside Room v37 (`achievementsPayload`).
+
+## Achievement state and Session ceiling repair (`BACKLOG-027`, `BACKLOG-028`)
+
+`fields/achievementsPayload` stores optional version-compatible achievement state with existing field revisions and owner/GM permissions. Empty or invalid payloads decode safely; writes are bounded below the Rules string limit.
+Session resource commands retain deltas when the stored ceiling matches the computed maximum. A stale or zero ceiling is repaired together with the current value using a revision-checked field SET, so valid recovery is accepted and concurrent updates surface a conflict. Spending, bounds, ownership, archive and lock policies remain enforced.

@@ -374,7 +374,7 @@ fun Character.resourceMaximum(resource: SessionResource): Int = when (resource) 
     SessionResource.EXHAUSTION -> resourceValue(resource).maximum
 }
 
-private fun ResourceValue.withSessionCurrent(value: Int, maximum: Int) = copy(current = value.coerceIn(0, maximum.coerceAtLeast(0)))
+private fun ResourceValue.withSessionCurrent(value: Int, maximum: Int) = copy(current = value.coerceIn(0, maximum.coerceAtLeast(0)), maximum = maximum.coerceAtLeast(0))
 private fun sessionSource(command: SessionCommand): Source = Source.narrative(
     NarrativeSourceId(command.idempotencyKey.ifBlank { UUID.randomUUID().toString() }),
 )

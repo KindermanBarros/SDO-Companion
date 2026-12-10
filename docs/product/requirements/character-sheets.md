@@ -14,6 +14,15 @@
   - **Conceptual Deities (`Deus Menor`, `Deus Maior`)**: distinct **magenta + gold** card on the Dashboard; sheet opens in **Deity Mode** (`01 ESSÊNCIA DIVINA` with Pillar/PD/Corruption/Presence bars + 3-layer action rules + Receptáculo tab visibility toggle → `02 ATOS E VÍNCULOS` with Domain Acts, Links, Pillar suppression/fate, and physical Receptáculo activation/deactivation → `03 PASSIVAS DIVINAS` with structured passives, 24 Nobilis-inspired presets, and manual editing). Physical **Receptáculo** tabs (`RECEPTÁCULO // ...`) appear only while the physical body is alive (`PV > 0`, `ACTIVE`) and enabled; `ANOTAÇÕES` and `HISTÓRIA` always remain available as entity tabs.
   - **Quick Panels**: Session Mode and GM Dashboard surface Deity PD, Pillars, Corruption, Presence capacity, Tabu state, Receptáculo status, and guard physical Damage/Heal actions when the Receptáculo is inactive.
 
+## Achievements (`BACKLOG-027`)
+
+- The Achievements tab selects an accessible sheet, searches the 100-entry spoiler-free Nulvara catalog and filters five rarities (20 entries each).
+- The sheet owner, its active campaign GM or a verified admin may award achievements. Another player cannot change that sheet. Awards are explicit, idempotent and belong to the sheet.
+- Earned icons can adorn the dashboard sheet card; one icon can be selected or removed. Custom achievements require name, description and a bundled or imported icon; their default rarity is Common.
+- Local SVG import uses the Android document picker, requires a viewBox and monochrome paths, and rejects files larger than 32 KiB, entities, scripts, external references, transforms and unsupported shapes. Theme rendering uses local vector paths, without a WebView or network access.
+- Achievement state is an optional `achievementsPayload` JSON field in Room and Spark, protected by existing revisions and sheet ACLs. Icons credit Lorc / Game-icons.net under CC BY 3.0; per-icon provenance is bundled.
+- Contract and acceptance: [specification](../../current/achievements-spec.md). Runtime evidence and limitations belong to [Memory](../../MEMORY.md).
+
 ## Planned changes
 
 BACKLOG-026 adds current divine strength, Presence capacity and links, vulnerability suppression and recovery, and permanent growth/loss controls. Confirmed deity and inventory review fixes are included in the same delivery.

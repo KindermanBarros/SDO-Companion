@@ -1201,11 +1201,31 @@ private fun CharacterAccessCard(
                 )
                 Spacer(Modifier.size(if (compact) 9.dp else 12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
-                    SdoCardTitle(
-                        character.name.uppercase(),
-                        color = if (isDeity) deityGold else MaterialTheme.colorScheme.primary,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    )
+                    val featuredAchievement = (com.kinderman.sdo.domain.catalog.AchievementCatalog.entries + character.achievements.custom)
+                        .firstOrNull { entry -> entry.id == character.achievements.featuredId &&
+                            character.achievements.awards.any { award -> award.achievementId == entry.id } }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            SdoCardTitle(
+                                character.name.uppercase(),
+                                color = if (isDeity) deityGold else MaterialTheme.colorScheme.primary,
+                                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                            )
+                        }
+                        if (featuredAchievement != null) {
+                            com.kinderman.sdo.ui.AchievementEmblemBadge(
+                                icon = featuredAchievement.icon,
+                                label = featuredAchievement.name,
+                                accent = cardAccent,
+                                iconSize = if (compact) 20.dp else 24.dp,
+                                selected = true,
+                            )
+                        }
+                    }
                     Text(
                         if (isDeity) {
                             listOf(

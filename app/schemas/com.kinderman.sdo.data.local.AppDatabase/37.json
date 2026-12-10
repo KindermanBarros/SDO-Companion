@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 37,
-    "identityHash": "f8da9b16961d294de17b69e66da428f1",
+    "identityHash": "920a9c3cab104bf938ff34390f2ba6d3",
     "entities": [
       {
         "tableName": "characters",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `campaignId` TEXT NOT NULL, `name` TEXT NOT NULL, `race` TEXT NOT NULL, `subRace` TEXT NOT NULL, `raceAttribute` TEXT NOT NULL, `occupation` TEXT NOT NULL, `age` TEXT NOT NULL, `level` INTEGER NOT NULL, `creationStatus` TEXT NOT NULL, `creationStep` INTEGER NOT NULL, `creationCompletedAt` INTEGER, `creationRulesVersion` INTEGER NOT NULL, `itemSchemaVersion` INTEGER NOT NULL, `canonicalSchemaVersion` INTEGER NOT NULL, `migrationReviewPayload` TEXT NOT NULL, `unrecognizedFieldsJson` TEXT NOT NULL DEFAULT '', `canonicalAbilitiesPayload` TEXT NOT NULL, `canonicalBodyPayload` TEXT NOT NULL, `canonicalConditionsPayload` TEXT NOT NULL, `activeModifiersPayload` TEXT NOT NULL, `canonicalItemsPayload` TEXT NOT NULL, `scopedItemCatalogPayload` TEXT NOT NULL, `canonicalProgressionPayload` TEXT NOT NULL, `progressionLifeBonus` INTEGER NOT NULL, `progressionSanityBonus` INTEGER NOT NULL, `progressionArcaneBonus` INTEGER NOT NULL, `progressionEnergyBonus` INTEGER NOT NULL, `progressionHistory` TEXT NOT NULL, `money` INTEGER NOT NULL, `life` TEXT NOT NULL, `sanity` TEXT NOT NULL, `arcane` TEXT NOT NULL, `energy` TEXT NOT NULL, `destiny` TEXT NOT NULL, `exhaustion` TEXT NOT NULL, `corruption` TEXT NOT NULL, `attributes` TEXT NOT NULL, `protections` TEXT NOT NULL, `protectionAdjustments` TEXT NOT NULL, `positiveTraits` TEXT NOT NULL, `negativeTraits` TEXT NOT NULL, `pathName` TEXT NOT NULL, `pathMotto` TEXT NOT NULL, `powers` TEXT NOT NULL, `inventory` TEXT NOT NULL, `itemCreationDraft` TEXT, `story` TEXT NOT NULL, `notes` TEXT NOT NULL, `transports` TEXT NOT NULL DEFAULT '', `familiars` TEXT NOT NULL DEFAULT '', `divineAscensionPayload` TEXT NOT NULL DEFAULT '', `divineRuntimePayload` TEXT NOT NULL DEFAULT '', `personalNotes` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `lastEditedBy` TEXT NOT NULL, `fieldUpdatedAt` TEXT NOT NULL DEFAULT '{}', `dirty` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, `height` TEXT NOT NULL, `sex` TEXT NOT NULL, `size` TEXT NOT NULL, `photoUri` TEXT NOT NULL DEFAULT '', `learnedKnowledges` TEXT NOT NULL, `arcaneKnowledges` TEXT NOT NULL, `battleTechniques` TEXT NOT NULL, `pathKeywords` TEXT NOT NULL, `pathPillars` TEXT NOT NULL, `containerCapacity` INTEGER NOT NULL, `bodyRegions` TEXT NOT NULL, `agilityLimit` TEXT NOT NULL, `organs` TEXT NOT NULL, `mysticAbilities` TEXT NOT NULL, `conditions` TEXT NOT NULL, `isLocked` INTEGER NOT NULL, `lockType` TEXT NOT NULL, `lockedBy` TEXT NOT NULL, `lockedAt` INTEGER, `deleted` INTEGER NOT NULL, `appliedDeliveryIds` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `campaignId` TEXT NOT NULL, `name` TEXT NOT NULL, `race` TEXT NOT NULL, `subRace` TEXT NOT NULL, `raceAttribute` TEXT NOT NULL, `occupation` TEXT NOT NULL, `age` TEXT NOT NULL, `level` INTEGER NOT NULL, `creationStatus` TEXT NOT NULL, `creationStep` INTEGER NOT NULL, `creationCompletedAt` INTEGER, `creationRulesVersion` INTEGER NOT NULL, `itemSchemaVersion` INTEGER NOT NULL, `canonicalSchemaVersion` INTEGER NOT NULL, `migrationReviewPayload` TEXT NOT NULL, `unrecognizedFieldsJson` TEXT NOT NULL DEFAULT '', `achievementsPayload` TEXT NOT NULL DEFAULT '', `canonicalAbilitiesPayload` TEXT NOT NULL, `canonicalBodyPayload` TEXT NOT NULL, `canonicalConditionsPayload` TEXT NOT NULL, `activeModifiersPayload` TEXT NOT NULL, `canonicalItemsPayload` TEXT NOT NULL, `scopedItemCatalogPayload` TEXT NOT NULL, `canonicalProgressionPayload` TEXT NOT NULL, `progressionLifeBonus` INTEGER NOT NULL, `progressionSanityBonus` INTEGER NOT NULL, `progressionArcaneBonus` INTEGER NOT NULL, `progressionEnergyBonus` INTEGER NOT NULL, `progressionHistory` TEXT NOT NULL, `money` INTEGER NOT NULL, `life` TEXT NOT NULL, `sanity` TEXT NOT NULL, `arcane` TEXT NOT NULL, `energy` TEXT NOT NULL, `destiny` TEXT NOT NULL, `exhaustion` TEXT NOT NULL, `corruption` TEXT NOT NULL, `attributes` TEXT NOT NULL, `protections` TEXT NOT NULL, `protectionAdjustments` TEXT NOT NULL, `positiveTraits` TEXT NOT NULL, `negativeTraits` TEXT NOT NULL, `pathName` TEXT NOT NULL, `pathMotto` TEXT NOT NULL, `powers` TEXT NOT NULL, `inventory` TEXT NOT NULL, `itemCreationDraft` TEXT, `story` TEXT NOT NULL, `notes` TEXT NOT NULL, `transports` TEXT NOT NULL DEFAULT '', `familiars` TEXT NOT NULL DEFAULT '', `personalNotes` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `lastEditedBy` TEXT NOT NULL, `fieldUpdatedAt` TEXT NOT NULL DEFAULT '{}', `dirty` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, `height` TEXT NOT NULL, `sex` TEXT NOT NULL, `size` TEXT NOT NULL, `photoUri` TEXT NOT NULL DEFAULT '', `learnedKnowledges` TEXT NOT NULL, `arcaneKnowledges` TEXT NOT NULL, `battleTechniques` TEXT NOT NULL, `pathKeywords` TEXT NOT NULL, `pathPillars` TEXT NOT NULL, `containerCapacity` INTEGER NOT NULL, `bodyRegions` TEXT NOT NULL, `agilityLimit` TEXT NOT NULL, `organs` TEXT NOT NULL, `mysticAbilities` TEXT NOT NULL, `conditions` TEXT NOT NULL, `isLocked` INTEGER NOT NULL, `lockType` TEXT NOT NULL, `lockedBy` TEXT NOT NULL, `lockedAt` INTEGER, `deleted` INTEGER NOT NULL, `appliedDeliveryIds` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -112,6 +112,13 @@
           {
             "fieldPath": "unrecognizedFieldsJson",
             "columnName": "unrecognizedFieldsJson",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "achievementsPayload",
+            "columnName": "achievementsPayload",
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "''"
@@ -317,20 +324,6 @@
           {
             "fieldPath": "familiars",
             "columnName": "familiars",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "divineAscensionPayload",
-            "columnName": "divineAscensionPayload",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "divineRuntimePayload",
-            "columnName": "divineRuntimePayload",
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "''"
@@ -1981,55 +1974,11 @@
             "campaignId"
           ]
         }
-      },
-      {
-        "tableName": "deity_gm_cache",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`viewerUid` TEXT NOT NULL, `campaignScopeId` TEXT NOT NULL, `deityId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, `cachedAt` INTEGER NOT NULL, PRIMARY KEY(`viewerUid`, `campaignScopeId`, `deityId`))",
-        "fields": [
-          {
-            "fieldPath": "viewerUid",
-            "columnName": "viewerUid",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "campaignScopeId",
-            "columnName": "campaignScopeId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "deityId",
-            "columnName": "deityId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "payloadJson",
-            "columnName": "payloadJson",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cachedAt",
-            "columnName": "cachedAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "viewerUid",
-            "campaignScopeId",
-            "deityId"
-          ]
-        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f8da9b16961d294de17b69e66da428f1')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '920a9c3cab104bf938ff34390f2ba6d3')"
     ]
   }
 }

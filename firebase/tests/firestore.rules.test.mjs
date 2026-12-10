@@ -1743,3 +1743,66 @@ test('sheet owner can complete GM-unlocked LESSER_GOD promotion once and cannot 
   );
   await assertSucceeds(okBatch.commit());
 });
+
+test('achievement payload permits sheet owner and active GM, rejects another player', async () => {
+  for (const uid of [ids.player, ids.owner, ids.otherPlayer]) {
+    await env.clearFirestore();
+    await seed();
+    const db = env.authenticatedContext(uid).firestore();
+    const operationId = 'op-achievement';
+    const value = JSON.stringify({ custom: [], awards: [{ achievementId: 'nulvara-common-01', awardedBy: uid, awardedAt: 1 }], featuredId: null });
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'characters', ids.character, 'fields', 'achievementsPayload'), {
+      key: 'achievementsPayload', value, revision: 1, lastOperationId: operationId,
+      updatedBy: uid, updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'characters', ids.character, 'operations', operationId),
+      makeOp(operationId, uid, 'PATCH_FIELDS', [{kind: 'FIELD', itemId: '', key: 'achievementsPayload', op: 'CREATE', expectedRevision: 0, nextRevision: 1, desiredValue: value}]));
+    if (uid === ids.otherPlayer) await assertFails(batch.commit());
+    else await assertSucceeds(batch.commit());
+  }
+});
+
+test('player can repair a legacy resource ceiling with a revision checked Session field patch', async () => {
+  await seed();
+  const before = { current: 1, maximum: 0, adjustment: 0 };
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'characters', ids.character, 'fields', 'life'), {
+      key: 'life', value: before, revision: 1, lastOperationId: 'seed', updatedBy: ids.player, updatedAt: Timestamp.now(),
+    });
+  });
+  const db = env.authenticatedContext(ids.player).firestore();
+  const after = { current: 2, maximum: 10, adjustment: 0 };
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'characters', ids.character, 'fields', 'life'), {
+    value: after, revision: 2, lastOperationId: 'op-session-repair', updatedBy: ids.player, updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'characters', ids.character, 'operations', 'op-session-repair'),
+    makeOp('op-session-repair', ids.player, 'PATCH_FIELDS', [{kind: 'FIELD', itemId: '', key: 'life', op: 'SET', expectedRevision: 1, nextRevision: 2, baseValue: before, desiredValue: after}]));
+  await assertSucceeds(batch.commit());
+});
+
+
+test('sheet owner can apply Session damage with body injury and life delta', async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'characters', ids.character, 'fields', 'life'),
+      makeField('life', {current: 10, maximum: 10, adjustment: 0}));
+  });
+  const db = env.authenticatedContext(ids.player).firestore();
+  const opId = 'op-damage';
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'characters', ids.character, 'fields', 'life'), {
+    value: {current: 9, maximum: 10, adjustment: 0}, revision: 2,
+    lastOperationId: opId, updatedBy: ids.player, updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'characters', ids.character, 'fields', 'canonicalBodyPayload'), {
+    key: 'canonicalBodyPayload', value: '{}', revision: 1, lastOperationId: opId,
+    updatedBy: ids.player, updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'characters', ids.character, 'operations', opId), makeOp(opId, ids.player, 'SESSION_ACTION', [
+    {kind: 'FIELD', itemId: '', key: 'life', op: 'DELTA', delta: -1, expectedRevision: 1, nextRevision: 2},
+    {kind: 'FIELD', itemId: '', key: 'canonicalBodyPayload', op: 'CREATE', expectedRevision: 0, nextRevision: 1, desiredValue: '{}'},
+  ], {actionType: 'DAMAGE', payloadHash: 'hash-1'}));
+  await assertSucceeds(batch.commit());
+});

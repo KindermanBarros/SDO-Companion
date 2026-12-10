@@ -45,6 +45,20 @@ Updated: 2026-11-23 22:22 America/La_Paz.
 - Added Android Studio previews for presentation screens and shared controls, including light and dark theme previews where applicable.
 - Dev Debug assembly passed. Android Studio preview rendering remains unverified.
 
+### Nulvara achievements and sheet-card adornments (BACKLOG-027, InDevReview)
+Updated: 2026-12-09 01:02 America/La_Paz on lab/nulvara-achievements.
+- Direct owner request: deliver separately from deity PR #164; add Achievements as the final tab inside the Character Sheet (`18 — CONQUISTAS`), at least 20 spoiler-free achievements in each of five rarities (100 total), preserve the 50 supplied achievements, unlock sheet-card icons, and support choosing a phone SVG during manual creation.
+- Owner confirmed self or GM awards, per-sheet ownership, and custom achievements with name, description and icon (including phone SVG). Following owner feedback, moved Achievements from a global bottom-nav tab to the final Character Sheet tab (`SheetPage.ACHIEVEMENTS`) and aligned the section and dashboard card adornment with the SDO design system (`TechPanel`, `SectionHeader`, `SdoInsetCard`, `TelemetryTag`, `AchievementEmblemBadge`, `SdoFilterChip`).
+- Implemented the 100-entry catalog (`catalogs/achievements.json`, `schemaVersion = 1`), per-sheet typed state, Room v37 / Spark payload mapping, Firestore Rules coverage, owner/GM grants, a featured dashboard icon, custom creation and bounded monochrome SVG import. Original 50 entries are preserved; bundled monochrome paths credit Lorc / Game-icons.net, CC BY 3.0.
+- Session regression (`BACKLOG-028`, `InDevReview`): resource recovery rejected stale/zero stored ceilings despite a positive computed UI maximum, and multi-target `SESSION_ACTION` deltas used zeroed persisted ceilings. Repaired both using computed `resourceMaximum(...)` and revision-checked SET when ceilings change.
+- This branch starts from main (Room v36) and adds v37 for achievements. Deity PR #164 independently uses v37; its eventual integration requires migration/schema reconciliation rather than silently overwriting either schema.
+
+### Player body-region expansion crash (`InDevReview`)
+Owner request; updated 2026-11-28 21:30 America/La_Paz. Removed intrinsic-height measurement and dependent fillMaxHeight from the failure/protection row in BodyRegionSection. Expanding a region composes IntegerField -> HudTextField -> AdaptiveSingleLineText -> BoxWithConstraints, which cannot answer intrinsic-size queries. Normal Row measurement retains weights, bottom alignment and existing mutations/read-only guards.
+Regression: four Compose scenarios navigate to CORPO as UserRole.USER and expand/collapse every canonical region at 360dp, in Standard/Cybergrunge and editable/read-only modes; first expanded region is captured per scenario. Added to CharacterSheetAccessInstrumentedTest, already selected by Adaptive UI runtime CI.
+Validation: local focused connectedDevDebugAndroidTest was blocked downloading Gradle before execution. Remote checks on 507d863 passed: Android PR verification (46211637760), Adaptive UI runtime including the sheet-access suite (46211637546), authenticated Firebase tests (46211637563), and signed dev debug build (46211637578). PR #165 was merged by the owner as 6d09cf1. Physical-device acceptance remains unverified.
+Publication requested 2026-11-28 23:06 America/La_Paz. The merge-triggered release run 46216468365 skipped packaging/publication because the commit subject lacked the required conventional prefix. Prepare a signed-off fix-prefixed publication commit with a source comment documenting the intrinsic-layout constraint; executable source remains unchanged. Use the existing main push release workflow and verify its signed production APK and published asset.
+
 ### Admin field-update `ACCESS_DENIED` fixes, condition `summary` unification & admin Rules ACLs (`BACKLOG-024`, `InDevReview`)
 Updated: 2026-11-20 14:25 America/La_Paz on `main`.
 - **Nested-`null` `baseValue` & partial-convergence receipt fixes (`SparkFirestoreSyncEngine`, `SparkWireCodec`)**:

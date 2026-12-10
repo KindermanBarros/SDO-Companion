@@ -72,6 +72,7 @@ fun characterConflictFields(local: Character, remote: Character): List<Character
 
     changed("ownerId", "Proprietário", local.ownerId, remote.ownerId, ::textSummary)
     changed("canonicalSchemaVersion", "Versão do contrato", local.canonicalSchemaVersion, remote.canonicalSchemaVersion)
+    changed("achievements", "Conquistas", local.achievements, remote.achievements) { "${it.awards.size}" }
     changed("migrationReviews", "Pendências de migração", local.migrationReviews, remote.migrationReviews) { "${it.size} pendência(s)" }
     changed("unrecognizedFieldsJson", "Campos legados preservados", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson) {
         if (it.isBlank()) "—" else "${it.length} chars"
@@ -173,6 +174,7 @@ fun mergeCharacterConflict(
             maxOf(local.fieldUpdatedAt[id] ?: 0L, remote.fieldUpdatedAt[id] ?: 0L)
         },
         canonicalSchemaVersion = selected("canonicalSchemaVersion", local.canonicalSchemaVersion, remote.canonicalSchemaVersion),
+        achievements = selected("achievements", local.achievements, remote.achievements),
         migrationReviews = selected("migrationReviews", local.migrationReviews, remote.migrationReviews),
         unrecognizedFieldsJson = selected("unrecognizedFieldsJson", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson),
         ownerId = selected("ownerId", local.ownerId, remote.ownerId),

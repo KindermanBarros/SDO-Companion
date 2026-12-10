@@ -405,6 +405,7 @@ fun SdoApp(
                     },
                     onSave = appViewModel::save,
                     onAutosave = appViewModel::autosave,
+                    onImportAchievementIcon = { uri, callback -> appViewModel.importAchievementIcon(activity.applicationContext, uri, callback) },
                     onPlayerLock = appViewModel::setPlayerLocked,
                     onHistorianLock = appViewModel::setHistorianLocked,
                     onDelete = { deletedChar ->
