@@ -156,8 +156,8 @@ fun CyberLoadingIndicator(
 fun SdoRotatingSyncIcon(
     syncing: Boolean,
     contentDescription: String?,
-    tint: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
 ) {
     val transition = rememberInfiniteTransition(label = "sdo-sync-rotation")
     val angle by transition.animateFloat(

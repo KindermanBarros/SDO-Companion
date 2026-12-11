@@ -79,7 +79,6 @@
     <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
     <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
     <ID>CyclomaticComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
-    <ID>DestructuringDeclarationWithTooManyEntries:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$val (remoteRoot, remoteFields, remoteItems, remoteItemFields, deliveryId, remoteDelivery) = readTransactionInputs(ctx, intent, effectiveTargets)</ID>
     <ID>LargeClass:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
     <ID>LargeClass:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest</ID>
     <ID>LargeClass:SparkWireCodec.kt:SparkWireCodec</ID>
@@ -153,6 +152,10 @@
     <ID>ReturnCount:OperationsDao.kt:OperationsDao$@Transaction suspend fun applyOnce: Boolean</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSingleDeltaTarget: SparkTargetSpec?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processFieldTarget: DrainTxOutcome?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemFieldDelta: DrainTxOutcome?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemFieldTarget: DrainTxOutcome?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemTarget: DrainTxOutcome?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun handleCommittedOutcome</ID>

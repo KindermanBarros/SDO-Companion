@@ -93,7 +93,8 @@ fun DeityDetailDialog(
 
 @Composable
 private fun DeityStructuredDetails(gm: DeityGmContent) {
-    DeitySection(R.string.deity_detail_epigraph, gm.epigraph)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DeitySection(R.string.deity_detail_epigraph, gm.epigraph)
     DeitySection(R.string.deity_detail_overview, gm.overview)
     DeitySection(R.string.deity_detail_public_image, gm.publicImageSummary)
     SdoCardTitle(stringResource(R.string.deity_detail_identity))
@@ -164,14 +165,17 @@ private fun DeityStructuredDetails(gm: DeityGmContent) {
     DeitySection(R.string.deity_detail_behavior, gm.behavior)
     DeitySection(R.string.deity_detail_mystery, gm.centralMystery)
     DeitySection(R.string.deity_detail_hooks, gm.tableHooks)
-    if (gm.tags.isNotEmpty()) DeityField(R.string.deity_detail_tags, gm.tags.joinToString(", "))
+        if (gm.tags.isNotEmpty()) DeityField(R.string.deity_detail_tags, gm.tags.joinToString(", "))
+    }
 }
 
 @Composable
 private fun DeitySection(@StringRes heading: Int, body: String) {
     if (body.isNotBlank()) {
-        SdoCardTitle(stringResource(heading))
-        Text(body)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SdoCardTitle(stringResource(heading))
+            Text(body)
+        }
     }
 }
 

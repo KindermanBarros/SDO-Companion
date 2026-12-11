@@ -13,7 +13,6 @@
     <ID>CognitiveComplexMethod:SdoPreferenceComponents.kt:@Composable fun SdoTogglePanel</ID>
     <ID>CognitiveComplexMethod:SdoTheme.kt:@Composable fun HudBackground</ID>
     <ID>CognitiveComplexMethod:SdoTheme.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SdoTheme</ID>
-    <ID>ComposableParamOrder:SdoLoading.kt:@Composable fun SdoRotatingSyncIcon</ID>
     <ID>CompositionLocalAllowlist:CybergrungeSignalLayer.kt:val LocalCyberGrungeIntensity = compositionLocalOf { CyberGrungeIntensity.LATENT }</ID>
     <ID>CompositionLocalAllowlist:SdoAdaptiveComponents.kt:internal val LocalFlattenCollapsiblePanel = compositionLocalOf { false }</ID>
     <ID>CompositionLocalAllowlist:SdoResponsive.kt:val LocalSdoUseNavigationRail = compositionLocalOf { false }</ID>

@@ -107,7 +107,6 @@
     <ID>ModifierWithoutDefault:CharacterSheetPager.kt:modifier: Modifier</ID>
     <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
     <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun ModalBottomActions</ID>
-    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
     <ID>ParameterNaming:RacePickerDialog.kt:onChecked: (Boolean) -&gt; Unit</ID>
     <ID>ReturnCount:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
     <ID>ReturnCount:ItemDialogs.kt:private fun toggleEquipment: Set&lt;String&gt;</ID>

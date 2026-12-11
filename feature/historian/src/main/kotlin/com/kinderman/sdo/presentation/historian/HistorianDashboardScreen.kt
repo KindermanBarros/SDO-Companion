@@ -558,18 +558,7 @@ fun HistorianDashboardScreen(
                             )
                         }
                         items(selectedAudit, key = { "audit:${it.id}" }) { operation ->
-                            TechPanel(accent = if (operation.dirty) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    TelemetryTag(operation.type.name)
-                                    TelemetryTag(if (operation.dirty) "LOCAL_DELTA" else "SYNC_OK")
-                                }
-                                val characterName = characters.firstOrNull { !it.deleted && it.id == operation.characterId }?.name
-                                    ?: "${operation.characterId.take(10)} (excluída)"
-                                Text("$characterName // ${operation.target.ifBlank { operation.type.name }}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-                                Text("${operation.previousValue.ifBlank { "—" }} → ${operation.newValue.ifBlank { "—" }}", color = MaterialTheme.colorScheme.onSurface)
-                                Text("${formatAuditTime(operation.createdAt)} // ATOR ${operation.actorId.take(10)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                                if (operation.reason.isNotBlank()) Text(operation.reason, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            HistorianAuditEntryCard(operation = operation, characters = characters)
                         }
                     }
                 }
@@ -1293,4 +1282,23 @@ private fun DeliveryDialog(
         confirmButton = { SdoTextButton({ onDeliver(candidates.filter { it.id in selected }, mappings) }, enabled = selected.isNotEmpty()) { Text("ENVIAR") } },
         dismissButton = { SdoTextButton(onDismiss) { Text("CANCELAR") } },
     )
+}
+
+@Composable
+private fun HistorianAuditEntryCard(
+    operation: SessionOperation,
+    characters: List<Character>,
+) {
+    TechPanel(accent = if (operation.dirty) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TelemetryTag(operation.type.name)
+            TelemetryTag(if (operation.dirty) "LOCAL_DELTA" else "SYNC_OK")
+        }
+        val characterName = characters.firstOrNull { !it.deleted && it.id == operation.characterId }?.name
+            ?: "${operation.characterId.take(10)} (excluída)"
+        Text("$characterName // ${operation.target.ifBlank { operation.type.name }}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+        Text("${operation.previousValue.ifBlank { "—" }} → ${operation.newValue.ifBlank { "—" }}", color = MaterialTheme.colorScheme.onSurface)
+        Text("${formatAuditTime(operation.createdAt)} // ATOR ${operation.actorId.take(10)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        if (operation.reason.isNotBlank()) Text(operation.reason, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

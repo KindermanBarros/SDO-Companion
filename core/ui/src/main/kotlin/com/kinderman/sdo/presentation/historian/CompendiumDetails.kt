@@ -27,32 +27,36 @@ import com.kinderman.sdo.domain.model.durabilityLabel
 import com.kinderman.sdo.ui.SdoDataModules
 
 @Composable
-fun CompendiumDetails(entry: CatalogEntry) {
+fun CompendiumDetails(entry: CatalogEntry, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
-    Text(if (expanded) "Recolher detalhes ▴" else "Ver todos os valores ▾",
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().sdoClickable { expanded = !expanded })
-    if (expanded) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val values = linkedMapOf(
-            "Custo" to entry.cost, "Ação" to entry.action, "Alcance" to entry.range,
-            "Duração" to entry.duration, "Limite" to entry.limit,
-            "Ativação" to entry.activationCondition, "Encerramento" to entry.deactivationCondition,
-            "Aprimoramentos" to entry.enhancements, "Efeito mecânico" to entry.mechanicalEffect,
-            "Atributo" to entry.relatedAttribute, "Valor inicial" to entry.initialValue?.toString().orEmpty(),
-            "Pré-requisitos" to entry.prerequisites.joinToString("; "), "Fonte" to entry.userFacingSource(),
-            "Referência" to entry.ruleReference, "Versão" to entry.version.toString(),
-            "Palavras-chave" to entry.keywords.joinToString(", "),
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (expanded) "Recolher detalhes ▴" else "Ver todos os valores ▾",
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth().sdoClickable { expanded = !expanded },
         )
-        if (entry.kind == CatalogKind.ITEM) values.putAll(linkedMapOf(
-            "Criação" to entry.creationCost, "Preço" to "E$ ${entry.price}",
-            "Carga" to entry.load.toString(), "Durabilidade" to entry.durability, "Região" to entry.region,
-        ))
-        SdoDataModules(values.entries.map { it.key to it.value })
-        PathPresets.find(entry.id)?.let { path ->
-            Text("Lema: ${path.motto}")
-            Text("Palavras-chave: ${path.keywords.joinToString(", ")}")
-            path.pillars.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-            path.powers.forEach { Text("${it.name}\n${it.effect}", style = MaterialTheme.typography.bodySmall) }
+        if (expanded) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val values = linkedMapOf(
+                "Custo" to entry.cost, "Ação" to entry.action, "Alcance" to entry.range,
+                "Duração" to entry.duration, "Limite" to entry.limit,
+                "Ativação" to entry.activationCondition, "Encerramento" to entry.deactivationCondition,
+                "Aprimoramentos" to entry.enhancements, "Efeito mecânico" to entry.mechanicalEffect,
+                "Atributo" to entry.relatedAttribute, "Valor inicial" to entry.initialValue?.toString().orEmpty(),
+                "Pré-requisitos" to entry.prerequisites.joinToString("; "), "Fonte" to entry.userFacingSource(),
+                "Referência" to entry.ruleReference, "Versão" to entry.version.toString(),
+                "Palavras-chave" to entry.keywords.joinToString(", "),
+            )
+            if (entry.kind == CatalogKind.ITEM) values.putAll(linkedMapOf(
+                "Criação" to entry.creationCost, "Preço" to "E$ ${entry.price}",
+                "Carga" to entry.load.toString(), "Durabilidade" to entry.durability, "Região" to entry.region,
+            ))
+            SdoDataModules(values.entries.map { it.key to it.value })
+            PathPresets.find(entry.id)?.let { path ->
+                Text("Lema: ${path.motto}")
+                Text("Palavras-chave: ${path.keywords.joinToString(", ")}")
+                path.pillars.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                path.powers.forEach { Text("${it.name}\n${it.effect}", style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

@@ -1433,40 +1433,42 @@ private fun PartCardSummary(
     weapon: Boolean,
     showHeritageCost: Boolean,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(part.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-        if (showHeritageCost) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(part.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            if (showHeritageCost) {
+                SdoMetadataText(
+                    text = "${part.creationCost ?: "#"} PH",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        val stats = buildList {
+            if (part.load != 0) add("CARGA ${if (part.load > 0) "+${part.load}" else part.load}")
+            if (part.durability != 0) add("DUR ${part.durability}")
+            if (!weapon && (part.pg != 0 || part.pl != 0)) add("PG ${part.pg} / PL ${part.pl}")
+            if (part.agilityLimit != null) add("LA ${part.agilityLimit}")
+            if (part.damageBonus != 0) add("DANO +${part.damageBonus}")
+            if (part.region.isNotBlank()) add(part.region)
+        }
+        if (stats.isNotEmpty()) {
+            SdoMetadataText(stats.joinToString(" // "), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (part.traitIds.isNotEmpty()) {
             SdoMetadataText(
-                text = "${part.creationCost ?: "#"} PH",
-                color = MaterialTheme.colorScheme.primary,
+                text = "TRAÇOS // ${part.traitIds.joinToString { ItemCreationRules.traitName(it).uppercase() }}",
+                color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.labelSmall,
             )
         }
-    }
-    val stats = buildList {
-        if (part.load != 0) add("CARGA ${if (part.load > 0) "+${part.load}" else part.load}")
-        if (part.durability != 0) add("DUR ${part.durability}")
-        if (!weapon && (part.pg != 0 || part.pl != 0)) add("PG ${part.pg} / PL ${part.pl}")
-        if (part.agilityLimit != null) add("LA ${part.agilityLimit}")
-        if (part.damageBonus != 0) add("DANO +${part.damageBonus}")
-        if (part.region.isNotBlank()) add(part.region)
-    }
-    if (stats.isNotEmpty()) {
-        SdoMetadataText(stats.joinToString(" // "), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-    }
-    if (part.traitIds.isNotEmpty()) {
-        SdoMetadataText(
-            text = "TRAÇOS // ${part.traitIds.joinToString { ItemCreationRules.traitName(it).uppercase() }}",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-    if (part.effect.isNotBlank()) {
-        Text(part.effect, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (part.effect.isNotBlank()) {
+            Text(part.effect, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

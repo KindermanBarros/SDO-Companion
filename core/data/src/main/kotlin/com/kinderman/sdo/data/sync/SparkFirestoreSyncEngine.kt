@@ -1608,6 +1608,257 @@ class SparkFirestoreSyncEngine(
         )
     }
 
+    private class TxAccumulator(
+        val ctx: SparkTransactionContext,
+        val uid: String,
+        val intent: SheetIntent,
+        val reads: TransactionReadState,
+        val serverTs: Any,
+    ) {
+        val resolvedTargets = mutableListOf<SparkTargetSpec>()
+        val writtenTargets = mutableListOf<SparkTargetSpec>()
+        val rawBaseValues = mutableMapOf<String, Any?>()
+        val pendingWrites = mutableListOf<() -> Unit>()
+        val txConflicts = mutableListOf<SheetConflictItem>()
+    }
+
+    private fun processSheetTarget(acc: TxAccumulator, target: SparkTargetSpec): DrainTxOutcome? {
+        val remoteRoot = acc.reads.remoteRoot
+        val remoteRev = asLong(remoteRoot?.get("revision")) ?: 0L
+        if (target.op != TargetOp.CREATE && target.op != TargetOp.TOMBSTONE && target.expectedRevision != remoteRev) {
+            acc.txConflicts += buildConflict(acc.intent, target, remoteRev, remoteRoot.orEmpty())
+            return null
+        }
+        val nextRev = remoteRev + 1L
+        val updatedRoot = buildUpdatedRootDoc(
+            sheetId = acc.intent.sheetId,
+            actorUid = acc.uid,
+            remoteRoot = remoteRoot,
+            target = target,
+            operationId = acc.intent.operationId,
+            nextRevision = nextRev,
+            serverTimestampToken = acc.serverTs,
+            deliveryId = acc.reads.deliveryId,
+        )
+        val resolved = target.copy(expectedRevision = remoteRev, nextRevision = nextRev)
+        acc.resolvedTargets += resolved
+        acc.writtenTargets += resolved
+        acc.pendingWrites += { acc.ctx.setRoot(acc.intent.sheetId, updatedRoot) }
+        return null
+    }
+
+    private fun processFieldTarget(acc: TxAccumulator, target: SparkTargetSpec): DrainTxOutcome? {
+        val remoteDoc = acc.reads.remoteFields[target.key]
+        val remoteRev = asLong(remoteDoc?.get("revision")) ?: 0L
+        if (target.op == TargetOp.DELTA) {
+            if (remoteDoc == null) return DrainTxOutcome.Rejected("Campo ${target.key} ausente no servidor.")
+            val prevVal = remoteDoc["value"]
+            val nextValResult = computeFieldDelta(target.key, prevVal, target.delta ?: 0, target.minValue, target.maxValue)
+            if (nextValResult.isFailure) {
+                return DrainTxOutcome.Rejected(
+                    nextValResult.exceptionOrNull()?.message ?: "Saldo insuficiente em ${target.key}.",
+                )
+            }
+            val nextVal = nextValResult.getOrThrow()
+            val nextRev = remoteRev + 1L
+            val resolved = target.copy(
+                expectedRevision = remoteRev,
+                nextRevision = nextRev,
+                baseValueJson = wireGson.toJson(prevVal),
+                valueJson = wireGson.toJson(nextVal),
+            )
+            acc.rawBaseValues[resolved.canonicalTargetKey()] = prevVal
+            acc.resolvedTargets += resolved
+            acc.writtenTargets += resolved
+            acc.pendingWrites += {
+                acc.ctx.setField(acc.intent.sheetId, target.key, buildFieldDoc(target.key, nextVal, nextRev, acc))
+            }
+            return null
+        }
+        val desiredPlain = jsonToPlainValue(target.valueJson ?: acc.intent.desiredPayloadJson)
+        if (target.expectedRevision != remoteRev) {
+            if (remoteDoc != null && wireGson.toJsonTree(remoteDoc["value"]) == wireGson.toJsonTree(desiredPlain)) {
+                acc.resolvedTargets += target.copy(
+                    expectedRevision = remoteRev,
+                    nextRevision = remoteRev,
+                    baseValueJson = wireGson.toJson(remoteDoc["value"]),
+                )
+                return null
+            }
+            acc.txConflicts += buildConflict(acc.intent, target, remoteRev, remoteDoc?.get("value"))
+            return null
+        }
+        val nextRev = remoteRev + 1L
+        val resolved = target.copy(
+            expectedRevision = remoteRev,
+            nextRevision = nextRev,
+            baseValueJson = if (remoteDoc == null) null else wireGson.toJson(remoteDoc["value"]),
+        )
+        if (remoteDoc != null) acc.rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
+        acc.resolvedTargets += resolved
+        acc.writtenTargets += resolved
+        acc.pendingWrites += {
+            acc.ctx.setField(acc.intent.sheetId, target.key, buildFieldDoc(target.key, desiredPlain, nextRev, acc))
+        }
+        return null
+    }
+
+    private fun processItemTarget(acc: TxAccumulator, target: SparkTargetSpec): DrainTxOutcome? {
+        val remoteItem = acc.reads.remoteItems[target.itemId]
+        val itemDeleted = (remoteItem?.get("deleted") as? Boolean) == true
+        if (target.op == TargetOp.TOMBSTONE && (remoteItem == null || itemDeleted)) {
+            val remoteRev = asLong(remoteItem?.get("revision")) ?: target.expectedRevision
+            acc.resolvedTargets += target.copy(expectedRevision = remoteRev, nextRevision = remoteRev)
+            return null
+        }
+        if (itemDeleted && target.op != TargetOp.RESTORE) {
+            return DrainTxOutcome.Tombstoned(
+                reason = "Item ${target.itemId} foi excluído remotamente.",
+                isSheet = false,
+                itemId = target.itemId,
+            )
+        }
+        val remoteRev = asLong(remoteItem?.get("revision")) ?: 0L
+        if (target.expectedRevision != remoteRev) {
+            if (target.op == TargetOp.CREATE && target.expectedRevision == 0L && remoteRev > 0L && !itemDeleted) {
+                acc.resolvedTargets += target.copy(expectedRevision = remoteRev, nextRevision = remoteRev)
+                return null
+            }
+            acc.txConflicts += buildConflict(
+                acc.intent,
+                target,
+                remoteRev,
+                remoteItem ?: mapOf("deleted" to itemDeleted),
+            )
+            return null
+        }
+        val nextRev = remoteRev + 1L
+        val resolved = target.copy(expectedRevision = remoteRev, nextRevision = nextRev)
+        acc.resolvedTargets += resolved
+        acc.writtenTargets += resolved
+        acc.pendingWrites += {
+            acc.ctx.setItem(
+                acc.intent.sheetId,
+                target.itemId,
+                linkedMapOf(
+                    "id" to target.itemId,
+                    "kind" to expectedItemKindFromId(target.itemId),
+                    "deleted" to (target.op == TargetOp.TOMBSTONE),
+                    "revision" to nextRev,
+                    "lastOperationId" to acc.intent.operationId,
+                    "updatedBy" to acc.uid,
+                    "updatedAt" to acc.serverTs,
+                ),
+            )
+        }
+        return null
+    }
+
+    private fun processItemFieldTarget(acc: TxAccumulator, target: SparkTargetSpec): DrainTxOutcome? {
+        val remoteItem = acc.reads.remoteItems[target.itemId]
+        if ((remoteItem?.get("deleted") as? Boolean) == true && target.op != TargetOp.RESTORE) {
+            return DrainTxOutcome.Tombstoned(
+                reason = "Item ${target.itemId} foi excluído remotamente.",
+                isSheet = false,
+                itemId = target.itemId,
+            )
+        }
+        val remoteDoc = acc.reads.remoteItemFields[target.itemId to target.key]
+        val remoteRev = asLong(remoteDoc?.get("revision")) ?: 0L
+        if (target.op == TargetOp.DELTA) {
+            return processItemFieldDelta(acc, target, remoteDoc, remoteRev)
+        }
+        val desiredPlain = jsonToPlainValue(target.valueJson ?: acc.intent.desiredPayloadJson)
+        if (target.expectedRevision != remoteRev) {
+            if (remoteDoc != null && wireGson.toJsonTree(remoteDoc["value"]) == wireGson.toJsonTree(desiredPlain)) {
+                acc.resolvedTargets += target.copy(
+                    expectedRevision = remoteRev,
+                    nextRevision = remoteRev,
+                    baseValueJson = wireGson.toJson(remoteDoc["value"]),
+                )
+                return null
+            }
+            acc.txConflicts += buildConflict(acc.intent, target, remoteRev, remoteDoc?.get("value"))
+            return null
+        }
+        val nextRev = remoteRev + 1L
+        val resolved = target.copy(
+            expectedRevision = remoteRev,
+            nextRevision = nextRev,
+            baseValueJson = if (remoteDoc == null) null else wireGson.toJson(remoteDoc["value"]),
+        )
+        if (remoteDoc != null) acc.rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
+        acc.resolvedTargets += resolved
+        acc.writtenTargets += resolved
+        acc.pendingWrites += {
+            acc.ctx.setItemField(
+                acc.intent.sheetId,
+                target.itemId,
+                target.key,
+                buildFieldDoc(target.key, desiredPlain, nextRev, acc),
+            )
+        }
+        return null
+    }
+
+    private fun processItemFieldDelta(
+        acc: TxAccumulator,
+        target: SparkTargetSpec,
+        remoteDoc: Map<String, Any?>?,
+        remoteRev: Long,
+    ): DrainTxOutcome? {
+        if (remoteDoc == null) {
+            return DrainTxOutcome.Rejected("Campo ${target.key} de ${target.itemId} ausente no servidor.")
+        }
+        val delta = target.delta ?: 0
+        val rawPrev = remoteDoc["value"]
+        val prevMap = (rawPrev as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }
+        val prevVal = (if (prevMap != null) asLong(prevMap["quantity"]) else asLong(rawPrev))
+            ?: return DrainTxOutcome.Rejected("Valor numérico inválido.")
+        val minVal = (target.minValue ?: 0).toLong()
+        val maxVal = (target.maxValue ?: Int.MAX_VALUE).toLong()
+        val nextVal = prevVal + delta
+        if (nextVal < minVal || nextVal > maxVal) {
+            return DrainTxOutcome.Rejected(
+                "Quantidade insuficiente para ${target.itemId} (atual=$prevVal, delta=$delta).",
+            )
+        }
+        val nextFieldVal: Any = if (prevMap != null) prevMap + ("quantity" to nextVal) else nextVal
+        val nextRev = remoteRev + 1L
+        val resolved = target.copy(
+            expectedRevision = remoteRev,
+            nextRevision = nextRev,
+            baseValueJson = wireGson.toJson(rawPrev),
+            valueJson = wireGson.toJson(nextFieldVal),
+        )
+        acc.rawBaseValues[resolved.canonicalTargetKey()] = rawPrev
+        acc.resolvedTargets += resolved
+        acc.writtenTargets += resolved
+        acc.pendingWrites += {
+            acc.ctx.setItemField(
+                acc.intent.sheetId,
+                target.itemId,
+                target.key,
+                buildFieldDoc(target.key, nextFieldVal, nextRev, acc),
+            )
+        }
+        return null
+    }
+
+    private fun buildFieldDoc(
+        key: String,
+        value: Any?,
+        nextRev: Long,
+        acc: TxAccumulator,
+    ): LinkedHashMap<String, Any?> = linkedMapOf(
+        "key" to key,
+        "value" to value,
+        "revision" to nextRev,
+        "lastOperationId" to acc.intent.operationId,
+        "updatedBy" to acc.uid,
+        "updatedAt" to acc.serverTs,
+    )
+
     private suspend fun executeIntentTransaction(uid: String, intent: SheetIntent): DrainTxOutcome {
         if (!isAccountCurrent(uid)) return DrainTxOutcome.Rejected("A conta ativa mudou.")
         val effectiveTargets = intent.effectiveTargets()
@@ -1621,8 +1872,8 @@ class SparkFirestoreSyncEngine(
             }
 
             // 2. Read all required target docs BEFORE any writes (Firestore transaction requirement).
-            val (remoteRoot, remoteFields, remoteItems, remoteItemFields, deliveryId, remoteDelivery) =
-                readTransactionInputs(ctx, intent, effectiveTargets)
+            val reads = readTransactionInputs(ctx, intent, effectiveTargets)
+            val remoteRoot = reads.remoteRoot
 
             // 3. Validate tombstones, revisions, and DELTA bounds!
             val isSheetDeleted = (remoteRoot?.get("deleted") as? Boolean) == true
@@ -1631,313 +1882,50 @@ class SparkFirestoreSyncEngine(
                 return@runTransaction DrainTxOutcome.Rejected("Ficha remota nÃ£o encontrada.")
             }
 
-            val resolvedTargets = mutableListOf<SparkTargetSpec>()
-            val writtenTargets = mutableListOf<SparkTargetSpec>()
-            val rawBaseValues = mutableMapOf<String, Any?>()
-            val pendingWrites = mutableListOf<() -> Unit>()
-            val txConflicts = mutableListOf<SheetConflictItem>()
-            val serverTs = ctx.serverTimestampToken()
+            val acc = TxAccumulator(
+                ctx = ctx,
+                uid = uid,
+                intent = intent,
+                reads = reads,
+                serverTs = ctx.serverTimestampToken(),
+            )
             val nowMs = ctx.currentTimestampMillis()
 
             for (target in effectiveTargets) {
                 if (isSheetDeleted && target.op != TargetOp.RESTORE) {
-                    if (intent.type == OperationType.DELETE_SHEET) {
-                        return@runTransaction DrainTxOutcome.Committed(emptyList(), nowMs)
-                    }
-                    return@runTransaction DrainTxOutcome.Tombstoned(
-                        reason = "A ficha foi excluÃ­da remotamente.",
-                        isSheet = true,
-                    )
-                }
-
-                when (target.kind) {
-                    TargetKind.SHEET -> {
-                        val remoteRev = asLong(remoteRoot?.get("revision")) ?: 0L
-                        if (target.op != TargetOp.CREATE && target.op != TargetOp.TOMBSTONE && target.expectedRevision != remoteRev) {
-                            txConflicts += buildConflict(
-                                intent = intent,
-                                target = target,
-                                remoteRev = remoteRev,
-                                remoteValue = remoteRoot.orEmpty(),
-                            )
-                            continue
-                        }
-                        val nextRev = remoteRev + 1L
-                        val updatedRoot = buildUpdatedRootDoc(
-                            sheetId = intent.sheetId,
-                            actorUid = uid,
-                            remoteRoot = remoteRoot,
-                            target = target,
-                            operationId = intent.operationId,
-                            nextRevision = nextRev,
-                            serverTimestampToken = serverTs,
-                            deliveryId = deliveryId,
-                        )
-                        val resolved = target.copy(expectedRevision = remoteRev, nextRevision = nextRev)
-                        resolvedTargets += resolved
-                        writtenTargets += resolved
-                        pendingWrites += { ctx.setRoot(intent.sheetId, updatedRoot) }
-                    }
-                    TargetKind.FIELD -> {
-                        val remoteDoc = remoteFields[target.key]
-                        val remoteRev = asLong(remoteDoc?.get("revision")) ?: 0L
-                        if (target.op == TargetOp.DELTA) {
-                            if (remoteDoc == null) {
-                                return@runTransaction DrainTxOutcome.Rejected("Campo ${target.key} ausente no servidor.")
-                            }
-                            val delta = target.delta ?: 0
-                            val prevVal = remoteDoc["value"]
-                            val nextValResult = computeFieldDelta(target.key, prevVal, delta, target.minValue, target.maxValue)
-                            if (nextValResult.isFailure) {
-                                return@runTransaction DrainTxOutcome.Rejected(
-                                    nextValResult.exceptionOrNull()?.message ?: "Saldo insuficiente em ${target.key}.",
-                                )
-                            }
-                            val nextVal = nextValResult.getOrThrow()
-                            val nextRev = remoteRev + 1L
-                            val resolved = target.copy(
-                                expectedRevision = remoteRev,
-                                nextRevision = nextRev,
-                                baseValueJson = wireGson.toJson(prevVal),
-                                valueJson = wireGson.toJson(nextVal),
-                            )
-                            rawBaseValues[resolved.canonicalTargetKey()] = prevVal
-                            resolvedTargets += resolved
-                            writtenTargets += resolved
-                            pendingWrites += {
-                                ctx.setField(
-                                    intent.sheetId,
-                                    target.key,
-                                    linkedMapOf(
-                                        "key" to target.key,
-                                        "value" to nextVal,
-                                        "revision" to nextRev,
-                                        "lastOperationId" to intent.operationId,
-                                        "updatedBy" to uid,
-                                        "updatedAt" to serverTs,
-                                    ),
-                                )
-                            }
-                        } else {
-                            val desiredPlain = jsonToPlainValue(target.valueJson ?: intent.desiredPayloadJson)
-                            if (target.expectedRevision != remoteRev) {
-                                if (remoteDoc != null &&
-                                    wireGson.toJsonTree(remoteDoc["value"]) == wireGson.toJsonTree(desiredPlain)
-                                ) {
-                                    resolvedTargets += target.copy(
-                                        expectedRevision = remoteRev,
-                                        nextRevision = remoteRev,
-                                        baseValueJson = wireGson.toJson(remoteDoc["value"]),
-                                    )
-                                    continue
-                                }
-                                txConflicts += buildConflict(
-                                    intent = intent,
-                                    target = target,
-                                    remoteRev = remoteRev,
-                                    remoteValue = remoteDoc?.get("value"),
-                                )
-                                continue
-                            }
-                            val nextRev = remoteRev + 1L
-                            val resolved = target.copy(
-                                expectedRevision = remoteRev,
-                                nextRevision = nextRev,
-                                baseValueJson = if (remoteDoc == null) null else wireGson.toJson(remoteDoc["value"]),
-                            )
-                            if (remoteDoc != null) {
-                                rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
-                            }
-                            resolvedTargets += resolved
-                            writtenTargets += resolved
-                            pendingWrites += {
-                                ctx.setField(
-                                    intent.sheetId,
-                                    target.key,
-                                    linkedMapOf(
-                                        "key" to target.key,
-                                        "value" to desiredPlain,
-                                        "revision" to nextRev,
-                                        "lastOperationId" to intent.operationId,
-                                        "updatedBy" to uid,
-                                        "updatedAt" to serverTs,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    TargetKind.ITEM -> {
-                        val remoteItem = remoteItems[target.itemId]
-                        val itemDeleted = (remoteItem?.get("deleted") as? Boolean) == true
-                        if (target.op == TargetOp.TOMBSTONE && (remoteItem == null || itemDeleted)) {
-                            val remoteRev = asLong(remoteItem?.get("revision")) ?: target.expectedRevision
-                            resolvedTargets += target.copy(expectedRevision = remoteRev, nextRevision = remoteRev)
-                            continue
-                        }
-                        if (itemDeleted && target.op != TargetOp.RESTORE) {
-                            return@runTransaction DrainTxOutcome.Tombstoned(
-                                reason = "Item ${target.itemId} foi excluÃ­do remotamente.",
-                                isSheet = false,
-                                itemId = target.itemId,
-                            )
-                        }
-                        val remoteRev = asLong(remoteItem?.get("revision")) ?: 0L
-                        if (target.expectedRevision != remoteRev) {
-                            if (target.op == TargetOp.CREATE && target.expectedRevision == 0L && remoteRev > 0L && !itemDeleted) {
-                                resolvedTargets += target.copy(expectedRevision = remoteRev, nextRevision = remoteRev)
-                                continue
-                            }
-                            txConflicts += buildConflict(
-                                intent = intent,
-                                target = target,
-                                remoteRev = remoteRev,
-                                remoteValue = remoteItem ?: mapOf("deleted" to itemDeleted),
-                            )
-                            continue
-                        }
-                        val nextRev = remoteRev + 1L
-                        val kind = expectedItemKindFromId(target.itemId)
-                        val deletedFlag = target.op == TargetOp.TOMBSTONE
-                        val resolved = target.copy(expectedRevision = remoteRev, nextRevision = nextRev)
-                        resolvedTargets += resolved
-                        writtenTargets += resolved
-                        pendingWrites += {
-                            ctx.setItem(
-                                intent.sheetId,
-                                target.itemId,
-                                linkedMapOf(
-                                    "id" to target.itemId,
-                                    "kind" to kind,
-                                    "deleted" to deletedFlag,
-                                    "revision" to nextRev,
-                                    "lastOperationId" to intent.operationId,
-                                    "updatedBy" to uid,
-                                    "updatedAt" to serverTs,
-                                ),
-                            )
-                        }
-                    }
-                    TargetKind.ITEM_FIELD -> {
-                        val remoteItem = remoteItems[target.itemId]
-                        if ((remoteItem?.get("deleted") as? Boolean) == true && target.op != TargetOp.RESTORE) {
-                            return@runTransaction DrainTxOutcome.Tombstoned(
-                                reason = "Item ${target.itemId} foi excluÃ­do remotamente.",
-                                isSheet = false,
-                                itemId = target.itemId,
-                            )
-                        }
-                        val remoteDoc = remoteItemFields[target.itemId to target.key]
-                        val remoteRev = asLong(remoteDoc?.get("revision")) ?: 0L
-                        if (target.op == TargetOp.DELTA) {
-                            if (remoteDoc == null) {
-                                return@runTransaction DrainTxOutcome.Rejected(
-                                    "Campo ${target.key} de ${target.itemId} ausente no servidor.",
-                                )
-                            }
-                            val delta = target.delta ?: 0
-                            val rawPrev = remoteDoc["value"]
-                            val prevMap = (rawPrev as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }
-                            val prevVal = if (prevMap != null) {
-                                asLong(prevMap["quantity"])
-                            } else {
-                                asLong(rawPrev)
-                            } ?: return@runTransaction DrainTxOutcome.Rejected("Valor numÃ©rico invÃ¡lido.")
-                            val minVal = (target.minValue ?: 0).toLong()
-                            val maxVal = (target.maxValue ?: Int.MAX_VALUE).toLong()
-                            val nextVal = prevVal + delta
-                            if (nextVal < minVal || nextVal > maxVal) {
-                                return@runTransaction DrainTxOutcome.Rejected(
-                                    "Quantidade insuficiente para ${target.itemId} (atual=$prevVal, delta=$delta).",
-                                )
-                            }
-                            val nextFieldVal: Any = if (prevMap != null) prevMap + ("quantity" to nextVal) else nextVal
-                            val nextRev = remoteRev + 1L
-                            val resolved = target.copy(
-                                expectedRevision = remoteRev,
-                                nextRevision = nextRev,
-                                baseValueJson = wireGson.toJson(rawPrev),
-                                valueJson = wireGson.toJson(nextFieldVal),
-                            )
-                            rawBaseValues[resolved.canonicalTargetKey()] = rawPrev
-                            resolvedTargets += resolved
-                            writtenTargets += resolved
-                            pendingWrites += {
-                                ctx.setItemField(
-                                    intent.sheetId,
-                                    target.itemId,
-                                    target.key,
-                                    linkedMapOf(
-                                        "key" to target.key,
-                                        "value" to nextFieldVal,
-                                        "revision" to nextRev,
-                                        "lastOperationId" to intent.operationId,
-                                        "updatedBy" to uid,
-                                        "updatedAt" to serverTs,
-                                    ),
-                                )
-                            }
-                        } else {
-                            val desiredPlain = jsonToPlainValue(target.valueJson ?: intent.desiredPayloadJson)
-                            if (target.expectedRevision != remoteRev) {
-                                if (remoteDoc != null &&
-                                    wireGson.toJsonTree(remoteDoc["value"]) == wireGson.toJsonTree(desiredPlain)
-                                ) {
-                                    resolvedTargets += target.copy(
-                                        expectedRevision = remoteRev,
-                                        nextRevision = remoteRev,
-                                        baseValueJson = wireGson.toJson(remoteDoc["value"]),
-                                    )
-                                    continue
-                                }
-                                txConflicts += buildConflict(
-                                    intent = intent,
-                                    target = target,
-                                    remoteRev = remoteRev,
-                                    remoteValue = remoteDoc?.get("value"),
-                                )
-                                continue
-                            }
-                            val nextRev = remoteRev + 1L
-                            val resolved = target.copy(
-                                expectedRevision = remoteRev,
-                                nextRevision = nextRev,
-                                baseValueJson = if (remoteDoc == null) null else wireGson.toJson(remoteDoc["value"]),
-                            )
-                            if (remoteDoc != null) {
-                                rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
-                            }
-                            resolvedTargets += resolved
-                            writtenTargets += resolved
-                            pendingWrites += {
-                                ctx.setItemField(
-                                    intent.sheetId,
-                                    target.itemId,
-                                    target.key,
-                                    linkedMapOf(
-                                        "key" to target.key,
-                                        "value" to desiredPlain,
-                                        "revision" to nextRev,
-                                        "lastOperationId" to intent.operationId,
-                                        "updatedBy" to uid,
-                                        "updatedAt" to serverTs,
-                                    ),
-                                )
-                            }
-                        }
+                    return@runTransaction if (intent.type == OperationType.DELETE_SHEET) {
+                        DrainTxOutcome.Committed(emptyList(), nowMs)
+                    } else {
+                        DrainTxOutcome.Tombstoned(reason = "A ficha foi excluída remotamente.", isSheet = true)
                     }
                 }
+                val abortOutcome = when (target.kind) {
+                    TargetKind.SHEET -> processSheetTarget(acc, target)
+                    TargetKind.FIELD -> processFieldTarget(acc, target)
+                    TargetKind.ITEM -> processItemTarget(acc, target)
+                    TargetKind.ITEM_FIELD -> processItemFieldTarget(acc, target)
+                }
+                if (abortOutcome != null) return@runTransaction abortOutcome
             }
 
-            if (txConflicts.isNotEmpty()) {
+            if (acc.txConflicts.isNotEmpty()) {
                 return@runTransaction DrainTxOutcome.RevisionConflict(
-                    conflicts = txConflicts,
-                    remoteRoot = remoteRoot,
+                    conflicts = acc.txConflicts,
+                    remoteRoot = reads.remoteRoot,
                 )
             }
 
-            if (pendingWrites.isEmpty() || writtenTargets.isEmpty()) {
-                return@runTransaction DrainTxOutcome.Committed(resolvedTargets, nowMs)
+            if (acc.pendingWrites.isEmpty() || acc.writtenTargets.isEmpty()) {
+                return@runTransaction DrainTxOutcome.Committed(acc.resolvedTargets, nowMs)
             }
+
+            val resolvedTargets = acc.resolvedTargets
+            val writtenTargets = acc.writtenTargets
+            val rawBaseValues = acc.rawBaseValues
+            val pendingWrites = acc.pendingWrites
+            val serverTs = acc.serverTs
+            val deliveryId = reads.deliveryId
+            val remoteDelivery = reads.remoteDelivery
 
             // 4. Write immutable operations/{opId} + targets + optional delivery state atomically!
             val preconditions = linkedMapOf<String, Any?>("payloadHash" to intent.payloadHash)

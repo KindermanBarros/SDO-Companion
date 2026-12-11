@@ -43,9 +43,5 @@
     <ID>TooGenericExceptionCaught:AppViewModel.kt:AppViewModel$error: Throwable</ID>
     <ID>TooManyFunctions:AppViewModel.kt:AppViewModel : ViewModel</ID>
     <ID>UnusedParameter:AppViewModel.kt:AppViewModel$notify: Boolean</ID>
-    <ID>ViewModelInjection:SdoApp.kt:val appViewModel: AppViewModel = viewModel()</ID>
-    <ID>ViewModelInjection:SdoApp.kt:val authViewModel: AuthViewModel = viewModel()</ID>
-    <ID>ViewModelInjection:SdoApp.kt:val journalViewModel: JournalViewModel = viewModel()</ID>
-    <ID>ViewModelInjection:SdoApp.kt:val libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel()</ID>
   </CurrentIssues>
 </SmellBaseline>

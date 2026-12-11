@@ -113,39 +113,13 @@ fun CharacterSheetScreen(
         CharacterSheetDraftViewModel(character)
     }
     var current by draft.current
-    val patronId = current.divineAscension.patronDeityId
-    val campaignId = normalizeCampaignId(current.campaignId).takeIf { it.isNotBlank() }
-    val canReadPatronPresence = CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible)
-    val divineTier = current.divineAscension.tier
-    var patronPresenca by remember(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier) {
-        mutableStateOf<Int?>(null)
-    }
-    val currentLoadDeityDetail by rememberUpdatedState(loadDeityDetail)
-    LaunchedEffect(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier, characters) {
-        if (divineTier == DivineTier.AVATAR && patronId.isNotBlank()) {
-            if (patronId.startsWith("sheet:")) {
-                val sheetId = patronId.removePrefix("sheet:")
-                val patronSheet = characters.firstOrNull {
-                    it.id == sheetId && normalizeCampaignId(it.campaignId) == (campaignId ?: "")
-                }
-                patronPresenca = patronSheet?.let { it.divineAscension.pillars.presenca -
-                    (it.divineRuntime.pillarSuppression.presenca + it.divineRuntime.scenePillarSuppression.presenca).coerceAtMost(2)
-                }?.coerceAtLeast(0)
-            } else if (canReadPatronPresence) {
-                try {
-                    patronPresenca = currentLoadDeityDetail(patronId, campaignId)?.gmContent?.pillars?.presenca
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    patronPresenca = null
-                }
-            } else {
-                patronPresenca = null
-            }
-        } else {
-            patronPresenca = null
-        }
-    }
+    val patronPresenca = rememberPatronPresence(
+        current = current,
+        session = session,
+        isCampaignResponsible = isCampaignResponsible,
+        characters = characters,
+        loadDeityDetail = loadDeityDetail,
+    )
     var confirmDelete by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmHeritageReset by rememberSaveable(character.id) { mutableStateOf(false) }
     var showPhotoPicker by rememberSaveable(character.id) { mutableStateOf(false) }
@@ -202,22 +176,21 @@ fun CharacterSheetScreen(
         }
     }
 
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text("REMOVER PERSONAGEM") },
-        text = { Text("A exclusão de ${current.name} será sincronizada com o Firebase e removida do cache local.") },
-        confirmButton = {
-            SdoTextButton(onClick = { confirmDelete = false; onDelete(current) }) { Text("REMOVER", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { SdoTextButton(onClick = { confirmDelete = false }) { Text("CANCELAR") } },
-    )
+    if (confirmDelete) {
+        DeleteCharacterDialog(
+            characterName = current.name,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                onDelete(current)
+            },
+        )
+    }
 
-    if (confirmHeritageReset) AlertDialog(
-        onDismissRequest = { confirmHeritageReset = false },
-        title = { Text("REABRIR 30 PH") },
-        text = { Text("Os itens escolhidos anteriormente com Pontos de Herança serão removidos. A ficha voltará somente às etapas de Equipamento inicial e Revisão com 30 PH disponíveis.") },
-        confirmButton = {
-            SdoTextButton(onClick = {
+    if (confirmHeritageReset) {
+        ReopenHeritageDialog(
+            onDismiss = { confirmHeritageReset = false },
+            onConfirm = {
                 confirmHeritageReset = false
                 val reopened = CharacterCreation.reopenHeritage(current).copy(
                     updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
@@ -225,10 +198,9 @@ fun CharacterSheetScreen(
                 )
                 current = reopened
                 onAutosave(reopened)
-            }) { Text("REABRIR HERANÇA", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { SdoTextButton(onClick = { confirmHeritageReset = false }) { Text("CANCELAR") } },
-    )
+            },
+        )
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalSheetFieldCollaboration provides SheetFieldCollaboration(
@@ -596,4 +568,80 @@ private fun CharacterSheetScreenMissingPreview() {
             onDelete = {},
         )
     }
+}
+
+@Composable
+private fun rememberPatronPresence(
+    current: Character,
+    session: UserSession,
+    isCampaignResponsible: Boolean,
+    characters: List<Character>,
+    loadDeityDetail: suspend (String, String?) -> DeityDetailView?,
+): Int? {
+    val patronId = current.divineAscension.patronDeityId
+    val campaignId = normalizeCampaignId(current.campaignId).takeIf { it.isNotBlank() }
+    val canReadPatronPresence = CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible)
+    val divineTier = current.divineAscension.tier
+    var patronPresenca by remember(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier) {
+        mutableStateOf<Int?>(null)
+    }
+    val currentLoadDeityDetail by rememberUpdatedState(loadDeityDetail)
+    LaunchedEffect(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier, characters) {
+        patronPresenca = when {
+            divineTier != DivineTier.AVATAR || patronId.isBlank() -> null
+            patronId.startsWith("sheet:") -> {
+                val sheetId = patronId.removePrefix("sheet:")
+                val patronSheet = characters.firstOrNull {
+                    it.id == sheetId && normalizeCampaignId(it.campaignId) == (campaignId ?: "")
+                }
+                patronSheet?.let {
+                    it.divineAscension.pillars.presenca -
+                        (it.divineRuntime.pillarSuppression.presenca + it.divineRuntime.scenePillarSuppression.presenca)
+                            .coerceAtMost(2)
+                }?.coerceAtLeast(0)
+            }
+            canReadPatronPresence -> try {
+                currentLoadDeityDetail(patronId, campaignId)?.gmContent?.pillars?.presenca
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            else -> null
+        }
+    }
+    return patronPresenca
+}
+
+@Composable
+private fun DeleteCharacterDialog(
+    characterName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("REMOVER PERSONAGEM") },
+        text = { Text("A exclusão de $characterName será sincronizada com o Firebase e removida do cache local.") },
+        confirmButton = {
+            SdoTextButton(onClick = onConfirm) { Text("REMOVER", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { SdoTextButton(onClick = onDismiss) { Text("CANCELAR") } },
+    )
+}
+
+@Composable
+private fun ReopenHeritageDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("REABRIR 30 PH") },
+        text = { Text("Os itens escolhidos anteriormente com Pontos de Herança serão removidos. A ficha voltará somente às etapas de Equipamento inicial e Revisão com 30 PH disponíveis.") },
+        confirmButton = {
+            SdoTextButton(onClick = onConfirm) { Text("REABRIR HERANÇA", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { SdoTextButton(onClick = onDismiss) { Text("CANCELAR") } },
+    )
 }

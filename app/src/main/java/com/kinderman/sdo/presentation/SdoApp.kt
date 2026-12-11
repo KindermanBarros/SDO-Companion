@@ -81,10 +81,11 @@ fun SdoApp(
     activity: MainActivity,
     preferences: SdoPreferences,
     onPreferencesChange: (SdoPreferences) -> Unit,
+    appViewModel: AppViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel(),
+    journalViewModel: JournalViewModel = viewModel(),
+    libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel(),
 ) {
-    val appViewModel: AppViewModel = viewModel()
-    val authViewModel: AuthViewModel = viewModel()
-    val journalViewModel: JournalViewModel = viewModel()
     val authenticatedSession by authViewModel.session.collectAsStateWithLifecycle()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val appSession by appViewModel.session.collectAsStateWithLifecycle()
@@ -521,7 +522,6 @@ fun SdoApp(
                 )
 
                 AppSurface.LIBRARY -> {
-                    val libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel()
                     val libraryCampaignIds = remember(campaigns) {
                         campaigns.filterNot { it.isDeleted }.mapTo(linkedSetOf()) { it.id }
                     }
