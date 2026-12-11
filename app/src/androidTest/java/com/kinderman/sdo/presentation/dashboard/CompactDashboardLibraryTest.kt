@@ -148,7 +148,7 @@ class CompactDashboardLibraryTest {
         compose.setContent {
             SdoTheme(SdoPreferences(visualMode = SdoVisualMode.CYBERGRUNGE)) {
                 Box(Modifier.width(360.dp)) {
-                    SdoNavigationBar(listOf("Painel", "Sessão", "Mestre", "Ajustes").map {
+                    SdoNavigationBar(listOf("Fichas", "Sessão", "Mestre", "Ajustes", "Biblioteca").map {
                         SdoNavigationItem(it, it == "Mestre", Icons.Default.Settings) {}
                     })
                 }

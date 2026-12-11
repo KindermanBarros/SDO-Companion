@@ -312,7 +312,7 @@ class S24UltraFlowCaptureTest {
                         if (showFooter) {
                             SdoNavigationBar(
                                 listOf(
-                                    SdoNavigationItem("Painel", currentStep == FlowStep.DASHBOARD, Icons.Default.Home) {},
+                                    SdoNavigationItem("Fichas", currentStep == FlowStep.DASHBOARD, Icons.Default.Home) {},
                                     SdoNavigationItem("Sessão", currentStep == FlowStep.SESSION, Icons.Default.PlayCircle) {},
                                     SdoNavigationItem("Mestre", currentStep == FlowStep.HISTORIAN, Icons.Default.Visibility) {},
                                     SdoNavigationItem("Biblioteca", currentStep == FlowStep.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) {},

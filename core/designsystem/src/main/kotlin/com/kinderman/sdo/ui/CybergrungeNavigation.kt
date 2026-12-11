@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -53,11 +55,13 @@ data class SdoNavigationItem(
 @Composable
 fun SdoNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
     if (LocalSdoPreferences.current.visualMode != SdoVisualMode.CYBERGRUNGE) {
-        NavigationRail(modifier) {
+        NavigationRail(modifier.widthIn(min = 92.dp)) {
             items.forEach { item ->
                 NavigationRailItem(
-                    selected = item.selected, onClick = item.onClick,
-                    icon = { Icon(item.icon, null) }, label = { Text(item.label) },
+                    selected = item.selected,
+                    onClick = item.onClick,
+                    icon = { Icon(item.icon, null) },
+                    label = { SdoNavigationLabel(item.label) },
                 )
             }
         }
@@ -89,7 +93,12 @@ fun SdoNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modif
             ) {
                 Column {
                     Text(if (item.selected) "▶ 0${index + 1}" else "0${index + 1}", color = accent, style = MaterialTheme.typography.labelSmall)
-                    Text(item.label.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall)
+                    AdaptiveSingleLineText(
+                        text = item.label.uppercase(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelSmall,
+                        minimumSize = 7.sp,
+                    )
                 }
             }
         }
@@ -102,8 +111,10 @@ fun SdoNavigationBar(items: List<SdoNavigationItem>, modifier: Modifier = Modifi
         NavigationBar(modifier) {
             items.forEach { item ->
                 NavigationBarItem(
-                    selected = item.selected, onClick = item.onClick,
-                    icon = { Icon(item.icon, null) }, label = { Text(item.label) },
+                    selected = item.selected,
+                    onClick = item.onClick,
+                    icon = { Icon(item.icon, null) },
+                    label = { SdoNavigationLabel(item.label) },
                 )
             }
         }
@@ -137,6 +148,16 @@ fun SdoNavigationBar(items: List<SdoNavigationItem>, modifier: Modifier = Modifi
             }
         }
     }
+}
+
+@Composable
+private fun SdoNavigationLabel(label: String) {
+    AdaptiveSingleLineText(
+        text = label,
+        color = LocalContentColor.current,
+        style = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center),
+        minimumSize = 8.sp,
+    )
 }
 
 @PreviewLightDark

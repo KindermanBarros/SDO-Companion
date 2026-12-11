@@ -789,7 +789,7 @@ private fun buildSdoNavigationItems(
     canOpenHistorian: Boolean,
     onNavigate: (AppSurface, String?) -> Unit,
 ): List<SdoNavigationItem> = buildList {
-    add(SdoNavigationItem("Painel", surface == AppSurface.DASHBOARD, Icons.Default.Home) { onNavigate(AppSurface.DASHBOARD, null) })
+    add(SdoNavigationItem("Fichas", surface == AppSurface.DASHBOARD, Icons.Default.Home) { onNavigate(AppSurface.DASHBOARD, null) })
     add(SdoNavigationItem("Sessão", surface == AppSurface.SESSION, Icons.Default.PlayCircle) { onNavigate(AppSurface.SESSION, null) })
     if (canOpenHistorian) {
         add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { onNavigate(AppSurface.HISTORIAN, null) })
