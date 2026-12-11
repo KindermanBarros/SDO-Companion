@@ -58,18 +58,35 @@ object EquipmentGlossary {
         GlossaryEntry(part.name, part.group, playerDescription(part.effect).ifBlank { "Sem efeito adicional." }, "Termos", part.id)
     }
 
-    private fun describe(part: ItemPart, includeDurability: Boolean): String = buildList {
-        if (part.load != 0) add("Carga ${part.load}.")
-        if (includeDurability) add("Durabilidade ${part.durability}.")
-        if (part.pg != 0 || part.pl != 0) add("P.G. ${part.pg}; P.L. ${part.pl}.")
-        if (part.region.isNotBlank()) add("Região: ${part.region}.")
-        if (part.traitIds.isNotEmpty()) add("Traços: ${part.traitIds.joinToString { ItemCreationRules.traitName(it) }}.")
-        part.traitIds.mapNotNullTo(this) { id -> ItemCreationRules.traitDescription(id).takeIf(String::isNotBlank) }
-        if (part.damageBonus != 0) add("Bônus de dano ${part.damageBonus}.")
-        if (part.damageReduction != 0) add("Redução ${part.damageReduction}.")
-        if (part.categoryDieShift != 0) add("Categoria de dado ${if (part.categoryDieShift > 0) "+" else ""}${part.categoryDieShift}.")
-        playerDescription(part.effect).takeIf(String::isNotBlank)?.let(::add)
-    }.joinToString(" ")
+    private fun describe(part: ItemPart, includeDurability: Boolean): String =
+        (baseStatFragments(part, includeDurability) + traitFragments(part) + combatStatFragments(part))
+            .joinToString(" ")
+
+    private fun baseStatFragments(part: ItemPart, includeDurability: Boolean): List<String> = listOfNotNull(
+        "Carga ${part.load}.".takeIf { part.load != 0 },
+        "Durabilidade ${part.durability}.".takeIf { includeDurability },
+        "P.G. ${part.pg}; P.L. ${part.pl}.".takeIf { part.pg != 0 || part.pl != 0 },
+        "Região: ${part.region}.".takeIf { part.region.isNotBlank() },
+    )
+
+    private fun traitFragments(part: ItemPart): List<String> {
+        if (part.traitIds.isEmpty()) return emptyList()
+        val header = "Traços: ${part.traitIds.joinToString { ItemCreationRules.traitName(it) }}."
+        val descriptions = part.traitIds.mapNotNull { id ->
+            ItemCreationRules.traitDescription(id).takeIf(String::isNotBlank)
+        }
+        return listOf(header) + descriptions
+    }
+
+    private fun combatStatFragments(part: ItemPart): List<String> {
+        val diePrefix = if (part.categoryDieShift > 0) "+" else ""
+        return listOfNotNull(
+            "Bônus de dano ${part.damageBonus}.".takeIf { part.damageBonus != 0 },
+            "Redução ${part.damageReduction}.".takeIf { part.damageReduction != 0 },
+            "Categoria de dado $diePrefix${part.categoryDieShift}.".takeIf { part.categoryDieShift != 0 },
+            playerDescription(part.effect).takeIf(String::isNotBlank),
+        )
+    }
 
     private fun playerDescription(value: String): String = value
         .split(Regex("(?<=[.!?])\\s+"))

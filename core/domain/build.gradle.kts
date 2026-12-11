@@ -1,6 +1,13 @@
 plugins {
+    id("org.jlleitschuh.gradle.ktlint")
+    id("dev.detekt")
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
 }
 
 java {

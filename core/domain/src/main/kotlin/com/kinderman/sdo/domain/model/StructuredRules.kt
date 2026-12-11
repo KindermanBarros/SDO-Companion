@@ -529,6 +529,8 @@ data class Duration(
     val kind: DurationKind,
     val turns: Int? = null,
     val timed: TimedDuration? = null,
+    /** Whether the bearer must channel arcane or divine power to maintain this effect. */
+    val requiresChanneling: Boolean = false,
 ) {
     init {
         require((kind == DurationKind.Turns) == (turns != null)) {
@@ -1103,49 +1105,72 @@ object CanonicalValidator {
     fun validate(ability: Ability): List<DomainError> = buildList {
         if (ability.name.isBlank()) add(DomainError.InvalidReference("Habilidade sem nome."))
         if (ability.revision <= 0) add(DomainError.InvalidReference("Habilidade sem revisão válida."))
+        addAll(validateAbilitySource(ability))
+        addAll(validateAbilityExecution(ability))
+        addAll(validateAbilityCost(ability))
+    }
+
+    private fun validateAbilitySource(ability: Ability): List<DomainError> = buildList {
         if (ability.kind == AbilityKind.ASH) {
             if (ability.source != null) add(DomainError.InvalidReference("Cinza não deve possuir Source."))
-            if (ability.ashData == null) add(DomainError.InvalidReference("Cinza exige dados específicos (origem, pureza e item vinculado)."))
+            if (ability.ashData == null) {
+                add(DomainError.InvalidReference("Cinza exige dados específicos (origem, pureza e item vinculado)."))
+            }
             if (ability.cost !is AbilityCost.AshCost) add(DomainError.InvalidReference("Cinza exige custo em doses."))
-        } else {
-            if (ability.source == null) add(DomainError.InvalidReference("Habilidade exige SourceRef."))
-        }
-        if (ability.execution.kind == ExecutionKind.Passive) {
-            if (ability.duration != null) add(DomainError.InvalidReference("Habilidade passiva não deve ter duração."))
-            if (ability.kind == AbilityKind.POWER && ability.cost.amount != 0) {
-                add(DomainError.InvalidReference("Poder passivo deve ter custo zero."))
-            }
-        } else {
-            if (ability.duration == null) add(DomainError.InvalidReference("Habilidade ativa exige duração."))
-            if (ability.kind == AbilityKind.POWER && ability.cost.amount < 1) {
-                add(DomainError.ValidationError("Poder ativo deve ter custo mínimo 1."))
-            }
-        }
-        when (val cost = ability.cost) {
-            is AbilityCost.PowerCost -> {
-                if (ability.kind != AbilityKind.POWER) add(DomainError.InvalidReference("Custo de Poder em tipo não-Poder."))
-                if (cost.resource == SpendableResource.PM) add(DomainError.InvalidReference("Poder nunca pode ter custo em PM."))
-                if (cost.resource == SpendableResource.PD && !cost.isDivineOrLuckBased) {
-                    add(DomainError.InvalidReference("Destino (PD) requer que a habilidade seja divina ou ligada a sorte/probabilidade."))
-                }
-            }
-
-            is AbilityCost.SpellCost -> {
-                if (ability.kind != AbilityKind.SPELL) add(DomainError.InvalidReference("Custo de Magia em tipo não-Magia."))
-                if (ability.spellData == null) add(DomainError.ValidationError("Magia exige nível tipado."))
-            }
-
-            is AbilityCost.RuneCost -> {
-                if (ability.kind != AbilityKind.RUNE) add(DomainError.InvalidReference("Custo de Runa em tipo não-Runa."))
-                if (ability.runeData == null) add(DomainError.ValidationError("Runa exige dados de inscrição tipados."))
-            }
-
-            is AbilityCost.AshCost -> {
-                if (ability.kind != AbilityKind.ASH) add(DomainError.InvalidReference("Custo de Cinza em tipo não-Cinza."))
-                if (cost.amount < 1) add(DomainError.InvalidReference("Doses de Cinza devem ser no mínimo 1."))
-            }
+        } else if (ability.source == null) {
+            add(DomainError.InvalidReference("Habilidade exige SourceRef."))
         }
     }
+
+    private fun validateAbilityExecution(ability: Ability): List<DomainError> =
+        if (ability.execution.kind == ExecutionKind.Passive) {
+            validatePassiveAbilityExecution(ability)
+        } else {
+            validateActiveAbilityExecution(ability)
+        }
+
+    private fun validatePassiveAbilityExecution(ability: Ability): List<DomainError> = listOfNotNull(
+        DomainError.InvalidReference("Habilidade passiva não deve ter duração.").takeIf { ability.duration != null },
+        DomainError.InvalidReference("Poder passivo deve ter custo zero.").takeIf {
+            ability.kind == AbilityKind.POWER && ability.cost.amount != 0
+        },
+    )
+
+    private fun validateActiveAbilityExecution(ability: Ability): List<DomainError> {
+        val allowsZeroActiveCost = (ability.cost as? AbilityCost.PowerCost)?.let {
+            it.resource == SpendableResource.PD && it.isDivineOrLuckBased
+        } == true
+        return listOfNotNull(
+            DomainError.InvalidReference("Habilidade ativa exige duração.").takeIf { ability.duration == null },
+            DomainError.ValidationError("Poder ativo deve ter custo mínimo 1.").takeIf {
+                ability.kind == AbilityKind.POWER && ability.cost.amount < 1 && !allowsZeroActiveCost
+            },
+        )
+    }
+
+    private fun validateAbilityCost(ability: Ability): List<DomainError> = when (val cost = ability.cost) {
+        is AbilityCost.PowerCost -> validatePowerCost(ability, cost)
+        is AbilityCost.SpellCost -> listOfNotNull(
+            DomainError.InvalidReference("Custo de Magia em tipo não-Magia.").takeIf { ability.kind != AbilityKind.SPELL },
+            DomainError.ValidationError("Magia exige nível tipado.").takeIf { ability.spellData == null },
+        )
+        is AbilityCost.RuneCost -> listOfNotNull(
+            DomainError.InvalidReference("Custo de Runa em tipo não-Runa.").takeIf { ability.kind != AbilityKind.RUNE },
+            DomainError.ValidationError("Runa exige dados de inscrição tipados.").takeIf { ability.runeData == null },
+        )
+        is AbilityCost.AshCost -> listOfNotNull(
+            DomainError.InvalidReference("Custo de Cinza em tipo não-Cinza.").takeIf { ability.kind != AbilityKind.ASH },
+            DomainError.InvalidReference("Doses de Cinza devem ser no mínimo 1.").takeIf { cost.amount < 1 },
+        )
+    }
+
+    private fun validatePowerCost(ability: Ability, cost: AbilityCost.PowerCost): List<DomainError> = listOfNotNull(
+        DomainError.InvalidReference("Custo de Poder em tipo não-Poder.").takeIf { ability.kind != AbilityKind.POWER },
+        DomainError.InvalidReference("Poder nunca pode ter custo em PM.").takeIf { cost.resource == SpendableResource.PM },
+        DomainError.InvalidReference(
+            "Destino (PD) requer que a habilidade seja divina ou ligada a sorte/probabilidade.",
+        ).takeIf { cost.resource == SpendableResource.PD && !cost.isDivineOrLuckBased },
+    )
 
     fun validate(effect: MechanicalEffect): List<DomainError> = buildList {
         if (effect.operations.isEmpty()) add(DomainError.ValidationError("Efeito mecânico sem operações."))
@@ -1422,11 +1447,7 @@ data class AshConsumptionResult(val ability: Ability, val item: ItemState)
 fun consumeAshAtomically(ability: Ability, item: ItemState, doses: Int): AshConsumptionResult {
     require(ability.kind == AbilityKind.ASH) { "A habilidade não é uma Cinza." }
     require(doses > 0) { "Doses devem ser > 0." }
-    val ash = ability.ashData
-        ?: throw DomainError.InvalidReference("A Cinza não possui vínculo de inventário.")
-    if (ash.linkedItemId != item.id) {
-        throw DomainError.InvalidReference("O item informado não é o linkedItemId da Cinza.")
-    }
+    validateAshItemLink(ability, item)
     val state = item.consumable
         ?: throw DomainError.InvalidReference("A Cinza não referencia um item consumível.")
     if (state.doses < doses) throw DomainError.InsufficientResource("Doses de Cinza insuficientes.")
@@ -1434,6 +1455,14 @@ fun consumeAshAtomically(ability: Ability, item: ItemState, doses: Int): AshCons
         ability,
         item.copy(consumable = state.copy(doses = state.doses - doses))
     )
+}
+
+private fun validateAshItemLink(ability: Ability, item: ItemState) {
+    val ash = ability.ashData
+        ?: throw DomainError.InvalidReference("A Cinza não possui vínculo de inventário.")
+    if (ash.linkedItemId != item.id) {
+        throw DomainError.InvalidReference("O item informado não é o linkedItemId da Cinza.")
+    }
 }
 
 fun consumeAshAtomically(ability: Ability, item: ItemState): AshConsumptionResult {
@@ -1516,10 +1545,15 @@ data class StructuredBond(
     }
 }
 
-fun Power.toCanonicalAbility(): Ability {
-    fun required(value: String, field: String): String = value.takeIf(String::isNotBlank)
+private fun requiredLegacyField(value: String, field: String): String =
+    value.takeIf(String::isNotBlank)
         ?: throw DomainError.InvalidReference("$field ausente; o legado exige NeedsReview.")
 
+private fun toCanonicalExecution(
+    executionType: AbilityExecution,
+    timeValue: Int,
+    timeUnit: AbilityTimeUnit,
+): Execution {
     val executionKind = when (executionType) {
         AbilityExecution.ACTION -> ExecutionKind.Action
         AbilityExecution.TURN -> ExecutionKind.Turn
@@ -1535,16 +1569,27 @@ fun Power.toCanonicalAbility(): Ability {
             AbilityTimeUnit.MINUTES -> ExecutionTimeUnit.Minutes
         }
         TimedExecution(timeValue, unit)
-    } else null
-
-    val rangeBand = when (rangeType) {
-        AbilityRange.PERSONAL -> RangeBand.Personal
-        AbilityRange.SHORT -> RangeBand.Short
-        AbilityRange.MEDIUM -> RangeBand.Medium
-        AbilityRange.LONG -> RangeBand.Long
-        AbilityRange.INDEFINITE -> RangeBand.Undefined
+    } else {
+        null
     }
+    return Execution(executionKind, timedExec)
+}
 
+private fun AbilityRange.toRangeBand(): RangeBand = when (this) {
+    AbilityRange.PERSONAL -> RangeBand.Personal
+    AbilityRange.SHORT -> RangeBand.Short
+    AbilityRange.MEDIUM -> RangeBand.Medium
+    AbilityRange.LONG -> RangeBand.Long
+    AbilityRange.INDEFINITE -> RangeBand.Undefined
+}
+
+private fun toCanonicalDuration(
+    executionKind: ExecutionKind,
+    durationType: AbilityDuration,
+    durationValue: Int,
+    durationUnit: AbilityTimeUnit,
+): Duration? {
+    if (executionKind == ExecutionKind.Passive) return null
     val durKind = when (durationType) {
         AbilityDuration.INSTANT -> DurationKind.Instant
         AbilityDuration.TURNS -> DurationKind.Turns
@@ -1552,21 +1597,60 @@ fun Power.toCanonicalAbility(): Ability {
         AbilityDuration.SESSION -> DurationKind.Session
         AbilityDuration.TIME -> DurationKind.Timed
     }
-    val canonicalDuration = if (executionKind == ExecutionKind.Passive) null else Duration(
-        kind = durKind,
-        turns = durationValue.takeIf { durKind == DurationKind.Turns && it > 0 }
-            ?: (if (durKind == DurationKind.Turns) 1 else null),
-        timed = if (durKind == DurationKind.Timed) {
-            val unit = when (durationUnit) {
-                AbilityTimeUnit.DAYS -> DurationTimeUnit.Days
-                else -> DurationTimeUnit.Hours
-            }
-            TimedDuration(maxOf(1, durationValue), unit)
-        } else null,
-    )
+    val turns = if (durKind == DurationKind.Turns) maxOf(1, durationValue) else null
+    val timed = if (durKind == DurationKind.Timed) {
+        val unit = if (durationUnit == AbilityTimeUnit.DAYS) DurationTimeUnit.Days else DurationTimeUnit.Hours
+        TimedDuration(maxOf(1, durationValue), unit)
+    } else {
+        null
+    }
+    return Duration(kind = durKind, turns = turns, timed = timed)
+}
 
+private fun resolveLegacySource(
+    canonicalSource: AbilitySource,
+    knowledgeId: String,
+    knowledgeLevel: Int?,
+    sourceValue: String,
+    itemIdValue: String,
+): Source = when (canonicalSource) {
+    AbilitySource.KNOWLEDGE -> Source.knowledge(
+        KnowledgeSourceTarget.Special(SpecialKnowledgeId(requiredLegacyField(knowledgeId, "knowledgeId"))),
+        knowledgeLevel ?: throw DomainError.InvalidReference("knowledgeLevel ausente; o legado exige NeedsReview."),
+    )
+    AbilitySource.RACE -> Source.race(
+        RaceId.entries.firstOrNull { it.name == sourceValue }
+            ?: throw DomainError.InvalidReference("raceId ausente ou inválido; o legado exige NeedsReview."),
+    )
+    AbilitySource.PATH -> Source.path(PathTemplateId(requiredLegacyField(sourceValue, "pathId")))
+    AbilitySource.ITEM -> Source.item(ItemInstanceId(requiredLegacyField(itemIdValue, "itemInstanceId")))
+    AbilitySource.HISTORY -> Source.background(BackgroundId(requiredLegacyField(sourceValue, "backgroundId")))
+    AbilitySource.PROFESSION -> Source.profession(ProfessionId(requiredLegacyField(sourceValue, "professionId")))
+    AbilitySource.NARRATIVE -> Source.narrative(NarrativeSourceId(requiredLegacyField(sourceValue, "narrativeSourceId")))
+}
+
+private fun AbilityModifier.toPermanentBonus(): PermanentBonus {
+    val bonusTarget: BonusTarget = when (targetType) {
+        AbilityModifierTarget.ATTRIBUTE -> BonusTarget.AttributeTarget(
+            Attribute.entries.firstOrNull { it.name.equals(targetId, true) } ?: Attribute.FOR,
+        )
+        AbilityModifierTarget.KNOWLEDGE -> BonusTarget.BasicKnowledgeTarget(
+            BasicKnowledge.entries.firstOrNull { it.name.equals(targetId, true) } ?: BasicKnowledge.Atletismo,
+        )
+        AbilityModifierTarget.RESOURCE_MAXIMUM -> BonusTarget.ResourceMaxTarget(
+            SpendableResource.entries.firstOrNull { it.name.equals(targetId, true) } ?: SpendableResource.PV,
+        )
+        AbilityModifierTarget.PROTECTION -> BonusTarget.ProtectionTarget(
+            Protection.entries.firstOrNull { it.name.equals(targetId, true) } ?: Protection.Geral,
+        )
+    }
+    return PermanentBonus(bonusTarget, value)
+}
+
+fun Power.toCanonicalAbility(): Ability {
+    val execution = toCanonicalExecution(executionType, timeValue, timeUnit)
     val abilityCost = AbilityCost.PowerCost(
-        amount = if (executionKind == ExecutionKind.Passive) 0 else costValue.coerceAtLeast(0),
+        amount = if (execution.kind == ExecutionKind.Passive) 0 else costValue.coerceAtLeast(0),
         resource = when (costType) {
             AbilityCostType.ENERGY -> SpendableResource.PE
             AbilityCostType.DESTINY -> SpendableResource.PD
@@ -1576,79 +1660,15 @@ fun Power.toCanonicalAbility(): Ability {
         },
         isDivineOrLuckBased = destinyCostEligible || costType == AbilityCostType.DESTINY,
     )
-
-    val source = when (canonicalSource) {
-        AbilitySource.KNOWLEDGE -> Source.knowledge(
-            KnowledgeSourceTarget.Special(SpecialKnowledgeId(required(knowledgeId, "knowledgeId"))),
-            knowledgeLevel
-                ?: throw DomainError.InvalidReference("knowledgeLevel ausente; o legado exige NeedsReview."),
-        )
-
-        AbilitySource.RACE -> Source.race(
-            RaceId.entries.firstOrNull { it.name == sourceId }
-                ?: throw DomainError.InvalidReference("raceId ausente ou inválido; o legado exige NeedsReview."),
-        )
-
-        AbilitySource.PATH -> Source.path(PathTemplateId(required(sourceId, "pathId")))
-        AbilitySource.ITEM -> Source.item(ItemInstanceId(required(linkedItemId, "itemInstanceId")))
-        AbilitySource.HISTORY -> Source.background(BackgroundId(required(sourceId, "backgroundId")))
-        AbilitySource.PROFESSION -> Source.profession(
-            ProfessionId(
-                required(
-                    sourceId,
-                    "professionId"
-                )
-            )
-        )
-
-        AbilitySource.NARRATIVE -> Source.narrative(
-            NarrativeSourceId(
-                required(
-                    sourceId,
-                    "narrativeSourceId"
-                )
-            )
-        )
-    }
-
-    val permanentBonuses = modifiers.map { mod ->
-        val bonusTarget: BonusTarget = when (mod.targetType) {
-            AbilityModifierTarget.ATTRIBUTE -> BonusTarget.AttributeTarget(Attribute.entries.firstOrNull {
-                it.name.equals(
-                    mod.targetId,
-                    true
-                )
-            } ?: Attribute.FOR)
-
-            AbilityModifierTarget.KNOWLEDGE -> BonusTarget.BasicKnowledgeTarget(BasicKnowledge.entries.firstOrNull {
-                it.name.equals(
-                    mod.targetId,
-                    true
-                )
-            } ?: BasicKnowledge.Atletismo)
-
-            AbilityModifierTarget.RESOURCE_MAXIMUM -> BonusTarget.ResourceMaxTarget(
-                SpendableResource.entries.firstOrNull { it.name.equals(mod.targetId, true) }
-                    ?: SpendableResource.PV)
-
-            AbilityModifierTarget.PROTECTION -> BonusTarget.ProtectionTarget(Protection.entries.firstOrNull {
-                it.name.equals(
-                    mod.targetId,
-                    true
-                )
-            } ?: Protection.Geral)
-        }
-        PermanentBonus(bonusTarget, mod.value)
-    }
-
+    val source = resolveLegacySource(canonicalSource, knowledgeId, knowledgeLevel, sourceId, linkedItemId)
     return Ability(
         id = id,
         name = name,
         kind = AbilityKind.POWER,
         source = source,
-        execution = Execution(executionKind, timedExec),
-        range = RangeSpec(rangeBand, targetArea.takeIf(String::isNotBlank)),
-        duration = canonicalDuration,
+        execution = execution,
+        range = RangeSpec(rangeType.toRangeBand(), targetArea.takeIf(String::isNotBlank)),
+        duration = toCanonicalDuration(execution.kind, durationType, durationValue, durationUnit),
         resistance = Resistance.fromLegacy(resistance.name),
         cost = abilityCost,
         effect = effect,
@@ -1656,10 +1676,12 @@ fun Power.toCanonicalAbility(): Ability {
             ?.let { CatalogReference(AbilityCatalogId(it), maxOf(1, catalogVersion)) },
         powerData = PowerData(
             grantsPermanentBonus = grantsPermanentBonus,
-            permanentBonuses = permanentBonuses,
-            passiveState = if (canonicalSource == AbilitySource.ITEM) PassiveState.ItemBound else PassiveState.ManualToggle(
-                active
-            ),
+            permanentBonuses = modifiers.map(AbilityModifier::toPermanentBonus),
+            passiveState = if (canonicalSource == AbilitySource.ITEM) {
+                PassiveState.ItemBound
+            } else {
+                PassiveState.ManualToggle(active)
+            },
         ),
         favorite = favorite,
         available = available,
@@ -1668,145 +1690,68 @@ fun Power.toCanonicalAbility(): Ability {
 }
 
 fun MysticAbility.toCanonicalAbility(): Ability {
-    fun required(value: String, field: String): String = value.takeIf(String::isNotBlank)
-        ?: throw DomainError.InvalidReference("$field ausente; o legado exige NeedsReview.")
-
     val kind = when {
         type.equals("Magia", true) -> AbilityKind.SPELL
         type.equals("Runa", true) -> AbilityKind.RUNE
         type.equals("Cinza", true) -> AbilityKind.ASH
         else -> AbilityKind.SPELL
     }
-    val executionKind = when (executionType) {
-        AbilityExecution.ACTION -> ExecutionKind.Action
-        AbilityExecution.TURN -> ExecutionKind.Turn
-        AbilityExecution.FREE -> ExecutionKind.Free
-        AbilityExecution.REACTION -> ExecutionKind.Reaction
-        AbilityExecution.PASSIVE -> ExecutionKind.Passive
-        AbilityExecution.TIME -> ExecutionKind.Timed
-    }
-    val timedExec = if (executionKind == ExecutionKind.Timed && timeValue > 0) {
-        val unit = when (timeUnit) {
-            AbilityTimeUnit.HOURS -> ExecutionTimeUnit.Hours
-            AbilityTimeUnit.DAYS -> ExecutionTimeUnit.Days
-            AbilityTimeUnit.MINUTES -> ExecutionTimeUnit.Minutes
-        }
-        TimedExecution(timeValue, unit)
-    } else null
-
-    val rangeBand = when (rangeType) {
-        AbilityRange.PERSONAL -> RangeBand.Personal
-        AbilityRange.SHORT -> RangeBand.Short
-        AbilityRange.MEDIUM -> RangeBand.Medium
-        AbilityRange.LONG -> RangeBand.Long
-        AbilityRange.INDEFINITE -> RangeBand.Undefined
-    }
-
-    val durKind = when (durationType) {
-        AbilityDuration.INSTANT -> DurationKind.Instant
-        AbilityDuration.TURNS -> DurationKind.Turns
-        AbilityDuration.SCENE -> DurationKind.Scene
-        AbilityDuration.SESSION -> DurationKind.Session
-        AbilityDuration.TIME -> DurationKind.Timed
-    }
-    val canonicalDuration = if (executionKind == ExecutionKind.Passive) null else Duration(
-        kind = durKind,
-        turns = durationValue.takeIf { durKind == DurationKind.Turns && it > 0 }
-            ?: (if (durKind == DurationKind.Turns) 1 else null),
-        timed = if (durKind == DurationKind.Timed) {
-            val unit = when (durationUnit) {
-                AbilityTimeUnit.DAYS -> DurationTimeUnit.Days
-                else -> DurationTimeUnit.Hours
-            }
-            TimedDuration(maxOf(1, durationValue), unit)
-        } else null,
-    )
-
+    val execution = toCanonicalExecution(executionType, timeValue, timeUnit)
     val cost: AbilityCost = when (kind) {
         AbilityKind.SPELL -> AbilityCost.SpellCost(costValue.coerceAtLeast(0))
         AbilityKind.RUNE -> AbilityCost.RuneCost(costValue.coerceAtLeast(0))
         AbilityKind.ASH -> AbilityCost.AshCost(maxOf(1, costValue))
-        AbilityKind.POWER -> AbilityCost.PowerCost(
-            costValue.coerceAtLeast(0),
-            SpendableResource.PE,
-            false
-        )
+        AbilityKind.POWER -> AbilityCost.PowerCost(costValue.coerceAtLeast(0), SpendableResource.PE, false)
     }
-
-    val source = if (kind == AbilityKind.ASH) null else when (canonicalSource) {
-        AbilitySource.KNOWLEDGE -> Source.knowledge(
-            KnowledgeSourceTarget.Special(SpecialKnowledgeId(required(knowledgeId, "knowledgeId"))),
-            knowledgeLevel
-                ?: throw DomainError.InvalidReference("knowledgeLevel ausente; o legado exige NeedsReview."),
-        )
-
-        AbilitySource.RACE -> Source.race(
-            RaceId.entries.firstOrNull { it.name == source }
-                ?: throw DomainError.InvalidReference("raceId ausente ou inválido; o legado exige NeedsReview."),
-        )
-
-        AbilitySource.PATH -> Source.path(PathTemplateId(required(source, "pathId")))
-        AbilitySource.ITEM -> Source.item(
-            ItemInstanceId(
-                required(
-                    linkedInventoryItemId,
-                    "itemInstanceId"
-                )
-            )
-        )
-
-        AbilitySource.HISTORY -> Source.background(BackgroundId(required(source, "backgroundId")))
-        AbilitySource.PROFESSION -> Source.profession(
-            ProfessionId(
-                required(
-                    source,
-                    "professionId"
-                )
-            )
-        )
-
-        AbilitySource.NARRATIVE -> Source.narrative(
-            NarrativeSourceId(
-                required(
-                    source,
-                    "narrativeSourceId"
-                )
-            )
-        )
+    val resolvedSource = if (kind == AbilityKind.ASH) {
+        null
+    } else {
+        resolveLegacySource(canonicalSource, knowledgeId, knowledgeLevel, source, linkedInventoryItemId)
     }
-
-    val ashOrigin = AshOrigin.fromName(ashSource.label)
-
     return Ability(
         id = id,
         name = name,
         kind = kind,
-        source = source,
-        execution = Execution(executionKind, timedExec),
-        range = RangeSpec(rangeBand, targetArea.takeIf(String::isNotBlank)),
-        duration = canonicalDuration,
+        source = resolvedSource,
+        execution = execution,
+        range = RangeSpec(rangeType.toRangeBand(), targetArea.takeIf(String::isNotBlank)),
+        duration = toCanonicalDuration(execution.kind, durationType, durationValue, durationUnit),
         resistance = Resistance.fromLegacy(resistance.name),
         cost = cost,
         effect = effect,
         definition = catalogEntryId.takeIf(String::isNotBlank)
             ?.let { CatalogReference(AbilityCatalogId(it), maxOf(1, catalogVersion)) },
         spellData = if (kind == AbilityKind.SPELL) SpellData(level = maxOf(1, costValue)) else null,
-        runeData = if (kind == AbilityKind.RUNE) RuneData(
-            level = costValue.coerceIn(1, 3),
-            inscriberId = inscriberId.takeIf(String::isNotBlank)?.let { CharacterId(it) },
-            inscriberPower = inscriberPower.takeIf { it > 0 },
-            inscriberRunicKnowledge = inscriberRunicKnowledge.takeIf { it > 0 },
-        ) else null,
-        ashData = if (kind == AbilityKind.ASH) AshData(
-            origin = ashOrigin,
-            purity = ashPurity,
-            linkedItemId = ItemInstanceId(linkedInventoryItemId.ifBlank { id }),
-        ) else null,
+        runeData = buildCanonicalRuneData(kind),
+        ashData = buildCanonicalAshData(kind),
         favorite = favorite,
         available = available,
         revision = maxOf(1, revision),
     )
 }
+
+private fun MysticAbility.buildCanonicalRuneData(kind: AbilityKind): RuneData? =
+    if (kind == AbilityKind.RUNE) {
+        RuneData(
+            level = costValue.coerceIn(1, 3),
+            inscriberId = inscriberId.takeIf(String::isNotBlank)?.let(::CharacterId),
+            inscriberPower = inscriberPower.takeIf { it > 0 },
+            inscriberRunicKnowledge = inscriberRunicKnowledge.takeIf { it > 0 },
+        )
+    } else {
+        null
+    }
+
+private fun MysticAbility.buildCanonicalAshData(kind: AbilityKind): AshData? =
+    if (kind == AbilityKind.ASH) {
+        AshData(
+            origin = AshOrigin.fromName(ashSource.label),
+            purity = ashPurity,
+            linkedItemId = ItemInstanceId(linkedInventoryItemId.ifBlank { id }),
+        )
+    } else {
+        null
+    }
 
 fun Character.allCanonicalAbilities(): List<Ability> =
     abilities.ifEmpty { powers.map { it.toCanonicalAbility() } + mysticAbilities.map { it.toCanonicalAbility() } }
@@ -1878,49 +1823,37 @@ fun OrganState.toLegacyStatus(): OrganStatus = OrganStatus(
 fun ConditionEffect.toCanonicalInstance(): ConditionInstance {
     val kind = ConditionKind.fromName(name)
         ?: throw DomainError.InvalidReference("ConditionKind '$name' exige NeedsReview.")
-    val intVal = intensity.toIntOrNull()
-    val parsedDuration = when {
-        duration.isBlank() -> null
-        duration.toIntOrNull() != null -> Duration(DurationKind.Turns, turns = duration.toInt())
-        duration.startsWith("Timed:", true) -> {
-            val fields = duration.split(':')
-            val amount = fields.getOrNull(1)?.toIntOrNull()
-                ?: throw DomainError.InvalidReference("Duração '$duration' exige NeedsReview.")
-            val unit = fields.getOrNull(2)?.let { value ->
-                DurationTimeUnit.entries.firstOrNull {
-                    it.name.equals(
-                        value,
-                        true
-                    )
-                }
-            }
-                ?: throw DomainError.InvalidReference("Unidade de duração '$duration' exige NeedsReview.")
-            Duration(DurationKind.Timed, timed = TimedDuration(amount, unit))
-        }
-
-        else -> when (val kindValue =
-            DurationKind.entries.firstOrNull { it.name.equals(duration, true) }) {
-            DurationKind.Instant, DurationKind.Scene, DurationKind.Session -> Duration(
-                requireNotNull(kindValue)
-            )
-
-            else -> throw DomainError.InvalidReference("Duração '$duration' exige NeedsReview.")
-        }
-    }
+    val sourceId = origin.takeIf(String::isNotBlank)
+        ?: throw DomainError.InvalidReference("SourceRef da condição exige NeedsReview.")
     return ConditionInstance(
         instanceId = ConditionInstanceId(id),
         payload = ConditionPayload(
             kind = kind,
-            intensity = intVal?.takeIf { it > 0 },
-            duration = parsedDuration,
+            intensity = intensity.toIntOrNull()?.takeIf { it > 0 },
+            duration = parseLegacyConditionDuration(duration),
         ),
-        source = Source.narrative(
-            NarrativeSourceId(
-                origin.takeIf(String::isNotBlank)
-                    ?: throw DomainError.InvalidReference("SourceRef da condição exige NeedsReview.")
-            )
-        ),
+        source = Source.narrative(NarrativeSourceId(sourceId)),
     )
+}
+
+private fun parseLegacyConditionDuration(duration: String): Duration? = when {
+    duration.isBlank() -> null
+    duration.toIntOrNull() != null -> Duration(DurationKind.Turns, turns = duration.toInt())
+    duration.startsWith("Timed:", true) -> parseTimedConditionDuration(duration)
+    else -> when (val kindValue = DurationKind.entries.firstOrNull { it.name.equals(duration, true) }) {
+        DurationKind.Instant, DurationKind.Scene, DurationKind.Session -> Duration(requireNotNull(kindValue))
+        else -> throw DomainError.InvalidReference("Duração '$duration' exige NeedsReview.")
+    }
+}
+
+private fun parseTimedConditionDuration(duration: String): Duration {
+    val fields = duration.split(':')
+    val amount = fields.getOrNull(1)?.toIntOrNull()
+        ?: throw DomainError.InvalidReference("Duração '$duration' exige NeedsReview.")
+    val unit = fields.getOrNull(2)?.let { value ->
+        DurationTimeUnit.entries.firstOrNull { it.name.equals(value, true) }
+    } ?: throw DomainError.InvalidReference("Unidade de duração '$duration' exige NeedsReview.")
+    return Duration(DurationKind.Timed, timed = TimedDuration(amount, unit))
 }
 
 fun ConditionInstance.toLegacyEffect(): ConditionEffect = ConditionEffect(
@@ -1990,3 +1923,25 @@ fun Character.withCanonicalConditions(instances: List<ConditionInstance>): Chara
     conditionInstances = instances,
     conditions = instances.map { it.toLegacyEffect() },
 )
+
+/** Change duration shape without losing its explicit channeling requirement. */
+fun Duration?.withKind(kind: DurationKind): Duration = Duration(
+    kind = kind,
+    turns = if (kind == DurationKind.Turns) this?.turns ?: 1 else null,
+    timed = if (kind == DurationKind.Timed) this?.timed ?: TimedDuration(1, DurationTimeUnit.Hours) else null,
+    requiresChanneling = this?.requiresChanneling == true,
+)
+
+/** Propagate explicit maintenance to produced state without changing unrelated operations. */
+fun EffectOperation.withChannelingDuration(duration: Duration?): EffectOperation {
+    if (duration?.requiresChanneling != true) return this
+    return when (this) {
+        is EffectOperation.AddModifier -> copy(modifier = modifier.copy(
+            duration = (modifier.duration ?: duration).copy(requiresChanneling = true),
+        ))
+        is EffectOperation.ApplyCondition -> copy(condition = condition.copy(
+            duration = (condition.duration ?: duration).copy(requiresChanneling = true),
+        ))
+        else -> this
+    }
+}

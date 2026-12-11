@@ -92,12 +92,7 @@ fun CatalogEntry.toStructuredPower(
 )
 
 fun CatalogEntry.toMysticAbility(): MysticAbility = MysticAbility(
-    type = when (kind) {
-        CatalogKind.MAGIC -> "Magia"
-        CatalogKind.ASH -> "Cinza"
-        CatalogKind.RUNE -> "Runa"
-        else -> kind.name
-    },
+    type = kind.toMysticAbilityType(),
     name = name,
     cost = cost,
     action = action,
@@ -119,16 +114,33 @@ fun CatalogEntry.toMysticAbility(): MysticAbility = MysticAbility(
     rangeType = abilityRange ?: canonicalRange(range),
     targetArea = targetArea,
     durationType = abilityDuration ?: canonicalDuration(duration),
-    durationValue = durationValue.takeIf { abilityDuration != null } ?: canonicalDurationValue(duration),
-    durationUnit = durationUnit.takeIf { abilityDuration != null } ?: canonicalDurationUnit(duration),
+    durationValue = resolveDurationValue(),
+    durationUnit = resolveDurationUnit(),
     resistance = abilityResistance ?: canonicalResistance(listOf(summary, mechanicalEffect).joinToString("\n")),
-    ashSource = catalogAshSource
-        ?: AshSource.entries.firstOrNull { ash -> group.substringBefore('/').trim().equals(ash.label, true) }
-        ?: AshSource.FIRE,
-    ashPurity = catalogAshPurity
-        ?: AshPurity.entries.firstOrNull { purity -> group.substringAfter('/', "").trim().equals(purity.label, true) }
-        ?: AshPurity.RAW,
+    ashSource = resolveAshSource(),
+    ashPurity = resolveAshPurity(),
 )
+
+private fun CatalogKind.toMysticAbilityType(): String = when (this) {
+    CatalogKind.MAGIC -> "Magia"
+    CatalogKind.ASH -> "Cinza"
+    CatalogKind.RUNE -> "Runa"
+    else -> name
+}
+
+private fun CatalogEntry.resolveDurationValue(): Int =
+    durationValue.takeIf { abilityDuration != null } ?: canonicalDurationValue(duration)
+
+private fun CatalogEntry.resolveDurationUnit(): AbilityTimeUnit =
+    durationUnit.takeIf { abilityDuration != null } ?: canonicalDurationUnit(duration)
+
+private fun CatalogEntry.resolveAshSource(): AshSource = catalogAshSource
+    ?: AshSource.entries.firstOrNull { ash -> group.substringBefore('/').trim().equals(ash.label, true) }
+    ?: AshSource.FIRE
+
+private fun CatalogEntry.resolveAshPurity(): AshPurity = catalogAshPurity
+    ?: AshPurity.entries.firstOrNull { purity -> group.substringAfter('/', "").trim().equals(purity.label, true) }
+    ?: AshPurity.RAW
 
 fun CatalogEntry.toMysticAbility(character: Character): MysticAbility {
     val ability = toMysticAbility()
@@ -174,12 +186,7 @@ internal fun PathPower.toStructuredPower(path: CatalogEntry): Power = Power(
 )
 
 fun Character.withRefreshedPresetPowers(): Character {
-    val currentPathPreset = PathPresets.entries.firstOrNull { preset ->
-        preset.catalogId == powers.firstOrNull { it.sourceType == PowerSourceType.PATH }?.sourceId ||
-            BuiltInCatalog.entries.any { entry ->
-                entry.id == preset.catalogId && entry.name.equals(pathName, ignoreCase = true)
-            }
-    }
+    val currentPathPreset = findCurrentPathPreset()
     val currentPathEntry = currentPathPreset?.let { preset ->
         BuiltInCatalog.entries.firstOrNull { it.id == preset.catalogId }
     }
@@ -187,34 +194,58 @@ fun Character.withRefreshedPresetPowers(): Character {
         RaceCatalog.race(race)?.powers?.let(::addAll)
         RaceCatalog.subRaces.firstOrNull { it.name.equals(subRace, ignoreCase = true) }?.powers?.let(::addAll)
     }
-
-    return copy(powers = powers.map { stored ->
-        val refreshed = when {
-            stored.sourceType == PowerSourceType.PATH ||
-                stored.origin.startsWith("Caminho — ", ignoreCase = true) -> {
-                val preset = currentPathPreset?.powers?.firstOrNull { it.name.equals(stored.name, ignoreCase = true) }
-                if (preset != null && currentPathEntry != null) preset.toStructuredPower(currentPathEntry) else null
-            }
-            stored.sourceType == PowerSourceType.RACE ||
-                stored.origin.startsWith("Raça — ", ignoreCase = true) ||
-                stored.origin.startsWith("Sub-raça — ", ignoreCase = true) -> {
-                val raceId = RaceCatalog.race(race)?.canonicalId()
-                racialPresets.firstOrNull { it.name.equals(stored.name, ignoreCase = true) }
-                    ?.let { racialPower -> raceId?.let { racialPower.toStructuredPower(stored.origin, it) } }
-            }
-            else -> null
-        }
-
-        refreshed?.copy(
-            id = stored.id,
-            favorite = stored.favorite,
-            available = stored.available,
-            active = stored.active,
-            linkedItemId = stored.linkedItemId,
-            revision = maxOf(stored.revision, refreshed.revision),
-        )?.canonicalized() ?: stored.canonicalized()
-    })
+    return copy(
+        powers = powers.map { stored ->
+            val refreshed = resolveRefreshedPower(stored, currentPathPreset, currentPathEntry, racialPresets)
+            refreshed?.preservingUserState(stored)?.canonicalized() ?: stored.canonicalized()
+        },
+    )
 }
+
+private fun Character.findCurrentPathPreset(): PathPreset? {
+    val pathPowerSourceId = powers.firstOrNull { it.sourceType == PowerSourceType.PATH }?.sourceId
+    return PathPresets.entries.firstOrNull { preset ->
+        preset.catalogId == pathPowerSourceId ||
+            BuiltInCatalog.entries.any { entry ->
+                entry.id == preset.catalogId && entry.name.equals(pathName, ignoreCase = true)
+            }
+    }
+}
+
+private fun Character.resolveRefreshedPower(
+    stored: Power,
+    currentPathPreset: PathPreset?,
+    currentPathEntry: CatalogEntry?,
+    racialPresets: List<RacialPower>,
+): Power? = when {
+    stored.isPathPower() -> {
+        val preset = currentPathPreset?.powers?.firstOrNull { it.name.equals(stored.name, ignoreCase = true) }
+        if (preset != null && currentPathEntry != null) preset.toStructuredPower(currentPathEntry) else null
+    }
+    stored.isRacialPower() -> {
+        val raceId = RaceCatalog.race(race)?.canonicalId()
+        racialPresets.firstOrNull { it.name.equals(stored.name, ignoreCase = true) }
+            ?.let { racialPower -> raceId?.let { racialPower.toStructuredPower(stored.origin, it) } }
+    }
+    else -> null
+}
+
+private fun Power.isPathPower(): Boolean =
+    sourceType == PowerSourceType.PATH || origin.startsWith("Caminho — ", ignoreCase = true)
+
+private fun Power.isRacialPower(): Boolean =
+    sourceType == PowerSourceType.RACE ||
+        origin.startsWith("Raça — ", ignoreCase = true) ||
+        origin.startsWith("Sub-raça — ", ignoreCase = true)
+
+private fun Power.preservingUserState(stored: Power): Power = copy(
+    id = stored.id,
+    favorite = stored.favorite,
+    available = stored.available,
+    active = stored.active,
+    linkedItemId = stored.linkedItemId,
+    revision = maxOf(stored.revision, revision),
+)
 
 private fun PowerSourceType.toCanonicalSource(): AbilitySource = when (this) {
     PowerSourceType.PATH -> AbilitySource.PATH

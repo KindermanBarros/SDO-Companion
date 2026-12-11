@@ -87,4 +87,4 @@ No strobe, shake or rapid high-contrast flashes in Standard; Cybergrunge's separ
 
 ## Implementation
 
-Read [core/theme](../../app/src/main/java/com/kinderman/sdo/ui/core/SdoTheme.kt), shared contracts under `ui/shared/`, and [Standard components](../../app/src/main/java/com/kinderman/sdo/ui/standard/components/StandardControls.kt).
+Read [core/theme](../../core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/SdoTheme.kt), shared contracts under `ui/shared/`, and [Standard components](../../core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/StandardControls.kt).

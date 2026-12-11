@@ -1,0 +1,45 @@
+# Shared Detekt configuration (layered on top of built-in defaults)
+# for both pure-Kotlin :core:domain and Android :app.
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - 'Composable'
+  # Multi-function Compose and domain helper files intentionally pair top-level functions with supporting types.
+  MatchingDeclarationName:
+    active: false
+
+complexity:
+  CognitiveComplexMethod:
+    active: true
+    excludes: ['**/test/**', '**/androidTest/**']
+  CyclomaticComplexMethod:
+    excludes: ['**/test/**', '**/androidTest/**']
+  LargeClass:
+    excludes: ['**/test/**', '**/androidTest/**']
+  LongParameterList:
+    ignoreAnnotated:
+      - 'Composable'
+  LongMethod:
+    ignoreAnnotated:
+      - 'Composable'
+    excludes: ['**/test/**', '**/androidTest/**']
+  TooManyFunctions:
+    ignorePrivate: true
+    allowedFunctionsPerFile: 25
+    allowedFunctionsPerClass: 25
+    allowedFunctionsPerInterface: 25
+    allowedFunctionsPerObject: 25
+
+style:
+  # Formatting & line wrapping are owned by Ktlint (.editorconfig), not Detekt.
+  MaxLineLength:
+    active: false
+  MagicNumber:
+    active: false
+  ReturnCount:
+    max: 4
+    excludeGuardClauses: true
+  UnusedPrivateFunction:
+    ignoreAnnotated:
+      - 'Preview'

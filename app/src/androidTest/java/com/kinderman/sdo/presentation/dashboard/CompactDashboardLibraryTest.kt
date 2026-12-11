@@ -51,13 +51,13 @@ class CompactDashboardLibraryTest {
                     DashboardScreen(
                         characters = emptyList(), campaigns = emptyList(), memberships = emptyList(),
                         campaignInvites = emptyList(), campaignMembers = emptyList(), owners = emptyList(),
-                        session = admin, syncing = false, compactCards = true, collapseCampaignCards = true,
+                        session = admin, compactCards = true, collapseCampaignCards = true,
                         showArchivedCampaigns = false, invitePreview = null, snackbarHost = {},
                         onAdd = {}, onAddToCampaign = { _, _ -> }, onLinkCharacter = { _, _ -> },
                         onUnlinkCharacter = {}, onOpen = {}, onOwnerTransfer = { _, _ -> },
                         onCreateCampaign = { _, _ -> }, onArchiveCampaign = { _, _ -> }, onDeleteCampaign = {},
                         onLeaveCampaign = {}, onPreviewInvite = {}, onAcceptInvite = { _, _, _ -> },
-                        onDismissInvitePreview = {}, onSync = {}, onOpenSession = {}, onOpenHistorian = {},
+                        onDismissInvitePreview = {},
                         onOpenSettings = {}, deliveries = emptyList(), onRespondDelivery = { _, _ -> }, onLogout = {},
                     )
                 }
@@ -148,7 +148,7 @@ class CompactDashboardLibraryTest {
         compose.setContent {
             SdoTheme(SdoPreferences(visualMode = SdoVisualMode.CYBERGRUNGE)) {
                 Box(Modifier.width(360.dp)) {
-                    SdoNavigationBar(listOf("Painel", "Sessão", "Mestre", "Ajustes").map {
+                    SdoNavigationBar(listOf("Fichas", "Sessão", "Mestre", "Ajustes", "Biblioteca").map {
                         SdoNavigationItem(it, it == "Mestre", Icons.Default.Settings) {}
                     })
                 }
@@ -167,14 +167,14 @@ class CompactDashboardLibraryTest {
                     DashboardScreen(
                         characters = emptyList(), campaigns = emptyList(), memberships = emptyList(),
                         campaignInvites = emptyList(), campaignMembers = emptyList(), owners = emptyList(),
-                        session = admin, syncing = true, cloudSyncing = cloudSyncingState.value,
+                        session = admin, cloudSyncing = cloudSyncingState.value,
                         compactCards = true, collapseCampaignCards = true,
                         showArchivedCampaigns = false, invitePreview = null, snackbarHost = {},
                         onAdd = {}, onAddToCampaign = { _, _ -> }, onLinkCharacter = { _, _ -> },
                         onUnlinkCharacter = {}, onOpen = {}, onOwnerTransfer = { _, _ -> },
                         onCreateCampaign = { _, _ -> }, onArchiveCampaign = { _, _ -> }, onDeleteCampaign = {},
                         onLeaveCampaign = {}, onPreviewInvite = {}, onAcceptInvite = { _, _, _ -> },
-                        onDismissInvitePreview = {}, onSync = {}, onOpenSession = {}, onOpenHistorian = {},
+                        onDismissInvitePreview = {},
                         onOpenSettings = {}, deliveries = emptyList(), onRespondDelivery = { _, _ -> }, onLogout = {},
                     )
                 }

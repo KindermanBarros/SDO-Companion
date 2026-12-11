@@ -52,35 +52,59 @@ fun characterEditKeys(before: Character, after: Character): Set<String> = buildS
     addAll(elementChanges("attributes", before.attributes, after.attributes, { it.acronym.ifBlank { it.name } }, ::changedAttributeValueFields))
 }
 
-private fun <T> patchElements(group: String, target: List<T>, source: List<T>, keys: Set<String>, metadata: Map<String, Long>, id: (T) -> String, copy: (T, T, Set<String>) -> T): List<T> {
+private class ElementPatchContext<T>(
+    val keys: Set<String>,
+    val metadata: Map<String, Long>,
+    val copy: (T, T, Set<String>) -> T,
+)
+
+private fun <T> patchElements(
+    group: String,
+    target: List<T>,
+    source: List<T>,
+    keys: Set<String>,
+    metadata: Map<String, Long>,
+    id: (T) -> String,
+    copy: (T, T, Set<String>) -> T,
+): List<T> {
     if (group in keys) return source
-    if (keys.none { it.startsWith("$group/") }) return target
+    val prefix = "$group/"
+    if (keys.none { it.startsWith(prefix) }) return target
     val result = target.associateByTo(linkedMapOf(), id)
     val incoming = source.associateBy(id)
-    val editedIds = keys.filter { it.startsWith("$group/") }.map { it.removePrefix("$group/").substringBefore('/') }.toSet()
+    val editedIds = keys.filter { it.startsWith(prefix) }
+        .mapTo(mutableSetOf()) { it.removePrefix(prefix).substringBefore('/') }
+    val ctx = ElementPatchContext(keys, metadata, copy)
     (result.keys + incoming.keys).forEach { key ->
         val encoded = elementKey(key)
         if (encoded !in editedIds) return@forEach
-        val path = "$group/$encoded"
-        val value = incoming[key]
-        if (path in keys) {
-            if (value == null) result.remove(key)
-            else if (result[key] == null && metadata[DELETED_PREFIX + path] == null) result[key] = value
-            else if (result[key] != null) {
-                val properties = keys.filter { it.startsWith("$path/") }.mapTo(mutableSetOf()) { it.removePrefix("$path/") }
-                if (properties.isNotEmpty()) result[key] = copy(result.getValue(key), value, properties)
-            }
-        } else if (value != null) {
-            val existing = result[key]
-            // A stale edit of a deleted element cannot resurrect it; explicit additions use the root path.
-            if (existing != null) {
-                val properties = keys.filter { it.startsWith("$path/") }.mapTo(mutableSetOf()) { it.removePrefix("$path/") }
-                result[key] = copy(existing, value, properties)
-            } else if (metadata[DELETED_PREFIX + path] == null) result[key] = value
-        }
+        val resolved = resolvePatchedElement("$group/$encoded", result[key], incoming[key], ctx)
+        if (resolved == null) result.remove(key) else result[key] = resolved
     }
     return result.values.toList()
 }
+
+private fun <T> resolvePatchedElement(
+    path: String,
+    existing: T?,
+    incoming: T?,
+    ctx: ElementPatchContext<T>,
+): T? {
+    val isDeleted = ctx.metadata[DELETED_PREFIX + path] != null
+    return when {
+        path in ctx.keys && incoming == null -> null
+        incoming == null -> existing
+        existing == null -> incoming.takeUnless { isDeleted }
+        path in ctx.keys -> {
+            val properties = childProperties(ctx.keys, path)
+            if (properties.isNotEmpty()) ctx.copy(existing, incoming, properties) else existing
+        }
+        else -> ctx.copy(existing, incoming, childProperties(ctx.keys, path))
+    }
+}
+
+private fun childProperties(keys: Set<String>, path: String): Set<String> =
+    keys.filter { it.startsWith("$path/") }.mapTo(mutableSetOf()) { it.removePrefix("$path/") }
 
 /** Apply an intent patch to the latest snapshot, preserving unrelated fields/elements. */
 fun applyCharacterEditKeys(target: Character, source: Character, keys: Set<String>): Character {
@@ -116,7 +140,7 @@ fun commitCharacterEditKeys(remote: Character, local: Character, keys: Set<Strin
     metadata[PROTOCOL_VERSION] = 1L
     keys.forEach { path ->
         metadata["@server/$path"] = revision
-        if (path.count { it == '/' } == 1 || path.startsWith("attributes/") && path.split('/').size == 4 && path.split('/')[2] == "skills") {
+        if (isTrackableElementRootPath(path)) {
             if (merged.containsSyncElement(path)) metadata.remove(DELETED_PREFIX + path)
             else metadata[DELETED_PREFIX + path] = revision
         }
@@ -134,6 +158,12 @@ fun commitCharacterEditKeys(remote: Character, local: Character, keys: Set<Strin
     }
     return merged.copy(fieldUpdatedAt = metadata, updatedAt = committedAt, dirty = false,
         lastEditedBy = local.lastEditedBy, lastSyncedAt = committedAt)
+}
+
+private fun isTrackableElementRootPath(path: String): Boolean {
+    if (path.count { it == '/' } == 1) return true
+    val parts = path.split('/')
+    return parts.size == 4 && parts[0] == "attributes" && parts[2] == "skills"
 }
 
 private fun Character.containsSyncElement(path: String): Boolean {
@@ -186,356 +216,363 @@ fun preserveEditsAfterUpload(remote: Character, current: Character, uploaded: Ch
     return preservePendingCharacterEdits(remote, current.withoutPendingSyncKeys().withPendingEditKeys(remaining))
 }
 
+private fun MutableSet<String>.diff(name: String, a: Any?, b: Any?) {
+    if (a != b) add(name)
+}
+
+private fun <T> Set<String>.pick(name: String, target: T, source: T): T =
+    if (name in this) source else target
+
 private fun changedInventoryItemFields(a: InventoryItem, b: InventoryItem): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.state != b.state) add("state")
-    if (a.name != b.name) add("name")
-    if (a.load != b.load) add("load")
-    if (a.backpackCapacity != b.backpackCapacity) add("backpackCapacity")
-    if (a.durabilityCurrent != b.durabilityCurrent) add("durabilityCurrent")
-    if (a.durabilityMax != b.durabilityMax) add("durabilityMax")
-    if (a.itemCondition != b.itemCondition) add("itemCondition")
-    if (a.region != b.region) add("region")
-    if (a.effect != b.effect) add("effect")
-    if (a.pg != b.pg) add("pg")
-    if (a.pl != b.pl) add("pl")
-    if (a.category != b.category) add("category")
-    if (a.agilityLimit != b.agilityLimit) add("agilityLimit")
-    if (a.quality != b.quality) add("quality")
-    if (a.quantity != b.quantity) add("quantity")
-    if (a.linkedAshId != b.linkedAshId) add("linkedAshId")
-    if (a.ashPurity != b.ashPurity) add("ashPurity")
-    if (a.acquisitionSource != b.acquisitionSource) add("acquisitionSource")
-    if (a.heritageCost != b.heritageCost) add("heritageCost")
-    if (a.purchasePrice != b.purchasePrice) add("purchasePrice")
-    if (a.catalogEntryId != b.catalogEntryId) add("catalogEntryId")
-    if (a.catalogVersion != b.catalogVersion) add("catalogVersion")
-    if (a.acquiredAt != b.acquiredAt) add("acquiredAt")
-    if (a.canonical != b.canonical) add("canonical")
-    if (a.baseId != b.baseId) add("baseId")
-    if (a.materialId != b.materialId) add("materialId")
-    if (a.secondaryMaterialId != b.secondaryMaterialId) add("secondaryMaterialId")
-    if (a.modificationIds != b.modificationIds) add("modificationIds")
-    if (a.gemIds != b.gemIds) add("gemIds")
-    if (a.technologyIds != b.technologyIds) add("technologyIds")
-    if (a.gemSlots != b.gemSlots) add("gemSlots")
-    if (a.technologySlots != b.technologySlots) add("technologySlots")
-    if (a.installedEnhancements != b.installedEnhancements) add("installedEnhancements")
-    if (a.enhancementSlots != b.enhancementSlots) add("enhancementSlots")
-    if (a.enhancementChargesCurrent != b.enhancementChargesCurrent) add("enhancementChargesCurrent")
-    if (a.enhancementChargesMax != b.enhancementChargesMax) add("enhancementChargesMax")
-    if (a.mechanicalEffects != b.mechanicalEffects) add("mechanicalEffects")
-    if (a.dataVersion != b.dataVersion) add("dataVersion")
+    diff("id", a.id, b.id)
+    diff("state", a.state, b.state)
+    diff("name", a.name, b.name)
+    diff("load", a.load, b.load)
+    diff("backpackCapacity", a.backpackCapacity, b.backpackCapacity)
+    diff("durabilityCurrent", a.durabilityCurrent, b.durabilityCurrent)
+    diff("durabilityMax", a.durabilityMax, b.durabilityMax)
+    diff("itemCondition", a.itemCondition, b.itemCondition)
+    diff("region", a.region, b.region)
+    diff("effect", a.effect, b.effect)
+    diff("pg", a.pg, b.pg)
+    diff("pl", a.pl, b.pl)
+    diff("category", a.category, b.category)
+    diff("agilityLimit", a.agilityLimit, b.agilityLimit)
+    diff("quality", a.quality, b.quality)
+    diff("quantity", a.quantity, b.quantity)
+    diff("linkedAshId", a.linkedAshId, b.linkedAshId)
+    diff("ashPurity", a.ashPurity, b.ashPurity)
+    diff("acquisitionSource", a.acquisitionSource, b.acquisitionSource)
+    diff("heritageCost", a.heritageCost, b.heritageCost)
+    diff("purchasePrice", a.purchasePrice, b.purchasePrice)
+    diff("catalogEntryId", a.catalogEntryId, b.catalogEntryId)
+    diff("catalogVersion", a.catalogVersion, b.catalogVersion)
+    diff("acquiredAt", a.acquiredAt, b.acquiredAt)
+    diff("canonical", a.canonical, b.canonical)
+    diff("baseId", a.baseId, b.baseId)
+    diff("materialId", a.materialId, b.materialId)
+    diff("secondaryMaterialId", a.secondaryMaterialId, b.secondaryMaterialId)
+    diff("modificationIds", a.modificationIds, b.modificationIds)
+    diff("gemIds", a.gemIds, b.gemIds)
+    diff("technologyIds", a.technologyIds, b.technologyIds)
+    diff("gemSlots", a.gemSlots, b.gemSlots)
+    diff("technologySlots", a.technologySlots, b.technologySlots)
+    diff("installedEnhancements", a.installedEnhancements, b.installedEnhancements)
+    diff("enhancementSlots", a.enhancementSlots, b.enhancementSlots)
+    diff("enhancementChargesCurrent", a.enhancementChargesCurrent, b.enhancementChargesCurrent)
+    diff("enhancementChargesMax", a.enhancementChargesMax, b.enhancementChargesMax)
+    diff("mechanicalEffects", a.mechanicalEffects, b.mechanicalEffects)
+    diff("dataVersion", a.dataVersion, b.dataVersion)
 }
 
 private fun patchInventoryItem(target: InventoryItem, source: InventoryItem, fields: Set<String>): InventoryItem = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    state = if ("state" in fields) source.state else target.state,
-    name = if ("name" in fields) source.name else target.name,
-    load = if ("load" in fields) source.load else target.load,
-    backpackCapacity = if ("backpackCapacity" in fields) source.backpackCapacity else target.backpackCapacity,
-    durabilityCurrent = if ("durabilityCurrent" in fields) source.durabilityCurrent else target.durabilityCurrent,
-    durabilityMax = if ("durabilityMax" in fields) source.durabilityMax else target.durabilityMax,
-    itemCondition = if ("itemCondition" in fields) source.itemCondition else target.itemCondition,
-    region = if ("region" in fields) source.region else target.region,
-    effect = if ("effect" in fields) source.effect else target.effect,
-    pg = if ("pg" in fields) source.pg else target.pg,
-    pl = if ("pl" in fields) source.pl else target.pl,
-    category = if ("category" in fields) source.category else target.category,
-    agilityLimit = if ("agilityLimit" in fields) source.agilityLimit else target.agilityLimit,
-    quality = if ("quality" in fields) source.quality else target.quality,
-    quantity = if ("quantity" in fields) source.quantity else target.quantity,
-    linkedAshId = if ("linkedAshId" in fields) source.linkedAshId else target.linkedAshId,
-    ashPurity = if ("ashPurity" in fields) source.ashPurity else target.ashPurity,
-    acquisitionSource = if ("acquisitionSource" in fields) source.acquisitionSource else target.acquisitionSource,
-    heritageCost = if ("heritageCost" in fields) source.heritageCost else target.heritageCost,
-    purchasePrice = if ("purchasePrice" in fields) source.purchasePrice else target.purchasePrice,
-    catalogEntryId = if ("catalogEntryId" in fields) source.catalogEntryId else target.catalogEntryId,
-    catalogVersion = if ("catalogVersion" in fields) source.catalogVersion else target.catalogVersion,
-    acquiredAt = if ("acquiredAt" in fields) source.acquiredAt else target.acquiredAt,
-    canonical = if ("canonical" in fields) source.canonical else target.canonical,
-    baseId = if ("baseId" in fields) source.baseId else target.baseId,
-    materialId = if ("materialId" in fields) source.materialId else target.materialId,
-    secondaryMaterialId = if ("secondaryMaterialId" in fields) source.secondaryMaterialId else target.secondaryMaterialId,
-    modificationIds = if ("modificationIds" in fields) source.modificationIds else target.modificationIds,
-    gemIds = if ("gemIds" in fields) source.gemIds else target.gemIds,
-    technologyIds = if ("technologyIds" in fields) source.technologyIds else target.technologyIds,
-    gemSlots = if ("gemSlots" in fields) source.gemSlots else target.gemSlots,
-    technologySlots = if ("technologySlots" in fields) source.technologySlots else target.technologySlots,
-    installedEnhancements = if ("installedEnhancements" in fields) source.installedEnhancements else target.installedEnhancements,
-    enhancementSlots = if ("enhancementSlots" in fields) source.enhancementSlots else target.enhancementSlots,
-    enhancementChargesCurrent = if ("enhancementChargesCurrent" in fields) source.enhancementChargesCurrent else target.enhancementChargesCurrent,
-    enhancementChargesMax = if ("enhancementChargesMax" in fields) source.enhancementChargesMax else target.enhancementChargesMax,
-    mechanicalEffects = if ("mechanicalEffects" in fields) source.mechanicalEffects else target.mechanicalEffects,
-    dataVersion = if ("dataVersion" in fields) source.dataVersion else target.dataVersion,
+    id = fields.pick("id", target.id, source.id),
+    state = fields.pick("state", target.state, source.state),
+    name = fields.pick("name", target.name, source.name),
+    load = fields.pick("load", target.load, source.load),
+    backpackCapacity = fields.pick("backpackCapacity", target.backpackCapacity, source.backpackCapacity),
+    durabilityCurrent = fields.pick("durabilityCurrent", target.durabilityCurrent, source.durabilityCurrent),
+    durabilityMax = fields.pick("durabilityMax", target.durabilityMax, source.durabilityMax),
+    itemCondition = fields.pick("itemCondition", target.itemCondition, source.itemCondition),
+    region = fields.pick("region", target.region, source.region),
+    effect = fields.pick("effect", target.effect, source.effect),
+    pg = fields.pick("pg", target.pg, source.pg),
+    pl = fields.pick("pl", target.pl, source.pl),
+    category = fields.pick("category", target.category, source.category),
+    agilityLimit = fields.pick("agilityLimit", target.agilityLimit, source.agilityLimit),
+    quality = fields.pick("quality", target.quality, source.quality),
+    quantity = fields.pick("quantity", target.quantity, source.quantity),
+    linkedAshId = fields.pick("linkedAshId", target.linkedAshId, source.linkedAshId),
+    ashPurity = fields.pick("ashPurity", target.ashPurity, source.ashPurity),
+    acquisitionSource = fields.pick("acquisitionSource", target.acquisitionSource, source.acquisitionSource),
+    heritageCost = fields.pick("heritageCost", target.heritageCost, source.heritageCost),
+    purchasePrice = fields.pick("purchasePrice", target.purchasePrice, source.purchasePrice),
+    catalogEntryId = fields.pick("catalogEntryId", target.catalogEntryId, source.catalogEntryId),
+    catalogVersion = fields.pick("catalogVersion", target.catalogVersion, source.catalogVersion),
+    acquiredAt = fields.pick("acquiredAt", target.acquiredAt, source.acquiredAt),
+    canonical = fields.pick("canonical", target.canonical, source.canonical),
+    baseId = fields.pick("baseId", target.baseId, source.baseId),
+    materialId = fields.pick("materialId", target.materialId, source.materialId),
+    secondaryMaterialId = fields.pick("secondaryMaterialId", target.secondaryMaterialId, source.secondaryMaterialId),
+    modificationIds = fields.pick("modificationIds", target.modificationIds, source.modificationIds),
+    gemIds = fields.pick("gemIds", target.gemIds, source.gemIds),
+    technologyIds = fields.pick("technologyIds", target.technologyIds, source.technologyIds),
+    gemSlots = fields.pick("gemSlots", target.gemSlots, source.gemSlots),
+    technologySlots = fields.pick("technologySlots", target.technologySlots, source.technologySlots),
+    installedEnhancements = fields.pick("installedEnhancements", target.installedEnhancements, source.installedEnhancements),
+    enhancementSlots = fields.pick("enhancementSlots", target.enhancementSlots, source.enhancementSlots),
+    enhancementChargesCurrent = fields.pick("enhancementChargesCurrent", target.enhancementChargesCurrent, source.enhancementChargesCurrent),
+    enhancementChargesMax = fields.pick("enhancementChargesMax", target.enhancementChargesMax, source.enhancementChargesMax),
+    mechanicalEffects = fields.pick("mechanicalEffects", target.mechanicalEffects, source.mechanicalEffects),
+    dataVersion = fields.pick("dataVersion", target.dataVersion, source.dataVersion),
 )
 
 private fun changedItemStateFields(a: ItemState, b: ItemState): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.definition != b.definition) add("definition")
-    if (a.scope != b.scope) add("scope")
-    if (a.material != b.material) add("material")
-    if (a.installations != b.installations) add("installations")
-    if (a.stack != b.stack) add("stack")
-    if (a.consumable != b.consumable) add("consumable")
-    if (a.ammo != b.ammo) add("ammo")
-    if (a.reload != b.reload) add("reload")
-    if (a.container != b.container) add("container")
+    diff("id", a.id, b.id)
+    diff("definition", a.definition, b.definition)
+    diff("scope", a.scope, b.scope)
+    diff("material", a.material, b.material)
+    diff("installations", a.installations, b.installations)
+    diff("stack", a.stack, b.stack)
+    diff("consumable", a.consumable, b.consumable)
+    diff("ammo", a.ammo, b.ammo)
+    diff("reload", a.reload, b.reload)
+    diff("container", a.container, b.container)
 }
 
 private fun patchItemState(target: ItemState, source: ItemState, fields: Set<String>): ItemState = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    definition = if ("definition" in fields) source.definition else target.definition,
-    scope = if ("scope" in fields) source.scope else target.scope,
-    material = if ("material" in fields) source.material else target.material,
-    installations = if ("installations" in fields) source.installations else target.installations,
-    stack = if ("stack" in fields) source.stack else target.stack,
-    consumable = if ("consumable" in fields) source.consumable else target.consumable,
-    ammo = if ("ammo" in fields) source.ammo else target.ammo,
-    reload = if ("reload" in fields) source.reload else target.reload,
-    container = if ("container" in fields) source.container else target.container,
+    id = fields.pick("id", target.id, source.id),
+    definition = fields.pick("definition", target.definition, source.definition),
+    scope = fields.pick("scope", target.scope, source.scope),
+    material = fields.pick("material", target.material, source.material),
+    installations = fields.pick("installations", target.installations, source.installations),
+    stack = fields.pick("stack", target.stack, source.stack),
+    consumable = fields.pick("consumable", target.consumable, source.consumable),
+    ammo = fields.pick("ammo", target.ammo, source.ammo),
+    reload = fields.pick("reload", target.reload, source.reload),
+    container = fields.pick("container", target.container, source.container),
 )
 
 private fun changedConditionInstanceFields(a: ConditionInstance, b: ConditionInstance): Set<String> = buildSet {
-    if (a.instanceId != b.instanceId) add("instanceId")
-    if (a.payload != b.payload) add("payload")
-    if (a.source != b.source) add("source")
-    if (a.appliedAt != b.appliedAt) add("appliedAt")
+    diff("instanceId", a.instanceId, b.instanceId)
+    diff("payload", a.payload, b.payload)
+    diff("source", a.source, b.source)
+    diff("appliedAt", a.appliedAt, b.appliedAt)
 }
 
 private fun patchConditionInstance(target: ConditionInstance, source: ConditionInstance, fields: Set<String>): ConditionInstance = target.copy(
-    instanceId = if ("instanceId" in fields) source.instanceId else target.instanceId,
-    payload = if ("payload" in fields) source.payload else target.payload,
-    source = if ("source" in fields) source.source else target.source,
-    appliedAt = if ("appliedAt" in fields) source.appliedAt else target.appliedAt,
+    instanceId = fields.pick("instanceId", target.instanceId, source.instanceId),
+    payload = fields.pick("payload", target.payload, source.payload),
+    source = fields.pick("source", target.source, source.source),
+    appliedAt = fields.pick("appliedAt", target.appliedAt, source.appliedAt),
 )
 
 private fun changedConditionEffectFields(a: ConditionEffect, b: ConditionEffect): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.name != b.name) add("name")
-    if (a.intensity != b.intensity) add("intensity")
-    if (a.duration != b.duration) add("duration")
-    if (a.origin != b.origin) add("origin")
-    if (a.summary != b.summary) add("summary")
+    diff("id", a.id, b.id)
+    diff("name", a.name, b.name)
+    diff("intensity", a.intensity, b.intensity)
+    diff("duration", a.duration, b.duration)
+    diff("origin", a.origin, b.origin)
+    diff("summary", a.summary, b.summary)
 }
 
 private fun patchConditionEffect(target: ConditionEffect, source: ConditionEffect, fields: Set<String>): ConditionEffect = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    name = if ("name" in fields) source.name else target.name,
-    intensity = if ("intensity" in fields) source.intensity else target.intensity,
-    duration = if ("duration" in fields) source.duration else target.duration,
-    origin = if ("origin" in fields) source.origin else target.origin,
-    summary = if ("summary" in fields) source.summary else target.summary,
+    id = fields.pick("id", target.id, source.id),
+    name = fields.pick("name", target.name, source.name),
+    intensity = fields.pick("intensity", target.intensity, source.intensity),
+    duration = fields.pick("duration", target.duration, source.duration),
+    origin = fields.pick("origin", target.origin, source.origin),
+    summary = fields.pick("summary", target.summary, source.summary),
 )
 
 private fun changedAbilityFields(a: Ability, b: Ability): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.name != b.name) add("name")
-    if (a.kind != b.kind) add("kind")
-    if (a.source != b.source) add("source")
-    if (a.execution != b.execution) add("execution")
-    if (a.range != b.range) add("range")
-    if (a.duration != b.duration) add("duration")
-    if (a.resistance != b.resistance) add("resistance")
-    if (a.cost != b.cost) add("cost")
-    if (a.effect != b.effect) add("effect")
-    if (a.mechanicalEffect != b.mechanicalEffect) add("mechanicalEffect")
-    if (a.definition != b.definition) add("definition")
-    if (a.spellData != b.spellData) add("spellData")
-    if (a.runeData != b.runeData) add("runeData")
-    if (a.ashData != b.ashData) add("ashData")
-    if (a.powerData != b.powerData) add("powerData")
-    if (a.favorite != b.favorite) add("favorite")
-    if (a.available != b.available) add("available")
-    if (a.revision != b.revision) add("revision")
+    diff("id", a.id, b.id)
+    diff("name", a.name, b.name)
+    diff("kind", a.kind, b.kind)
+    diff("source", a.source, b.source)
+    diff("execution", a.execution, b.execution)
+    diff("range", a.range, b.range)
+    diff("duration", a.duration, b.duration)
+    diff("resistance", a.resistance, b.resistance)
+    diff("cost", a.cost, b.cost)
+    diff("effect", a.effect, b.effect)
+    diff("mechanicalEffect", a.mechanicalEffect, b.mechanicalEffect)
+    diff("definition", a.definition, b.definition)
+    diff("spellData", a.spellData, b.spellData)
+    diff("runeData", a.runeData, b.runeData)
+    diff("ashData", a.ashData, b.ashData)
+    diff("powerData", a.powerData, b.powerData)
+    diff("favorite", a.favorite, b.favorite)
+    diff("available", a.available, b.available)
+    diff("revision", a.revision, b.revision)
 }
 
 private fun patchAbility(target: Ability, source: Ability, fields: Set<String>): Ability = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    name = if ("name" in fields) source.name else target.name,
-    kind = if ("kind" in fields) source.kind else target.kind,
-    source = if ("source" in fields) source.source else target.source,
-    execution = if ("execution" in fields) source.execution else target.execution,
-    range = if ("range" in fields) source.range else target.range,
-    duration = if ("duration" in fields) source.duration else target.duration,
-    resistance = if ("resistance" in fields) source.resistance else target.resistance,
-    cost = if ("cost" in fields) source.cost else target.cost,
-    effect = if ("effect" in fields) source.effect else target.effect,
-    mechanicalEffect = if ("mechanicalEffect" in fields) source.mechanicalEffect else target.mechanicalEffect,
-    definition = if ("definition" in fields) source.definition else target.definition,
-    spellData = if ("spellData" in fields) source.spellData else target.spellData,
-    runeData = if ("runeData" in fields) source.runeData else target.runeData,
-    ashData = if ("ashData" in fields) source.ashData else target.ashData,
-    powerData = if ("powerData" in fields) source.powerData else target.powerData,
-    favorite = if ("favorite" in fields) source.favorite else target.favorite,
-    available = if ("available" in fields) source.available else target.available,
-    revision = if ("revision" in fields) source.revision else target.revision,
+    id = fields.pick("id", target.id, source.id),
+    name = fields.pick("name", target.name, source.name),
+    kind = fields.pick("kind", target.kind, source.kind),
+    source = fields.pick("source", target.source, source.source),
+    execution = fields.pick("execution", target.execution, source.execution),
+    range = fields.pick("range", target.range, source.range),
+    duration = fields.pick("duration", target.duration, source.duration),
+    resistance = fields.pick("resistance", target.resistance, source.resistance),
+    cost = fields.pick("cost", target.cost, source.cost),
+    effect = fields.pick("effect", target.effect, source.effect),
+    mechanicalEffect = fields.pick("mechanicalEffect", target.mechanicalEffect, source.mechanicalEffect),
+    definition = fields.pick("definition", target.definition, source.definition),
+    spellData = fields.pick("spellData", target.spellData, source.spellData),
+    runeData = fields.pick("runeData", target.runeData, source.runeData),
+    ashData = fields.pick("ashData", target.ashData, source.ashData),
+    powerData = fields.pick("powerData", target.powerData, source.powerData),
+    favorite = fields.pick("favorite", target.favorite, source.favorite),
+    available = fields.pick("available", target.available, source.available),
+    revision = fields.pick("revision", target.revision, source.revision),
 )
 
 private fun changedPowerFields(a: Power, b: Power): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.name != b.name) add("name")
-    if (a.origin != b.origin) add("origin")
-    if (a.cost != b.cost) add("cost")
-    if (a.action != b.action) add("action")
-    if (a.range != b.range) add("range")
-    if (a.duration != b.duration) add("duration")
-    if (a.limit != b.limit) add("limit")
-    if (a.effect != b.effect) add("effect")
-    if (a.category != b.category) add("category")
-    if (a.prerequisites != b.prerequisites) add("prerequisites")
-    if (a.activationCondition != b.activationCondition) add("activationCondition")
-    if (a.enhancements != b.enhancements) add("enhancements")
-    if (a.deactivationCondition != b.deactivationCondition) add("deactivationCondition")
-    if (a.ruleReference != b.ruleReference) add("ruleReference")
-    if (a.sourceType != b.sourceType) add("sourceType")
-    if (a.sourceId != b.sourceId) add("sourceId")
-    if (a.catalogEntryId != b.catalogEntryId) add("catalogEntryId")
-    if (a.catalogVersion != b.catalogVersion) add("catalogVersion")
-    if (a.favorite != b.favorite) add("favorite")
-    if (a.available != b.available) add("available")
-    if (a.canonicalSource != b.canonicalSource) add("canonicalSource")
-    if (a.knowledgeId != b.knowledgeId) add("knowledgeId")
-    if (a.knowledgeLevel != b.knowledgeLevel) add("knowledgeLevel")
-    if (a.costType != b.costType) add("costType")
-    if (a.costValue != b.costValue) add("costValue")
-    if (a.destinyCostEligible != b.destinyCostEligible) add("destinyCostEligible")
-    if (a.executionType != b.executionType) add("executionType")
-    if (a.rangeType != b.rangeType) add("rangeType")
-    if (a.targetArea != b.targetArea) add("targetArea")
-    if (a.durationType != b.durationType) add("durationType")
-    if (a.durationValue != b.durationValue) add("durationValue")
-    if (a.durationUnit != b.durationUnit) add("durationUnit")
-    if (a.resistance != b.resistance) add("resistance")
-    if (a.timeValue != b.timeValue) add("timeValue")
-    if (a.timeUnit != b.timeUnit) add("timeUnit")
-    if (a.grantsPermanentBonus != b.grantsPermanentBonus) add("grantsPermanentBonus")
-    if (a.modifiers != b.modifiers) add("modifiers")
-    if (a.active != b.active) add("active")
-    if (a.linkedItemId != b.linkedItemId) add("linkedItemId")
-    if (a.revision != b.revision) add("revision")
+    diff("id", a.id, b.id)
+    diff("name", a.name, b.name)
+    diff("origin", a.origin, b.origin)
+    diff("cost", a.cost, b.cost)
+    diff("action", a.action, b.action)
+    diff("range", a.range, b.range)
+    diff("duration", a.duration, b.duration)
+    diff("limit", a.limit, b.limit)
+    diff("effect", a.effect, b.effect)
+    diff("category", a.category, b.category)
+    diff("prerequisites", a.prerequisites, b.prerequisites)
+    diff("activationCondition", a.activationCondition, b.activationCondition)
+    diff("enhancements", a.enhancements, b.enhancements)
+    diff("deactivationCondition", a.deactivationCondition, b.deactivationCondition)
+    diff("ruleReference", a.ruleReference, b.ruleReference)
+    diff("sourceType", a.sourceType, b.sourceType)
+    diff("sourceId", a.sourceId, b.sourceId)
+    diff("catalogEntryId", a.catalogEntryId, b.catalogEntryId)
+    diff("catalogVersion", a.catalogVersion, b.catalogVersion)
+    diff("favorite", a.favorite, b.favorite)
+    diff("available", a.available, b.available)
+    diff("canonicalSource", a.canonicalSource, b.canonicalSource)
+    diff("knowledgeId", a.knowledgeId, b.knowledgeId)
+    diff("knowledgeLevel", a.knowledgeLevel, b.knowledgeLevel)
+    diff("costType", a.costType, b.costType)
+    diff("costValue", a.costValue, b.costValue)
+    diff("destinyCostEligible", a.destinyCostEligible, b.destinyCostEligible)
+    diff("executionType", a.executionType, b.executionType)
+    diff("rangeType", a.rangeType, b.rangeType)
+    diff("targetArea", a.targetArea, b.targetArea)
+    diff("durationType", a.durationType, b.durationType)
+    diff("durationValue", a.durationValue, b.durationValue)
+    diff("durationUnit", a.durationUnit, b.durationUnit)
+    diff("resistance", a.resistance, b.resistance)
+    diff("timeValue", a.timeValue, b.timeValue)
+    diff("timeUnit", a.timeUnit, b.timeUnit)
+    diff("grantsPermanentBonus", a.grantsPermanentBonus, b.grantsPermanentBonus)
+    diff("modifiers", a.modifiers, b.modifiers)
+    diff("active", a.active, b.active)
+    diff("linkedItemId", a.linkedItemId, b.linkedItemId)
+    diff("revision", a.revision, b.revision)
 }
 
 private fun patchPower(target: Power, source: Power, fields: Set<String>): Power = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    name = if ("name" in fields) source.name else target.name,
-    origin = if ("origin" in fields) source.origin else target.origin,
-    cost = if ("cost" in fields) source.cost else target.cost,
-    action = if ("action" in fields) source.action else target.action,
-    range = if ("range" in fields) source.range else target.range,
-    duration = if ("duration" in fields) source.duration else target.duration,
-    limit = if ("limit" in fields) source.limit else target.limit,
-    effect = if ("effect" in fields) source.effect else target.effect,
-    category = if ("category" in fields) source.category else target.category,
-    prerequisites = if ("prerequisites" in fields) source.prerequisites else target.prerequisites,
-    activationCondition = if ("activationCondition" in fields) source.activationCondition else target.activationCondition,
-    enhancements = if ("enhancements" in fields) source.enhancements else target.enhancements,
-    deactivationCondition = if ("deactivationCondition" in fields) source.deactivationCondition else target.deactivationCondition,
-    ruleReference = if ("ruleReference" in fields) source.ruleReference else target.ruleReference,
-    sourceType = if ("sourceType" in fields) source.sourceType else target.sourceType,
-    sourceId = if ("sourceId" in fields) source.sourceId else target.sourceId,
-    catalogEntryId = if ("catalogEntryId" in fields) source.catalogEntryId else target.catalogEntryId,
-    catalogVersion = if ("catalogVersion" in fields) source.catalogVersion else target.catalogVersion,
-    favorite = if ("favorite" in fields) source.favorite else target.favorite,
-    available = if ("available" in fields) source.available else target.available,
-    canonicalSource = if ("canonicalSource" in fields) source.canonicalSource else target.canonicalSource,
-    knowledgeId = if ("knowledgeId" in fields) source.knowledgeId else target.knowledgeId,
-    knowledgeLevel = if ("knowledgeLevel" in fields) source.knowledgeLevel else target.knowledgeLevel,
-    costType = if ("costType" in fields) source.costType else target.costType,
-    costValue = if ("costValue" in fields) source.costValue else target.costValue,
-    destinyCostEligible = if ("destinyCostEligible" in fields) source.destinyCostEligible else target.destinyCostEligible,
-    executionType = if ("executionType" in fields) source.executionType else target.executionType,
-    rangeType = if ("rangeType" in fields) source.rangeType else target.rangeType,
-    targetArea = if ("targetArea" in fields) source.targetArea else target.targetArea,
-    durationType = if ("durationType" in fields) source.durationType else target.durationType,
-    durationValue = if ("durationValue" in fields) source.durationValue else target.durationValue,
-    durationUnit = if ("durationUnit" in fields) source.durationUnit else target.durationUnit,
-    resistance = if ("resistance" in fields) source.resistance else target.resistance,
-    timeValue = if ("timeValue" in fields) source.timeValue else target.timeValue,
-    timeUnit = if ("timeUnit" in fields) source.timeUnit else target.timeUnit,
-    grantsPermanentBonus = if ("grantsPermanentBonus" in fields) source.grantsPermanentBonus else target.grantsPermanentBonus,
-    modifiers = if ("modifiers" in fields) source.modifiers else target.modifiers,
-    active = if ("active" in fields) source.active else target.active,
-    linkedItemId = if ("linkedItemId" in fields) source.linkedItemId else target.linkedItemId,
-    revision = if ("revision" in fields) source.revision else target.revision,
+    id = fields.pick("id", target.id, source.id),
+    name = fields.pick("name", target.name, source.name),
+    origin = fields.pick("origin", target.origin, source.origin),
+    cost = fields.pick("cost", target.cost, source.cost),
+    action = fields.pick("action", target.action, source.action),
+    range = fields.pick("range", target.range, source.range),
+    duration = fields.pick("duration", target.duration, source.duration),
+    limit = fields.pick("limit", target.limit, source.limit),
+    effect = fields.pick("effect", target.effect, source.effect),
+    category = fields.pick("category", target.category, source.category),
+    prerequisites = fields.pick("prerequisites", target.prerequisites, source.prerequisites),
+    activationCondition = fields.pick("activationCondition", target.activationCondition, source.activationCondition),
+    enhancements = fields.pick("enhancements", target.enhancements, source.enhancements),
+    deactivationCondition = fields.pick("deactivationCondition", target.deactivationCondition, source.deactivationCondition),
+    ruleReference = fields.pick("ruleReference", target.ruleReference, source.ruleReference),
+    sourceType = fields.pick("sourceType", target.sourceType, source.sourceType),
+    sourceId = fields.pick("sourceId", target.sourceId, source.sourceId),
+    catalogEntryId = fields.pick("catalogEntryId", target.catalogEntryId, source.catalogEntryId),
+    catalogVersion = fields.pick("catalogVersion", target.catalogVersion, source.catalogVersion),
+    favorite = fields.pick("favorite", target.favorite, source.favorite),
+    available = fields.pick("available", target.available, source.available),
+    canonicalSource = fields.pick("canonicalSource", target.canonicalSource, source.canonicalSource),
+    knowledgeId = fields.pick("knowledgeId", target.knowledgeId, source.knowledgeId),
+    knowledgeLevel = fields.pick("knowledgeLevel", target.knowledgeLevel, source.knowledgeLevel),
+    costType = fields.pick("costType", target.costType, source.costType),
+    costValue = fields.pick("costValue", target.costValue, source.costValue),
+    destinyCostEligible = fields.pick("destinyCostEligible", target.destinyCostEligible, source.destinyCostEligible),
+    executionType = fields.pick("executionType", target.executionType, source.executionType),
+    rangeType = fields.pick("rangeType", target.rangeType, source.rangeType),
+    targetArea = fields.pick("targetArea", target.targetArea, source.targetArea),
+    durationType = fields.pick("durationType", target.durationType, source.durationType),
+    durationValue = fields.pick("durationValue", target.durationValue, source.durationValue),
+    durationUnit = fields.pick("durationUnit", target.durationUnit, source.durationUnit),
+    resistance = fields.pick("resistance", target.resistance, source.resistance),
+    timeValue = fields.pick("timeValue", target.timeValue, source.timeValue),
+    timeUnit = fields.pick("timeUnit", target.timeUnit, source.timeUnit),
+    grantsPermanentBonus = fields.pick("grantsPermanentBonus", target.grantsPermanentBonus, source.grantsPermanentBonus),
+    modifiers = fields.pick("modifiers", target.modifiers, source.modifiers),
+    active = fields.pick("active", target.active, source.active),
+    linkedItemId = fields.pick("linkedItemId", target.linkedItemId, source.linkedItemId),
+    revision = fields.pick("revision", target.revision, source.revision),
 )
 
 private fun changedMysticAbilityFields(a: MysticAbility, b: MysticAbility): Set<String> = buildSet {
-    if (a.id != b.id) add("id")
-    if (a.type != b.type) add("type")
-    if (a.name != b.name) add("name")
-    if (a.cost != b.cost) add("cost")
-    if (a.action != b.action) add("action")
-    if (a.range != b.range) add("range")
-    if (a.duration != b.duration) add("duration")
-    if (a.effect != b.effect) add("effect")
-    if (a.favorite != b.favorite) add("favorite")
-    if (a.available != b.available) add("available")
-    if (a.category != b.category) add("category")
-    if (a.source != b.source) add("source")
-    if (a.ruleReference != b.ruleReference) add("ruleReference")
-    if (a.catalogEntryId != b.catalogEntryId) add("catalogEntryId")
-    if (a.catalogVersion != b.catalogVersion) add("catalogVersion")
-    if (a.canonicalSource != b.canonicalSource) add("canonicalSource")
-    if (a.knowledgeId != b.knowledgeId) add("knowledgeId")
-    if (a.knowledgeLevel != b.knowledgeLevel) add("knowledgeLevel")
-    if (a.costType != b.costType) add("costType")
-    if (a.costValue != b.costValue) add("costValue")
-    if (a.executionType != b.executionType) add("executionType")
-    if (a.rangeType != b.rangeType) add("rangeType")
-    if (a.targetArea != b.targetArea) add("targetArea")
-    if (a.durationType != b.durationType) add("durationType")
-    if (a.durationValue != b.durationValue) add("durationValue")
-    if (a.durationUnit != b.durationUnit) add("durationUnit")
-    if (a.resistance != b.resistance) add("resistance")
-    if (a.timeValue != b.timeValue) add("timeValue")
-    if (a.timeUnit != b.timeUnit) add("timeUnit")
-    if (a.ashSource != b.ashSource) add("ashSource")
-    if (a.ashPurity != b.ashPurity) add("ashPurity")
-    if (a.linkedInventoryItemId != b.linkedInventoryItemId) add("linkedInventoryItemId")
-    if (a.inscriberId != b.inscriberId) add("inscriberId")
-    if (a.inscriberPower != b.inscriberPower) add("inscriberPower")
-    if (a.inscriberRunicKnowledge != b.inscriberRunicKnowledge) add("inscriberRunicKnowledge")
-    if (a.revision != b.revision) add("revision")
+    diff("id", a.id, b.id)
+    diff("type", a.type, b.type)
+    diff("name", a.name, b.name)
+    diff("cost", a.cost, b.cost)
+    diff("action", a.action, b.action)
+    diff("range", a.range, b.range)
+    diff("duration", a.duration, b.duration)
+    diff("effect", a.effect, b.effect)
+    diff("favorite", a.favorite, b.favorite)
+    diff("available", a.available, b.available)
+    diff("category", a.category, b.category)
+    diff("source", a.source, b.source)
+    diff("ruleReference", a.ruleReference, b.ruleReference)
+    diff("catalogEntryId", a.catalogEntryId, b.catalogEntryId)
+    diff("catalogVersion", a.catalogVersion, b.catalogVersion)
+    diff("canonicalSource", a.canonicalSource, b.canonicalSource)
+    diff("knowledgeId", a.knowledgeId, b.knowledgeId)
+    diff("knowledgeLevel", a.knowledgeLevel, b.knowledgeLevel)
+    diff("costType", a.costType, b.costType)
+    diff("costValue", a.costValue, b.costValue)
+    diff("executionType", a.executionType, b.executionType)
+    diff("rangeType", a.rangeType, b.rangeType)
+    diff("targetArea", a.targetArea, b.targetArea)
+    diff("durationType", a.durationType, b.durationType)
+    diff("durationValue", a.durationValue, b.durationValue)
+    diff("durationUnit", a.durationUnit, b.durationUnit)
+    diff("resistance", a.resistance, b.resistance)
+    diff("timeValue", a.timeValue, b.timeValue)
+    diff("timeUnit", a.timeUnit, b.timeUnit)
+    diff("ashSource", a.ashSource, b.ashSource)
+    diff("ashPurity", a.ashPurity, b.ashPurity)
+    diff("linkedInventoryItemId", a.linkedInventoryItemId, b.linkedInventoryItemId)
+    diff("inscriberId", a.inscriberId, b.inscriberId)
+    diff("inscriberPower", a.inscriberPower, b.inscriberPower)
+    diff("inscriberRunicKnowledge", a.inscriberRunicKnowledge, b.inscriberRunicKnowledge)
+    diff("revision", a.revision, b.revision)
 }
 
 private fun patchMysticAbility(target: MysticAbility, source: MysticAbility, fields: Set<String>): MysticAbility = target.copy(
-    id = if ("id" in fields) source.id else target.id,
-    type = if ("type" in fields) source.type else target.type,
-    name = if ("name" in fields) source.name else target.name,
-    cost = if ("cost" in fields) source.cost else target.cost,
-    action = if ("action" in fields) source.action else target.action,
-    range = if ("range" in fields) source.range else target.range,
-    duration = if ("duration" in fields) source.duration else target.duration,
-    effect = if ("effect" in fields) source.effect else target.effect,
-    favorite = if ("favorite" in fields) source.favorite else target.favorite,
-    available = if ("available" in fields) source.available else target.available,
-    category = if ("category" in fields) source.category else target.category,
-    source = if ("source" in fields) source.source else target.source,
-    ruleReference = if ("ruleReference" in fields) source.ruleReference else target.ruleReference,
-    catalogEntryId = if ("catalogEntryId" in fields) source.catalogEntryId else target.catalogEntryId,
-    catalogVersion = if ("catalogVersion" in fields) source.catalogVersion else target.catalogVersion,
-    canonicalSource = if ("canonicalSource" in fields) source.canonicalSource else target.canonicalSource,
-    knowledgeId = if ("knowledgeId" in fields) source.knowledgeId else target.knowledgeId,
-    knowledgeLevel = if ("knowledgeLevel" in fields) source.knowledgeLevel else target.knowledgeLevel,
-    costType = if ("costType" in fields) source.costType else target.costType,
-    costValue = if ("costValue" in fields) source.costValue else target.costValue,
-    executionType = if ("executionType" in fields) source.executionType else target.executionType,
-    rangeType = if ("rangeType" in fields) source.rangeType else target.rangeType,
-    targetArea = if ("targetArea" in fields) source.targetArea else target.targetArea,
-    durationType = if ("durationType" in fields) source.durationType else target.durationType,
-    durationValue = if ("durationValue" in fields) source.durationValue else target.durationValue,
-    durationUnit = if ("durationUnit" in fields) source.durationUnit else target.durationUnit,
-    resistance = if ("resistance" in fields) source.resistance else target.resistance,
-    timeValue = if ("timeValue" in fields) source.timeValue else target.timeValue,
-    timeUnit = if ("timeUnit" in fields) source.timeUnit else target.timeUnit,
-    ashSource = if ("ashSource" in fields) source.ashSource else target.ashSource,
-    ashPurity = if ("ashPurity" in fields) source.ashPurity else target.ashPurity,
-    linkedInventoryItemId = if ("linkedInventoryItemId" in fields) source.linkedInventoryItemId else target.linkedInventoryItemId,
-    inscriberId = if ("inscriberId" in fields) source.inscriberId else target.inscriberId,
-    inscriberPower = if ("inscriberPower" in fields) source.inscriberPower else target.inscriberPower,
-    inscriberRunicKnowledge = if ("inscriberRunicKnowledge" in fields) source.inscriberRunicKnowledge else target.inscriberRunicKnowledge,
-    revision = if ("revision" in fields) source.revision else target.revision,
+    id = fields.pick("id", target.id, source.id),
+    type = fields.pick("type", target.type, source.type),
+    name = fields.pick("name", target.name, source.name),
+    cost = fields.pick("cost", target.cost, source.cost),
+    action = fields.pick("action", target.action, source.action),
+    range = fields.pick("range", target.range, source.range),
+    duration = fields.pick("duration", target.duration, source.duration),
+    effect = fields.pick("effect", target.effect, source.effect),
+    favorite = fields.pick("favorite", target.favorite, source.favorite),
+    available = fields.pick("available", target.available, source.available),
+    category = fields.pick("category", target.category, source.category),
+    source = fields.pick("source", target.source, source.source),
+    ruleReference = fields.pick("ruleReference", target.ruleReference, source.ruleReference),
+    catalogEntryId = fields.pick("catalogEntryId", target.catalogEntryId, source.catalogEntryId),
+    catalogVersion = fields.pick("catalogVersion", target.catalogVersion, source.catalogVersion),
+    canonicalSource = fields.pick("canonicalSource", target.canonicalSource, source.canonicalSource),
+    knowledgeId = fields.pick("knowledgeId", target.knowledgeId, source.knowledgeId),
+    knowledgeLevel = fields.pick("knowledgeLevel", target.knowledgeLevel, source.knowledgeLevel),
+    costType = fields.pick("costType", target.costType, source.costType),
+    costValue = fields.pick("costValue", target.costValue, source.costValue),
+    executionType = fields.pick("executionType", target.executionType, source.executionType),
+    rangeType = fields.pick("rangeType", target.rangeType, source.rangeType),
+    targetArea = fields.pick("targetArea", target.targetArea, source.targetArea),
+    durationType = fields.pick("durationType", target.durationType, source.durationType),
+    durationValue = fields.pick("durationValue", target.durationValue, source.durationValue),
+    durationUnit = fields.pick("durationUnit", target.durationUnit, source.durationUnit),
+    resistance = fields.pick("resistance", target.resistance, source.resistance),
+    timeValue = fields.pick("timeValue", target.timeValue, source.timeValue),
+    timeUnit = fields.pick("timeUnit", target.timeUnit, source.timeUnit),
+    ashSource = fields.pick("ashSource", target.ashSource, source.ashSource),
+    ashPurity = fields.pick("ashPurity", target.ashPurity, source.ashPurity),
+    linkedInventoryItemId = fields.pick("linkedInventoryItemId", target.linkedInventoryItemId, source.linkedInventoryItemId),
+    inscriberId = fields.pick("inscriberId", target.inscriberId, source.inscriberId),
+    inscriberPower = fields.pick("inscriberPower", target.inscriberPower, source.inscriberPower),
+    inscriberRunicKnowledge = fields.pick("inscriberRunicKnowledge", target.inscriberRunicKnowledge, source.inscriberRunicKnowledge),
+    revision = fields.pick("revision", target.revision, source.revision),
 )
 
 private fun changedPersonalNoteFields(a: PersonalNote, b: PersonalNote): Set<String> = buildSet {
@@ -606,76 +643,89 @@ fun resolveConcurrentEditKeys(
 ): Set<String> {
     if (keys.isEmpty()) return emptySet()
     val baseRevision = local.fieldUpdatedAt[BASE_REVISION] ?: local.serverSyncRevision()
-    val remoteRevision = remote.serverSyncRevision()
-    val hasNewerRemoteRevision = remoteRevision > baseRevision
-    val hasConcurrentLegacyEdit = !hasNewerRemoteRevision &&
-        remote.updatedAt > local.lastSyncedAt &&
-        remote.lastEditedBy.isNotBlank() &&
-        remote.lastEditedBy != local.lastEditedBy
+    val hasNewerRemoteRevision = remote.serverSyncRevision() > baseRevision
+    val hasLegacyEdit = !hasNewerRemoteRevision && hasConcurrentLegacyEdit(local, remote)
 
-    if (!hasNewerRemoteRevision && !hasConcurrentLegacyEdit) return keys
-
+    if (!hasNewerRemoteRevision && !hasLegacyEdit) return keys
     if (remote.fieldUpdatedAt[PROTOCOL_VERSION] != 1L || !hasNewerRemoteRevision) {
-        val conflict = CharacterSyncConflict(local, remote, remote.updatedAt)
-        val remoteWins = automaticRemoteFieldIds(conflict)
-        return keys.filterNotTo(mutableSetOf()) { key ->
-            val group = key.substringBefore('/')
-            group in remoteWins ||
-                (group in setOf("powers", "mysticAbilities") && "abilities" in remoteWins) ||
-                (group == "conditions" && "conditionInstances" in remoteWins)
-        }
-    }
-
-    fun groupFor(key: String): String = when (val group = key.substringBefore('/')) {
-        "powers", "mysticAbilities" -> "abilities"
-        "conditions" -> "conditionInstances"
-        else -> group
-    }
-
-    fun ancestorPaths(key: String): List<String> = buildList {
-        var idx = key.indexOf('/')
-        while (idx >= 0) {
-            add(key.substring(0, idx))
-            idx = key.indexOf('/', idx + 1)
-        }
-    }
-
-    fun isDeletedByRemote(key: String): Boolean {
-        if ((remote.fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision) return true
-        return ancestorPaths(key).any { (remote.fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision }
-    }
-
-    fun isTouchedByRemote(key: String): Boolean {
-        if ((remote.fieldUpdatedAt["@server/$key"] ?: 0L) > baseRevision) return true
-        if ((remote.fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision) return true
-        if (ancestorPaths(key).any {
-                (remote.fieldUpdatedAt["@server/$it"] ?: 0L) > baseRevision ||
-                    (remote.fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision
-            }
-        ) return true
-        val childServerPrefix = "@server/$key/"
-        val childDeletedPrefix = "$DELETED_PREFIX$key/"
-        return remote.fieldUpdatedAt.any { (metaKey, rev) ->
-            rev > baseRevision && (metaKey.startsWith(childServerPrefix) || metaKey.startsWith(childDeletedPrefix))
-        }
-    }
-
-    fun fieldTime(character: Character, group: String, fallback: Long): Long {
-        val lookup = if (group == "inventory" || group == "itemStates") listOf("inventory", "itemStates") else listOf(group)
-        val hasGroupTimestamps = character.fieldUpdatedAt.keys.any { !it.startsWith("@") }
-        return lookup.maxOf { id ->
-            character.fieldUpdatedAt[id] ?: if (!hasGroupTimestamps) fallback else 0L
-        }
+        return filterLegacyConcurrentKeys(local, remote, keys)
     }
 
     return keys.filterTo(mutableSetOf()) { key ->
-        if (!isTouchedByRemote(key)) return@filterTo true
-        if (isDeletedByRemote(key) && '/' in key) return@filterTo false
-        val group = groupFor(key)
-        val localPendingAt = local.fieldUpdatedAt["$PENDING_PREFIX$key"]?.takeIf { it > 1L }
-        val localTime = localPendingAt ?: fieldTime(local, group, local.updatedAt)
-        val remoteTime = fieldTime(remote, group, remote.updatedAt)
-        localTime > remoteTime
+        shouldKeepLocalEditKey(local, remote, key, baseRevision)
+    }
+}
+
+private fun hasConcurrentLegacyEdit(local: Character, remote: Character): Boolean =
+    remote.updatedAt > local.lastSyncedAt &&
+        remote.lastEditedBy.isNotBlank() &&
+        remote.lastEditedBy != local.lastEditedBy
+
+private fun filterLegacyConcurrentKeys(
+    local: Character,
+    remote: Character,
+    keys: Set<String>,
+): Set<String> {
+    val conflict = CharacterSyncConflict(local, remote, remote.updatedAt)
+    val remoteWins = automaticRemoteFieldIds(conflict)
+    return keys.filterNotTo(mutableSetOf()) { key -> syncGroupFor(key) in remoteWins }
+}
+
+private fun shouldKeepLocalEditKey(
+    local: Character,
+    remote: Character,
+    key: String,
+    baseRevision: Long,
+): Boolean {
+    if (!remote.isPathTouchedAfter(key, baseRevision)) return true
+    if (remote.isPathDeletedAfter(key, baseRevision) && '/' in key) return false
+    val group = syncGroupFor(key)
+    val localPendingAt = local.fieldUpdatedAt["$PENDING_PREFIX$key"]?.takeIf { it > 1L }
+    val localTime = localPendingAt ?: local.syncFieldTimestamp(group, local.updatedAt)
+    val remoteTime = remote.syncFieldTimestamp(group, remote.updatedAt)
+    return localTime > remoteTime
+}
+
+private fun syncGroupFor(key: String): String = when (val group = key.substringBefore('/')) {
+    "powers", "mysticAbilities" -> "abilities"
+    "conditions" -> "conditionInstances"
+    else -> group
+}
+
+private fun ancestorSyncPaths(key: String): List<String> = buildList {
+    var idx = key.indexOf('/')
+    while (idx >= 0) {
+        add(key.substring(0, idx))
+        idx = key.indexOf('/', idx + 1)
+    }
+}
+
+private fun Character.isPathDeletedAfter(key: String, baseRevision: Long): Boolean {
+    if ((fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision) return true
+    return ancestorSyncPaths(key).any { (fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision }
+}
+
+private fun Character.isPathTouchedAfter(key: String, baseRevision: Long): Boolean {
+    val directlyTouched = (fieldUpdatedAt["@server/$key"] ?: 0L) > baseRevision ||
+        (fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision
+    if (directlyTouched) return true
+    val ancestorTouched = ancestorSyncPaths(key).any {
+        (fieldUpdatedAt["@server/$it"] ?: 0L) > baseRevision ||
+            (fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision
+    }
+    if (ancestorTouched) return true
+    val childServerPrefix = "@server/$key/"
+    val childDeletedPrefix = "$DELETED_PREFIX$key/"
+    return fieldUpdatedAt.any { (metaKey, rev) ->
+        rev > baseRevision && (metaKey.startsWith(childServerPrefix) || metaKey.startsWith(childDeletedPrefix))
+    }
+}
+
+private fun Character.syncFieldTimestamp(group: String, fallback: Long): Long {
+    val lookup = if (group == "inventory" || group == "itemStates") listOf("inventory", "itemStates") else listOf(group)
+    val hasGroupTimestamps = fieldUpdatedAt.keys.any { !it.startsWith("@") }
+    return lookup.maxOf { id ->
+        fieldUpdatedAt[id] ?: if (!hasGroupTimestamps) fallback else 0L
     }
 }
 

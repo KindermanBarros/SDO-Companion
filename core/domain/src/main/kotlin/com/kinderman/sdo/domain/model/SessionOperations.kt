@@ -74,121 +74,29 @@ data class SessionMutation(
     val operation: SessionOperation,
 )
 
+private data class OperationOutcome(
+    val character: Character,
+    val target: String,
+    val previous: String,
+    val next: String,
+)
+
 fun Character.applySessionCommand(command: SessionCommand, actorId: String): SessionMutation {
-    val now = System.currentTimeMillis()
-    var target = command.resource?.name.orEmpty()
-    var previous = ""
-    var next = ""
-    val changed = when (command.type) {
-        SessionOperationType.DAMAGE -> {
-            val slot = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId)
-                ?: throw DomainError.InvalidReference("Selecione uma região corporal válida.")
-            val region = canonicalBodyState().region(slot)
-            val absorbed = localProtection(region)
-            val applied = (command.amount.coerceAtLeast(0) - absorbed).coerceAtLeast(0)
-            target = slot.label
-            previous = life.current.toString()
-            val injuredBody = canonicalBodyState().withInjury(
-                slot,
-                InjuryEvent(
-                    source = sessionSource(command),
-                    damage = DamageAmount(DamageType.Physical, command.amount.coerceAtLeast(0)),
-                ),
-            )
-            withCanonicalBodyState(injuredBody).copy(life = life.withSessionCurrent(life.current - applied, lifeMaximum)).also {
-                next = it.life.current.toString()
-            }
-        }
-        SessionOperationType.HEAL -> mutateResource(
-            resource = command.resource ?: SessionResource.LIFE,
-            delta = command.amount.coerceAtLeast(0),
-        ).also {
-            val resource = command.resource ?: SessionResource.LIFE
-            target = resource.name
-            previous = resourceValue(resource).current.toString()
-            next = it.resourceValue(resource).current.toString()
-        }
-        SessionOperationType.RESOURCE, SessionOperationType.DESTINY -> {
-            val resource = command.resource ?: if (command.type == SessionOperationType.DESTINY) SessionResource.DESTINY
-            else error("Selecione um recurso.")
-            target = resource.name
-            previous = resourceValue(resource).current.toString()
-            mutateResource(resource, command.amount).also { next = it.resourceValue(resource).current.toString() }
-        }
-        SessionOperationType.CONDITION_ADD -> {
-            val payload = command.condition ?: throw DomainError.ValidationError("Selecione uma condição tipada.")
-            target = payload.kind.label
-            previous = canonicalConditions().size.toString()
-            withCanonicalConditions(canonicalConditions() + ConditionInstance(payload = payload, source = sessionSource(command)))
-                .also { next = it.canonicalConditions().size.toString() }
-        }
-        SessionOperationType.CONDITION_REMOVE -> {
-            val before = canonicalConditions()
-            previous = before.size.toString()
-            val removedId = command.conditionId?.value ?: command.targetId
-            val removed = before.firstOrNull { it.instanceId.value == removedId }
-                ?: throw DomainError.InvalidReference("Condição ativa não encontrada.")
-            target = removed.name
-            withCanonicalConditions(before.filterNot { it.instanceId.value == removedId })
-                .also { next = it.canonicalConditions().size.toString() }
-        }
-        SessionOperationType.MONEY -> {
-            target = "MONEY"
-            previous = money.toString()
-            copy(money = (money.toLong() + command.amount).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()).also { next = it.money.toString() }
-        }
-        SessionOperationType.NOTE -> {
-            target = "NOTE"
-            previous = personalNotes.size.toString()
-            copy(personalNotes = personalNotes + PersonalNote(title = command.label.ifBlank { nextPersonalNoteTitle(personalNotes) }, text = command.detail))
-                .also { next = it.personalNotes.size.toString() }
-        }
-        SessionOperationType.REGION_FAILURE -> {
-            val slot = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId)
-                ?: throw DomainError.InvalidReference("Selecione uma região corporal válida.")
-            require(command.amount >= 0) { "Falhas adicionadas não podem ser negativas." }
-            val before = canonicalBodyState().region(slot)
-            target = slot.label
-            previous = before.failures.toString()
-            val changedBody = canonicalBodyState().withInjury(
-                slot,
-                InjuryEvent(source = sessionSource(command), failuresAdded = command.amount),
-            )
-            withCanonicalBodyState(changedBody).also { next = it.canonicalBodyState().region(slot).failures.toString() }
-        }
-        SessionOperationType.ABILITY_USE -> useAbility(command).also { result ->
-            target = abilityName(command.targetId)
-            val changedResources = SessionResource.entries.filter { resourceValue(it).current != result.resourceValue(it).current }
-            previous = changedResources.joinToString(", ") { "${it.name}=${resourceValue(it).current}" }.ifBlank { "SEM CUSTO" }
-            next = changedResources.joinToString(", ") { "${it.name}=${result.resourceValue(it).current}" }.ifBlank { "SEM ALTERAÇÃO" }
-        }
-        SessionOperationType.USAGE_RESET -> this.also {
-            target = command.detail.ifBlank { "LEGADO" }
-            previous = "SEM ALTERAÇÃO"
-            next = "SEM ALTERAÇÃO"
-        }
-        SessionOperationType.EFFECT_OPERATION -> {
-            val op = command.effectOperation ?: error("Operação canônica ausente.")
-            return applyEffectOperation(
-                operation = op,
-                actorId = actorId,
-                idempotencyKey = command.idempotencyKey,
-                reason = command.reason.ifBlank { "Operação Canônica" },
-            )
-        }
-        SessionOperationType.REWARD -> {
-            target = command.label
-            previous = ""
-            next = command.detail
-            this
-        }
-        SessionOperationType.MODIFIER_APPLY,
-        SessionOperationType.ITEM_CONSUME -> throw DomainError.ValidationError(
-            "Este tipo é gerado somente pela execução de uma EffectOperation estruturada.",
+    if (command.type == SessionOperationType.EFFECT_OPERATION) {
+        val op = command.effectOperation ?: error("Operação canônica ausente.")
+        return applyEffectOperation(
+            operation = op,
+            actorId = actorId,
+            idempotencyKey = command.idempotencyKey,
+            reason = command.reason.ifBlank { "Operação Canônica" },
         )
-    }.let { result ->
-        if (command.type == SessionOperationType.USAGE_RESET || result == this) result
-        else result.copy(updatedAt = now, dirty = true)
+    }
+    val now = System.currentTimeMillis()
+    val outcome = executeSessionCommand(command)
+    val changed = if (command.type == SessionOperationType.USAGE_RESET || outcome.character == this) {
+        outcome.character
+    } else {
+        outcome.character.copy(updatedAt = now, dirty = true)
     }
     return SessionMutation(
         character = changed,
@@ -199,69 +107,242 @@ fun Character.applySessionCommand(command: SessionCommand, actorId: String): Ses
             characterId = id,
             actorId = actorId,
             type = command.type,
-            target = target,
-            previousValue = previous,
-            newValue = next,
+            target = outcome.target,
+            previousValue = outcome.previous,
+            newValue = outcome.next,
             amount = command.amount,
             reason = command.reason,
             createdAt = now,
             baseCharacterUpdatedAt = updatedAt,
-            canonicalPayload = when (command.type) {
-                SessionOperationType.CONDITION_ADD -> CanonicalSessionPayload(condition = command.condition)
-                SessionOperationType.CONDITION_REMOVE -> CanonicalSessionPayload(
-                    condition = canonicalConditions().firstOrNull { it.instanceId.value == (command.conditionId?.value ?: command.targetId) }?.payload,
-                    conditionInstanceId = command.conditionId ?: command.targetId.takeIf(String::isNotBlank)?.let(::ConditionInstanceId),
-                )
-                SessionOperationType.DAMAGE, SessionOperationType.REGION_FAILURE -> CanonicalSessionPayload(bodyRegion = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId))
-                SessionOperationType.EFFECT_OPERATION -> command.effectOperation?.let { CanonicalSessionPayload(effectOperations = listOf(it)) }
-                SessionOperationType.ABILITY_USE -> allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.let { ability ->
-                    CanonicalSessionPayload(
-                        effectOperations = ability.mechanicalEffect?.operations.orEmpty(),
-                        abilityId = ability.id,
-                        abilityCost = ability.cost,
-                    )
-                }
-                else -> null
-            },
+            canonicalPayload = buildCommandCanonicalPayload(command),
         ),
     )
 }
 
+private fun Character.executeSessionCommand(command: SessionCommand): OperationOutcome = when (command.type) {
+    SessionOperationType.DAMAGE -> applyDamageCommand(command)
+    SessionOperationType.HEAL -> applyHealCommand(command)
+    SessionOperationType.RESOURCE, SessionOperationType.DESTINY -> applyResourceCommand(command)
+    SessionOperationType.CONDITION_ADD -> applyConditionAddCommand(command)
+    SessionOperationType.CONDITION_REMOVE -> applyConditionRemoveCommand(command)
+    SessionOperationType.MONEY -> applyMoneyCommand(command)
+    SessionOperationType.NOTE -> applyNoteCommand(command)
+    SessionOperationType.REGION_FAILURE -> applyRegionFailureCommand(command)
+    SessionOperationType.ABILITY_USE -> applyAbilityUseCommand(command)
+    SessionOperationType.USAGE_RESET -> OperationOutcome(
+        character = this,
+        target = command.detail.ifBlank { "LEGADO" },
+        previous = "SEM ALTERAÇÃO",
+        next = "SEM ALTERAÇÃO",
+    )
+    SessionOperationType.REWARD -> OperationOutcome(
+        character = this,
+        target = command.label,
+        previous = "",
+        next = command.detail,
+    )
+    SessionOperationType.EFFECT_OPERATION -> error("Operação canônica tratada antes do despacho.")
+    SessionOperationType.MODIFIER_APPLY,
+    SessionOperationType.ITEM_CONSUME -> throw DomainError.ValidationError(
+        "Este tipo é gerado somente pela execução de uma EffectOperation estruturada.",
+    )
+}
+
+private fun Character.applyDamageCommand(command: SessionCommand): OperationOutcome {
+    val slot = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId)
+        ?: throw DomainError.InvalidReference("Selecione uma região corporal válida.")
+    val region = canonicalBodyState().region(slot)
+    val absorbed = localProtection(region)
+    val applied = (command.amount.coerceAtLeast(0) - absorbed).coerceAtLeast(0)
+    val injuredBody = canonicalBodyState().withInjury(
+        slot,
+        InjuryEvent(
+            source = sessionSource(command),
+            damage = DamageAmount(DamageType.Physical, command.amount.coerceAtLeast(0)),
+        ),
+    )
+    val updated = withCanonicalBodyState(injuredBody).copy(
+        life = life.withSessionCurrent(life.current - applied, lifeMaximum),
+    )
+    return OperationOutcome(updated, slot.label, life.current.toString(), updated.life.current.toString())
+}
+
+private fun Character.applyHealCommand(command: SessionCommand): OperationOutcome {
+    val resource = command.resource ?: SessionResource.LIFE
+    val updated = mutateResource(resource = resource, delta = command.amount.coerceAtLeast(0))
+    return OperationOutcome(
+        character = updated,
+        target = resource.name,
+        previous = resourceValue(resource).current.toString(),
+        next = updated.resourceValue(resource).current.toString(),
+    )
+}
+
+private fun Character.applyResourceCommand(command: SessionCommand): OperationOutcome {
+    val resource = command.resource ?: if (command.type == SessionOperationType.DESTINY) {
+        SessionResource.DESTINY
+    } else {
+        error("Selecione um recurso.")
+    }
+    val updated = mutateResource(resource, command.amount)
+    return OperationOutcome(
+        character = updated,
+        target = resource.name,
+        previous = resourceValue(resource).current.toString(),
+        next = updated.resourceValue(resource).current.toString(),
+    )
+}
+
+private fun Character.applyConditionAddCommand(command: SessionCommand): OperationOutcome {
+    val payload = command.condition ?: throw DomainError.ValidationError("Selecione uma condição tipada.")
+    val before = canonicalConditions()
+    val updated = withCanonicalConditions(before + ConditionInstance(payload = payload, source = sessionSource(command)))
+    return OperationOutcome(updated, payload.kind.label, before.size.toString(), updated.canonicalConditions().size.toString())
+}
+
+private fun Character.applyConditionRemoveCommand(command: SessionCommand): OperationOutcome {
+    val before = canonicalConditions()
+    val removedId = command.conditionId?.value ?: command.targetId
+    val removed = before.firstOrNull { it.instanceId.value == removedId }
+        ?: throw DomainError.InvalidReference("Condição ativa não encontrada.")
+    val updated = withCanonicalConditions(before.filterNot { it.instanceId.value == removedId })
+    return OperationOutcome(updated, removed.name, before.size.toString(), updated.canonicalConditions().size.toString())
+}
+
+private fun Character.applyMoneyCommand(command: SessionCommand): OperationOutcome {
+    val updated = copy(money = (money.toLong() + command.amount).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+    return OperationOutcome(updated, "MONEY", money.toString(), updated.money.toString())
+}
+
+private fun Character.applyNoteCommand(command: SessionCommand): OperationOutcome {
+    val note = PersonalNote(title = command.label.ifBlank { nextPersonalNoteTitle(personalNotes) }, text = command.detail)
+    val updated = copy(personalNotes = personalNotes + note)
+    return OperationOutcome(updated, "NOTE", personalNotes.size.toString(), updated.personalNotes.size.toString())
+}
+
+private fun Character.applyRegionFailureCommand(command: SessionCommand): OperationOutcome {
+    val slot = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId)
+        ?: throw DomainError.InvalidReference("Selecione uma região corporal válida.")
+    require(command.amount >= 0) { "Falhas adicionadas não podem ser negativas." }
+    val before = canonicalBodyState().region(slot)
+    val changedBody = canonicalBodyState().withInjury(
+        slot,
+        InjuryEvent(source = sessionSource(command), failuresAdded = command.amount),
+    )
+    val updated = withCanonicalBodyState(changedBody)
+    return OperationOutcome(
+        character = updated,
+        target = slot.label,
+        previous = before.failures.toString(),
+        next = updated.canonicalBodyState().region(slot).failures.toString(),
+    )
+}
+
+private fun Character.applyAbilityUseCommand(command: SessionCommand): OperationOutcome {
+    val result = useAbility(command)
+    val changedResources = SessionResource.entries.filter { resourceValue(it).current != result.resourceValue(it).current }
+    val previous = changedResources.joinToString(", ") { "${it.name}=${resourceValue(it).current}" }.ifBlank { "SEM CUSTO" }
+    val next = changedResources.joinToString(", ") { "${it.name}=${result.resourceValue(it).current}" }.ifBlank { "SEM ALTERAÇÃO" }
+    return OperationOutcome(result, abilityName(command.targetId), previous, next)
+}
+
+private fun Character.buildCommandCanonicalPayload(command: SessionCommand): CanonicalSessionPayload? = when (command.type) {
+    SessionOperationType.CONDITION_ADD -> CanonicalSessionPayload(condition = command.condition)
+    SessionOperationType.CONDITION_REMOVE -> CanonicalSessionPayload(
+        condition = canonicalConditions().firstOrNull {
+            it.instanceId.value == (command.conditionId?.value ?: command.targetId)
+        }?.payload,
+        conditionInstanceId = command.conditionId ?: command.targetId.takeIf(String::isNotBlank)?.let(::ConditionInstanceId),
+    )
+    SessionOperationType.DAMAGE, SessionOperationType.REGION_FAILURE -> CanonicalSessionPayload(
+        bodyRegion = command.bodyRegion ?: BodyRegionSlot.fromName(command.regionId),
+    )
+    SessionOperationType.EFFECT_OPERATION -> command.effectOperation?.let {
+        CanonicalSessionPayload(effectOperations = listOf(it))
+    }
+    SessionOperationType.ABILITY_USE -> allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.let { ability ->
+        CanonicalSessionPayload(
+            effectOperations = ability.mechanicalEffect?.operations.orEmpty().map {
+                it.withChannelingDuration(ability.duration)
+            },
+            abilityId = ability.id,
+            abilityCost = ability.cost,
+        )
+    }
+    else -> null
+}
+
 private fun Character.useAbility(command: SessionCommand): Character {
     allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.let { ability ->
-        require(ability.available) { "Esta habilidade não está disponível agora." }
-        val paid = payAbilityCost(ability)
-        return ability.mechanicalEffect?.operations.orEmpty().foldIndexed(paid) { index, current, operation ->
-            current.applyEffectOperation(
-                operation,
-                idempotencyKey = "${command.idempotencyKey}:$index",
-                reason = "Uso de habilidade: ${ability.id}",
-            ).character
-        }
+        return useCanonicalAbility(ability, command)
     }
-    val powerIndex = powers.indexOfFirst { it.id == command.targetId }
-    if (powerIndex >= 0) {
-        val power = powers[powerIndex]
+    powers.firstOrNull { it.id == command.targetId }?.let { power ->
         require(power.available) { "Este poder não está disponível agora." }
         return payCanonicalAbilityCost(power.costType, power.costValue, power.id)
     }
     val abilityIndex = mysticAbilities.indexOfFirst { it.id == command.targetId }
     require(abilityIndex >= 0) { "Habilidade não encontrada." }
+    return useLegacyMysticAbility(abilityIndex)
+}
+
+private fun Character.useCanonicalAbility(ability: Ability, command: SessionCommand): Character {
+    require(ability.available) { "Esta habilidade não está disponível agora." }
+    val isDivinePower = ability.isDivinePowerCost()
+    if (isDivinePower && derivedDivineEffects().usesConceptualPillars) {
+        require(!divineRuntime.tabuViolatedInScene) {
+            "Atos de Domínio estão bloqueados nesta cena por violação de Tabu."
+        }
+    }
+    val prepared = if (ability.requiresChanneling(isDivinePower)) channelDivineOrArcanePower() else this
+    val paid = prepared.payAbilityCost(ability)
+    val withDivineSpend = paid.recordDivinePowerSpend(isDivinePower, ability.cost.amount)
+    return ability.mechanicalEffect?.operations.orEmpty().foldIndexed(withDivineSpend) { index, current, operation ->
+        current.applyEffectOperation(
+            operation.withChannelingDuration(ability.duration),
+            idempotencyKey = "${command.idempotencyKey}:$index",
+            reason = "Uso de habilidade: ${ability.id}",
+        ).character
+    }
+}
+
+private fun Ability.isDivinePowerCost(): Boolean = (cost as? AbilityCost.PowerCost)?.let {
+    it.resource == SpendableResource.PD || it.isDivineOrLuckBased
+} == true
+
+private fun Ability.requiresChanneling(isDivinePower: Boolean): Boolean =
+    kind in setOf(AbilityKind.SPELL, AbilityKind.RUNE) || isDivinePower || duration?.requiresChanneling == true
+
+private fun Character.recordDivinePowerSpend(isDivinePower: Boolean, amount: Int): Character {
+    if (!isDivinePower || !derivedDivineEffects().usesConceptualPillars || amount <= 0) return this
+    return copy(
+        divineRuntime = divineRuntime.copy(
+            pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + amount,
+        ),
+    )
+}
+
+private fun Character.useLegacyMysticAbility(abilityIndex: Int): Character {
     val ability = mysticAbilities[abilityIndex]
     require(ability.available) { "Esta habilidade não está disponível agora." }
-    val prepared = if (ability.type.equals("Runa", true)) copy(
-        mysticAbilities = mysticAbilities.replaceAbility(
-            abilityIndex,
-            ability.copy(
-                inscriberId = id,
-                inscriberPower = attributeTotal("POD"),
-                inscriberRunicKnowledge = maxOf(acquiredKnowledgeValue("Rúnico"), acquiredKnowledgeValue("Runas")),
-                revision = ability.revision + 1,
+    val isRune = ability.type.equals("Runa", true)
+    val prepared = if (isRune) {
+        copy(
+            mysticAbilities = mysticAbilities.replaceAbility(
+                abilityIndex,
+                ability.copy(
+                    inscriberId = id,
+                    inscriberPower = attributeTotal("POD"),
+                    inscriberRunicKnowledge = maxOf(acquiredKnowledgeValue("Rúnico"), acquiredKnowledgeValue("Runas")),
+                    revision = ability.revision + 1,
+                ),
             ),
-        ),
-    ) else this
-    val costType = if (ability.type.equals("Runa", true)) AbilityCostType.ARCANE else ability.costType
-    return prepared.payCanonicalAbilityCost(costType, ability.costValue, ability.id)
+        )
+    } else {
+        this
+    }
+    val costType = if (isRune) AbilityCostType.ARCANE else ability.costType
+    val channeled = if (isRune || ability.type.equals("Magia", true)) prepared.channelDivineOrArcanePower() else prepared
+    return channeled.payCanonicalAbilityCost(costType, ability.costValue, ability.id)
 }
 
 private fun Character.payAbilityCost(ability: Ability): Character = when (val cost = ability.cost) {
@@ -326,9 +407,9 @@ private fun Character.mutateResource(resource: SessionResource, delta: Int): Cha
         SessionResource.SANITY -> copy(sanity = changed)
         SessionResource.ENERGY -> copy(energy = changed)
         SessionResource.ARCANE -> copy(arcane = changed)
-        SessionResource.DESTINY -> copy(destiny = changed)
+        SessionResource.DESTINY -> withTrackedDestiny(changed)
         SessionResource.EXHAUSTION -> copy(exhaustion = changed)
-        SessionResource.CORRUPTION -> copy(corruption = changed)
+        SessionResource.CORRUPTION -> withDivineCorruption(changed)
     }
 }
 
@@ -365,120 +446,21 @@ fun Character.applyEffectOperation(
     consumptionStack: Set<String> = emptySet(),
 ): SessionMutation {
     val now = System.currentTimeMillis()
-    var target = ""
-    var previous = ""
-    var next = ""
-
-    val updated = when (operation) {
-        is EffectOperation.Damage -> {
-            val amount = when (val a = operation.amount) {
-                is DiceOrNumber.Fixed -> a.value
-                is DiceOrNumber.Roll -> a.dice.count * a.dice.die / 2 + a.dice.bonus
-            }.coerceAtLeast(0)
-            validateSessionTarget(operation.target)
-            target = operation.target.kind
-            previous = life.current.toString()
-            val state = canonicalBodyState()
-            val absorbed = if (operation.damageType == DamageType.True) 0 else when (val t = operation.target) {
-                is TargetSpec.TargetRegion -> localProtection(state.region(t.slot))
-                is TargetSpec.TargetOrgan, TargetSpec.Self, is TargetSpec.TargetCharacter -> equippedGeneralProtection
-                is TargetSpec.TargetArea -> throw DomainError.ValidationError("Dano em área exige resolução explícita dos personagens atingidos.")
-            }
-            val applied = (amount - absorbed).coerceAtLeast(0)
-            val newCurrent = (life.current - applied).coerceIn(0, lifeMaximum)
-            next = newCurrent.toString()
-            val event = InjuryEvent(
-                source = Source.narrative(NarrativeSourceId(idempotencyKey)),
-                damage = DamageAmount(operation.damageType, amount),
-            )
-            val injured = when (val t = operation.target) {
-                is TargetSpec.TargetRegion -> state.withInjury(t.slot, event)
-                is TargetSpec.TargetOrgan -> {
-                    val found = state.organs.any { it.organ == t.slot }
-                    state.copy(organs = if (found) state.organs.map { organ ->
-                        if (organ.organ == t.slot) organ.copy(injuries = organ.injuries + event) else organ
-                    } else state.organs + OrganState(organ = t.slot, injuries = listOf(event)))
-                }
-                else -> state
-            }
-            withCanonicalBodyState(injured).copy(life = life.copy(current = newCurrent))
-        }
-        is EffectOperation.Healing -> {
-            validateSessionTarget(operation.target)
-            val amount = when (val a = operation.amount) {
-                is DiceOrNumber.Fixed -> a.value
-                is DiceOrNumber.Roll -> a.dice.count * a.dice.die / 2 + a.dice.bonus
-            }.coerceAtLeast(0)
-            val sessionRes = when (operation.resource) {
-                SpendableResource.PV -> SessionResource.LIFE
-                SpendableResource.PS -> SessionResource.SANITY
-                SpendableResource.PE -> SessionResource.ENERGY
-                SpendableResource.PM -> SessionResource.ARCANE
-                SpendableResource.PD -> SessionResource.DESTINY
-            }
-            target = sessionRes.name
-            previous = resourceValue(sessionRes).current.toString()
-            val res = mutateResource(sessionRes, amount)
-            next = res.resourceValue(sessionRes).current.toString()
-            res
-        }
-        is EffectOperation.ApplyCondition -> {
-            validateSessionTarget(operation.target)
-            target = operation.condition.kind.label
-            val before = canonicalConditions()
-            previous = before.size.toString()
-            val payload = operation.condition.withTarget(operation.target)
-            val res = withCanonicalConditions(before + ConditionInstance(payload = payload, source = Source.narrative(NarrativeSourceId(idempotencyKey))))
-            next = res.canonicalConditions().size.toString()
-            res
-        }
-        is EffectOperation.AddModifier -> {
-            target = operation.modifier.target.kind
-            previous = activeModifiers.size.toString()
-            next = operation.modifier.amount.toString()
-            val updated = when (operation.modifier.stacking) {
-                StackingRule.Add -> activeModifiers + operation.modifier
-                StackingRule.HighestOnly -> {
-                    val highestOnly = activeModifiers.filter {
-                        it.target == operation.modifier.target && it.stacking == StackingRule.HighestOnly
-                    }
-                    val candidates = highestOnly + operation.modifier
-                    activeModifiers.filterNot { it in highestOnly } + candidates.maxBy { it.amount }
-                }
-                StackingRule.ReplaceBySource -> activeModifiers.filterNot {
-                    it.target == operation.modifier.target && it.source == operation.modifier.source
-                } + operation.modifier
-            }
-            next = updated.size.toString()
-            copy(activeModifiers = updated)
-        }
-        is EffectOperation.SpendResource -> {
-            val sessionRes = when (operation.resource) {
-                SpendableResource.PV -> SessionResource.LIFE
-                SpendableResource.PS -> SessionResource.SANITY
-                SpendableResource.PE -> SessionResource.ENERGY
-                SpendableResource.PM -> SessionResource.ARCANE
-                SpendableResource.PD -> SessionResource.DESTINY
-            }
-            target = sessionRes.name
-            previous = resourceValue(sessionRes).current.toString()
-            val res = mutateResource(sessionRes, -operation.amount)
-            next = res.resourceValue(sessionRes).current.toString()
-            res
-        }
-        is EffectOperation.ConsumeItemState -> {
-            val item = inventory.firstOrNull { it.id == operation.itemInstanceId.value }
-                ?: throw DomainError.InvalidReference("Item não encontrado no inventário.")
-            target = item.name
-            previous = itemRuntimeStates(item).firstOrNull { it.kind == operation.state }?.remaining?.toString().orEmpty()
-            val consumed = consumeRuntimeItem(operation, actorId, idempotencyKey, reason, consumptionStack)
-            next = consumed.itemRuntimeStates(consumed.inventory.first { it.id == item.id })
-                .firstOrNull { it.kind == operation.state }?.remaining?.toString().orEmpty()
-            consumed
-        }
-
-    }.copy(updatedAt = now, dirty = true)
-
+    val outcome = when (operation) {
+        is EffectOperation.Damage -> applyDamageEffect(operation, idempotencyKey)
+        is EffectOperation.Healing -> applyHealingEffect(operation)
+        is EffectOperation.ApplyCondition -> applyConditionEffect(operation, idempotencyKey)
+        is EffectOperation.AddModifier -> applyModifierEffect(operation)
+        is EffectOperation.SpendResource -> applySpendResourceEffect(operation)
+        is EffectOperation.ConsumeItemState -> applyConsumeItemStateEffect(
+            operation,
+            actorId,
+            idempotencyKey,
+            reason,
+            consumptionStack,
+        )
+    }
+    val updated = outcome.character.copy(updatedAt = now, dirty = true)
     return SessionMutation(
         character = updated,
         operation = SessionOperation(
@@ -487,28 +469,172 @@ fun Character.applyEffectOperation(
             campaignId = normalizeCampaignId(campaignId),
             characterId = id,
             actorId = actorId,
-            type = when (operation) {
-                is EffectOperation.Damage -> SessionOperationType.DAMAGE
-                is EffectOperation.Healing -> SessionOperationType.HEAL
-                is EffectOperation.ApplyCondition -> SessionOperationType.CONDITION_ADD
-                is EffectOperation.AddModifier -> SessionOperationType.MODIFIER_APPLY
-                is EffectOperation.SpendResource -> SessionOperationType.RESOURCE
-                is EffectOperation.ConsumeItemState -> SessionOperationType.ITEM_CONSUME
-            },
-            target = target,
-            previousValue = previous,
-            newValue = next,
-            amount = when (operation) {
-                is EffectOperation.SpendResource -> operation.amount
-                is EffectOperation.ConsumeItemState -> operation.amount
-                else -> 0
-            },
+            type = operation.toSessionOperationType(),
+            target = outcome.target,
+            previousValue = outcome.previous,
+            newValue = outcome.next,
+            amount = operation.recordedAmount(),
             reason = reason,
             createdAt = now,
             canonicalPayload = CanonicalSessionPayload(effectOperations = listOf(operation)),
             baseCharacterUpdatedAt = updatedAt,
         ),
     )
+}
+
+private fun Character.applyDamageEffect(
+    operation: EffectOperation.Damage,
+    idempotencyKey: String,
+): OperationOutcome {
+    val amount = operation.amount.resolveAmount()
+    validateSessionTarget(operation.target)
+    val state = canonicalBodyState()
+    val absorbed = calculateDamageAbsorption(operation, state)
+    val applied = (amount - absorbed).coerceAtLeast(0)
+    val newCurrent = (life.current - applied).coerceIn(0, lifeMaximum)
+    val event = InjuryEvent(
+        source = Source.narrative(NarrativeSourceId(idempotencyKey)),
+        damage = DamageAmount(operation.damageType, amount),
+    )
+    val injured = recordBodyInjury(state, operation.target, event)
+    val updated = withCanonicalBodyState(injured).copy(life = life.copy(current = newCurrent))
+    return OperationOutcome(updated, operation.target.kind, life.current.toString(), newCurrent.toString())
+}
+
+private fun Character.calculateDamageAbsorption(
+    operation: EffectOperation.Damage,
+    state: BodyState,
+): Int {
+    if (operation.damageType == DamageType.True) return 0
+    return when (val t = operation.target) {
+        is TargetSpec.TargetRegion -> localProtection(state.region(t.slot))
+        is TargetSpec.TargetOrgan, TargetSpec.Self, is TargetSpec.TargetCharacter -> equippedGeneralProtection
+        is TargetSpec.TargetArea -> throw DomainError.ValidationError(
+            "Dano em área exige resolução explícita dos personagens atingidos.",
+        )
+    }
+}
+
+private fun recordBodyInjury(state: BodyState, target: TargetSpec, event: InjuryEvent): BodyState = when (target) {
+    is TargetSpec.TargetRegion -> state.withInjury(target.slot, event)
+    is TargetSpec.TargetOrgan -> {
+        val found = state.organs.any { it.organ == target.slot }
+        val updatedOrgans = if (found) {
+            state.organs.map { organ ->
+                if (organ.organ == target.slot) organ.copy(injuries = organ.injuries + event) else organ
+            }
+        } else {
+            state.organs + OrganState(organ = target.slot, injuries = listOf(event))
+        }
+        state.copy(organs = updatedOrgans)
+    }
+    else -> state
+}
+
+private fun Character.applyHealingEffect(operation: EffectOperation.Healing): OperationOutcome {
+    validateSessionTarget(operation.target)
+    val sessionRes = operation.resource.toSessionResource()
+    val updated = mutateResource(sessionRes, operation.amount.resolveAmount())
+    return OperationOutcome(
+        character = updated,
+        target = sessionRes.name,
+        previous = resourceValue(sessionRes).current.toString(),
+        next = updated.resourceValue(sessionRes).current.toString(),
+    )
+}
+
+private fun Character.applyConditionEffect(
+    operation: EffectOperation.ApplyCondition,
+    idempotencyKey: String,
+): OperationOutcome {
+    validateSessionTarget(operation.target)
+    val before = canonicalConditions()
+    val payload = operation.condition.withTarget(operation.target)
+    val instance = ConditionInstance(payload = payload, source = Source.narrative(NarrativeSourceId(idempotencyKey)))
+    val updated = withCanonicalConditions(before + instance)
+    return OperationOutcome(
+        character = updated,
+        target = operation.condition.kind.label,
+        previous = before.size.toString(),
+        next = updated.canonicalConditions().size.toString(),
+    )
+}
+
+private fun Character.applyModifierEffect(operation: EffectOperation.AddModifier): OperationOutcome {
+    val modifier = operation.modifier
+    val updatedModifiers = when (modifier.stacking) {
+        StackingRule.Add -> activeModifiers + modifier
+        StackingRule.HighestOnly -> {
+            val highestOnly = activeModifiers.filter {
+                it.target == modifier.target && it.stacking == StackingRule.HighestOnly
+            }
+            activeModifiers.filterNot { it in highestOnly } + (highestOnly + modifier).maxBy { it.amount }
+        }
+        StackingRule.ReplaceBySource -> activeModifiers.filterNot {
+            it.target == modifier.target && it.source == modifier.source
+        } + modifier
+    }
+    return OperationOutcome(
+        character = copy(activeModifiers = updatedModifiers),
+        target = modifier.target.kind,
+        previous = activeModifiers.size.toString(),
+        next = updatedModifiers.size.toString(),
+    )
+}
+
+private fun Character.applySpendResourceEffect(operation: EffectOperation.SpendResource): OperationOutcome {
+    val sessionRes = operation.resource.toSessionResource()
+    val updated = mutateResource(sessionRes, -operation.amount)
+    return OperationOutcome(
+        character = updated,
+        target = sessionRes.name,
+        previous = resourceValue(sessionRes).current.toString(),
+        next = updated.resourceValue(sessionRes).current.toString(),
+    )
+}
+
+private fun Character.applyConsumeItemStateEffect(
+    operation: EffectOperation.ConsumeItemState,
+    actorId: String,
+    idempotencyKey: String,
+    reason: String,
+    consumptionStack: Set<String>,
+): OperationOutcome {
+    val item = inventory.firstOrNull { it.id == operation.itemInstanceId.value }
+        ?: throw DomainError.InvalidReference("Item não encontrado no inventário.")
+    val previous = itemRuntimeStates(item).firstOrNull { it.kind == operation.state }?.remaining?.toString().orEmpty()
+    val consumed = consumeRuntimeItem(operation, actorId, idempotencyKey, reason, consumptionStack)
+    val next = consumed.itemRuntimeStates(consumed.inventory.first { it.id == item.id })
+        .firstOrNull { it.kind == operation.state }?.remaining?.toString().orEmpty()
+    return OperationOutcome(consumed, item.name, previous, next)
+}
+
+private fun DiceOrNumber.resolveAmount(): Int = when (this) {
+    is DiceOrNumber.Fixed -> value
+    is DiceOrNumber.Roll -> dice.count * dice.die / 2 + dice.bonus
+}.coerceAtLeast(0)
+
+private fun SpendableResource.toSessionResource(): SessionResource = when (this) {
+    SpendableResource.PV -> SessionResource.LIFE
+    SpendableResource.PS -> SessionResource.SANITY
+    SpendableResource.PE -> SessionResource.ENERGY
+    SpendableResource.PM -> SessionResource.ARCANE
+    SpendableResource.PD -> SessionResource.DESTINY
+}
+
+private fun EffectOperation.toSessionOperationType(): SessionOperationType = when (this) {
+    is EffectOperation.Damage -> SessionOperationType.DAMAGE
+    is EffectOperation.Healing -> SessionOperationType.HEAL
+    is EffectOperation.ApplyCondition -> SessionOperationType.CONDITION_ADD
+    is EffectOperation.AddModifier -> SessionOperationType.MODIFIER_APPLY
+    is EffectOperation.SpendResource -> SessionOperationType.RESOURCE
+    is EffectOperation.ConsumeItemState -> SessionOperationType.ITEM_CONSUME
+}
+
+private fun EffectOperation.recordedAmount(): Int = when (this) {
+    is EffectOperation.SpendResource -> amount
+    is EffectOperation.ConsumeItemState -> amount
+    else -> 0
 }
 
 private fun ConditionPayload.withTarget(target: TargetSpec): ConditionPayload = when (target) {

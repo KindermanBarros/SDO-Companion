@@ -327,267 +327,381 @@ fun List<SheetIntent>.toSyncStatus(
  * - Intents whose dependsOnOperationId is blocked transition to PAUSED_DEPENDENCY while
  *   independent intents continue normally.
  */
+private class ReplayState(confirmed: AccountSheetSnapshot, intentCount: Int) {
+    var character: Character = confirmed.confirmedCharacter.copy(id = confirmed.sheetId, dirty = false)
+    val revisions: MutableMap<String, Long> = confirmed.fieldRevisions.toMutableMap()
+    var sheetRevision: Long = confirmed.sheetRevision
+    val tombstones: MutableSet<String> = confirmed.tombstonedItemIds.toMutableSet()
+    var sheetDeleted: Boolean = confirmed.sheetDeleted
+    val blockedOpIds: MutableSet<String> = mutableSetOf()
+    val updatedIntents: MutableList<SheetIntent> = ArrayList(intentCount)
+    val conflicts: MutableList<SheetConflictItem> = mutableListOf()
+
+    fun copyForStep(): StepState = StepState(this)
+
+    fun commitStep(step: StepState) {
+        character = step.character
+        revisions.clear()
+        revisions.putAll(step.revisions)
+        sheetRevision = step.sheetRevision
+        tombstones.clear()
+        tombstones.addAll(step.tombstones)
+        sheetDeleted = step.sheetDeleted
+    }
+}
+
+private class StepState(state: ReplayState) {
+    var character: Character = state.character
+    val revisions: MutableMap<String, Long> = state.revisions.toMutableMap()
+    var sheetRevision: Long = state.sheetRevision
+    val tombstones: MutableSet<String> = state.tombstones.toMutableSet()
+    var sheetDeleted: Boolean = state.sheetDeleted
+    var failureStatus: SheetIntentStatus? = null
+    var failureMessage: String = ""
+    val conflicts: MutableList<SheetConflictItem> = mutableListOf()
+    var halted: Boolean = false
+
+    fun recordConflict(message: String, conflict: SheetConflictItem) {
+        failureStatus = SheetIntentStatus.CONFLICT
+        if (failureMessage.isBlank()) failureMessage = message
+        conflicts += conflict
+    }
+
+    fun recordRejection(message: String) {
+        failureStatus = SheetIntentStatus.REJECTED
+        failureMessage = message
+        halted = true
+    }
+
+    fun currentRevision(target: SparkTargetSpec, confirmed: AccountSheetSnapshot): Long =
+        if (target.kind == TargetKind.SHEET) {
+            sheetRevision
+        } else {
+            revisions[target.canonicalTargetKey()] ?: confirmed.revisionFor(target)
+        }
+}
+
 fun applyPendingIntentsOnConfirmed(
     confirmed: AccountSheetSnapshot,
     intents: List<SheetIntent>,
     receiptsByOperationId: Map<String, OperationReceipt> = emptyMap(),
 ): OptimisticReplayResult {
-    var projected = confirmed.confirmedCharacter.copy(id = confirmed.sheetId, dirty = false)
-    val workingRevisions = confirmed.fieldRevisions.toMutableMap()
-    var sheetRev = confirmed.sheetRevision
-    val workingTombstones = confirmed.tombstonedItemIds.toMutableSet()
-    var workingSheetDeleted = confirmed.sheetDeleted
-    val blockedOpIds = mutableSetOf<String>()
-    val updatedIntents = ArrayList<SheetIntent>(intents.size)
-    val conflicts = mutableListOf<SheetConflictItem>()
-
-    for (intent in intents) {
-        val receipt = receiptsByOperationId[intent.operationId]
-        if (receipt != null) {
-            when (receipt.verifyAgainst(intent)) {
-                IdempotencyMatchResult.MATCHED_COMMITTED -> {
-                    updatedIntents += intent.copy(status = SheetIntentStatus.CONFIRMED, error = "")
-                    continue
-                }
-                IdempotencyMatchResult.HASH_MISMATCH -> {
-                    blockedOpIds += intent.operationId
-                    updatedIntents += intent.copy(
-                        status = SheetIntentStatus.REJECTED,
-                        error = "Idempotency mismatch: operationId reused with different payload.",
-                    )
-                    continue
-                }
-                IdempotencyMatchResult.OUTCOME_NOT_COMMITTED -> Unit
-            }
-        }
-
-        when (intent.status) {
-            SheetIntentStatus.CONFIRMED -> {
-                updatedIntents += intent
-                continue
-            }
-            SheetIntentStatus.DRAFT -> {
-                updatedIntents += intent
-                continue
-            }
-            SheetIntentStatus.CONFLICT,
-            SheetIntentStatus.REJECTED,
-            SheetIntentStatus.ACCESS_DENIED -> {
-                blockedOpIds += intent.operationId
-                updatedIntents += intent
-                continue
-            }
-            SheetIntentStatus.PENDING,
-            SheetIntentStatus.SENDING,
-            SheetIntentStatus.PAUSED_DEPENDENCY -> Unit
-        }
-
-        val depId = intent.dependsOnOperationId
-        if (!depId.isNullOrBlank() && depId in blockedOpIds) {
-            blockedOpIds += intent.operationId
-            updatedIntents += intent.copy(status = SheetIntentStatus.PAUSED_DEPENDENCY)
-            continue
-        }
-
-        val activeStatus = if (intent.status == SheetIntentStatus.PAUSED_DEPENDENCY) {
-            SheetIntentStatus.PENDING
-        } else {
-            intent.status
-        }
-
-        val effectiveTargets = intent.effectiveTargets()
-        var stepCharacter = projected
-        val stepRevisions = workingRevisions.toMutableMap()
-        var stepSheetRev = sheetRev
-        val stepTombstones = workingTombstones.toMutableSet()
-        var stepSheetDeleted = workingSheetDeleted
-        var failureStatus: SheetIntentStatus? = null
-        var failureMessage = ""
-        val stepConflicts = mutableListOf<SheetConflictItem>()
-
-        for (target in effectiveTargets) {
-            val targetKey = target.canonicalTargetKey()
-            val currentRev = if (target.kind == TargetKind.SHEET) {
-                stepSheetRev
-            } else {
-                stepRevisions[targetKey] ?: confirmed.revisionFor(target)
-            }
-
-            if (stepSheetDeleted && target.op != TargetOp.RESTORE) {
-                if (target.op == TargetOp.TOMBSTONE) {
-                    stepCharacter = stepCharacter.copy(deleted = true)
-                    continue
-                }
-                failureStatus = SheetIntentStatus.CONFLICT
-                if (failureMessage.isBlank()) failureMessage = "A ficha foi excluída remotamente."
-                stepConflicts += buildConflictItem(
-                    intent = intent,
-                    target = target,
-                    baseRev = target.expectedRevision,
-                    remoteRev = currentRev,
-                    remoteSummary = "Ficha excluída",
-                    remoteJson = "{\"deleted\":true}",
-                    localJson = target.valueJson ?: intent.desiredPayloadJson,
-                )
-                continue
-            }
-
-            if ((target.kind == TargetKind.ITEM || target.kind == TargetKind.ITEM_FIELD) &&
-                target.itemId in stepTombstones &&
-                target.op != TargetOp.RESTORE
-            ) {
-                if (target.kind == TargetKind.ITEM && target.op == TargetOp.TOMBSTONE) {
-                    stepCharacter = removeItemByWireId(stepCharacter, target.itemId)
-                    continue
-                }
-                failureStatus = SheetIntentStatus.CONFLICT
-                if (failureMessage.isBlank()) failureMessage = "Item ${target.itemId} foi excluído remotamente."
-                stepConflicts += buildConflictItem(
-                    intent = intent,
-                    target = target,
-                    baseRev = target.expectedRevision,
-                    remoteRev = currentRev,
-                    remoteSummary = "Excluído",
-                    remoteJson = "{\"deleted\":true}",
-                    localJson = target.valueJson ?: intent.desiredPayloadJson,
-                )
-                continue
-            }
-
-            when (target.op) {
-                TargetOp.DELTA -> {
-                    val deltaResult = applyDeltaTarget(stepCharacter, target)
-                    if (deltaResult.isFailure) {
-                        failureStatus = SheetIntentStatus.REJECTED
-                        failureMessage = deltaResult.exceptionOrNull()?.message
-                            ?: "Saldo insuficiente para aplicar alteração."
-                        break
-                    }
-                    stepCharacter = deltaResult.getOrThrow()
-                    stepRevisions[targetKey] = currentRev + 1L
-                }
-                TargetOp.TOMBSTONE -> {
-                    if (target.kind != TargetKind.SHEET && currentRev != target.expectedRevision) {
-                        failureStatus = SheetIntentStatus.CONFLICT
-                        if (failureMessage.isBlank()) failureMessage = "Revisão divergente ao excluir $targetKey."
-                        stepConflicts += buildConflictItem(
-                            intent = intent,
-                            target = target,
-                            baseRev = target.expectedRevision,
-                            remoteRev = currentRev,
-                            remoteSummary = summarizeTarget(stepCharacter, target),
-                            remoteJson = readTargetJson(stepCharacter, target),
-                            localJson = "{\"deleted\":true}",
-                        )
-                        continue
-                    }
-                    if (target.kind == TargetKind.SHEET) {
-                        stepSheetDeleted = true
-                        stepSheetRev = maxOf(stepSheetRev + 1L, target.nextRevision)
-                        stepCharacter = stepCharacter.copy(deleted = true)
-                    } else if (target.kind == TargetKind.ITEM) {
-                        stepTombstones += target.itemId
-                        stepRevisions[targetKey] = target.nextRevision
-                        stepCharacter = removeItemByWireId(stepCharacter, target.itemId)
-                    }
-                }
-                TargetOp.RESTORE -> {
-                    if (currentRev != target.expectedRevision) {
-                        failureStatus = SheetIntentStatus.CONFLICT
-                        if (failureMessage.isBlank()) failureMessage = "Revisão divergente ao restaurar $targetKey."
-                        stepConflicts += buildConflictItem(
-                            intent = intent,
-                            target = target,
-                            baseRev = target.expectedRevision,
-                            remoteRev = currentRev,
-                            remoteSummary = "Excluído",
-                            remoteJson = "{\"deleted\":true}",
-                            localJson = target.valueJson ?: intent.desiredPayloadJson,
-                        )
-                        continue
-                    }
-                    if (target.kind == TargetKind.SHEET) {
-                        stepSheetDeleted = false
-                        stepSheetRev = target.nextRevision
-                        stepCharacter = stepCharacter.copy(deleted = false)
-                    } else if (target.kind == TargetKind.ITEM) {
-                        stepTombstones -= target.itemId
-                        stepRevisions[targetKey] = target.nextRevision
-                        stepCharacter = applyTargetToCharacter(stepCharacter, target, intent.desiredPayloadJson)
-                    }
-                }
-                TargetOp.CREATE,
-                TargetOp.SET,
-                TargetOp.LOCK,
-                TargetOp.TRANSFER,
-                TargetOp.LINK,
-                TargetOp.UNLINK,
-                TargetOp.DELIVERY -> {
-                    val localJson = target.valueJson ?: intent.desiredPayloadJson
-                    val remoteJson = readTargetJson(stepCharacter, target)
-                    if (currentRev != target.expectedRevision) {
-                        if (target.kind == TargetKind.ITEM &&
-                            target.op == TargetOp.CREATE &&
-                            target.expectedRevision == 0L &&
-                            currentRev > 0L &&
-                            target.itemId !in stepTombstones
-                        ) {
-                            stepRevisions[targetKey] = currentRev
-                            continue
-                        }
-                        if (target.kind != TargetKind.SHEET &&
-                            canonicalizeJsonOrString(remoteJson) == canonicalizeJsonOrString(localJson)
-                        ) {
-                            // Identical value already committed remotely: converge without conflict.
-                            stepRevisions[targetKey] = currentRev
-                            continue
-                        }
-                        failureStatus = SheetIntentStatus.CONFLICT
-                        if (failureMessage.isBlank()) {
-                            failureMessage = "Conflito de revisão em $targetKey (esperada ${target.expectedRevision}, remota $currentRev)."
-                        }
-                        stepConflicts += buildConflictItem(
-                            intent = intent,
-                            target = target,
-                            baseRev = target.expectedRevision,
-                            remoteRev = currentRev,
-                            remoteSummary = summarizeTarget(stepCharacter, target),
-                            remoteJson = remoteJson,
-                            localJson = localJson,
-                        )
-                        continue
-                    }
-                    stepCharacter = applyTargetToCharacter(stepCharacter, target, intent.desiredPayloadJson)
-                    if (target.kind == TargetKind.SHEET) {
-                        stepSheetRev = target.nextRevision
-                    } else {
-                        stepRevisions[targetKey] = target.nextRevision
-                    }
-                }
-            }
-        }
-
-        if (failureStatus != null) {
-            blockedOpIds += intent.operationId
-            conflicts += stepConflicts
-            updatedIntents += intent.copy(status = failureStatus, error = failureMessage)
-        } else {
-            projected = stepCharacter
-            workingRevisions.clear()
-            workingRevisions.putAll(stepRevisions)
-            sheetRev = stepSheetRev
-            workingTombstones.clear()
-            workingTombstones.addAll(stepTombstones)
-            workingSheetDeleted = stepSheetDeleted
-            updatedIntents += intent.copy(status = activeStatus, error = "")
-        }
+    val state = ReplayState(confirmed, intents.size)
+    intents.forEach { intent ->
+        replaySingleIntent(confirmed, state, intent, receiptsByOperationId[intent.operationId])
     }
-
     return OptimisticReplayResult(
-        projectedCharacter = projected,
-        intents = updatedIntents,
-        conflicts = conflicts,
+        projectedCharacter = state.character,
+        intents = state.updatedIntents,
+        conflicts = state.conflicts,
     )
+}
+
+private fun replaySingleIntent(
+    confirmed: AccountSheetSnapshot,
+    state: ReplayState,
+    intent: SheetIntent,
+    receipt: OperationReceipt?,
+) {
+    if (receipt != null && resolveIntentReceipt(state, intent, receipt)) return
+    if (resolveShortCircuitStatus(state, intent)) return
+    val depId = intent.dependsOnOperationId
+    if (!depId.isNullOrBlank() && depId in state.blockedOpIds) {
+        state.blockedOpIds += intent.operationId
+        state.updatedIntents += intent.copy(status = SheetIntentStatus.PAUSED_DEPENDENCY)
+        return
+    }
+    val activeStatus = if (intent.status == SheetIntentStatus.PAUSED_DEPENDENCY) {
+        SheetIntentStatus.PENDING
+    } else {
+        intent.status
+    }
+    val step = state.copyForStep()
+    intent.effectiveTargets().forEach { target ->
+        if (!step.halted) applyReplayTarget(confirmed, intent, target, step)
+    }
+    finalizeReplayStep(state, intent, activeStatus, step)
+}
+
+private fun resolveIntentReceipt(
+    state: ReplayState,
+    intent: SheetIntent,
+    receipt: OperationReceipt,
+): Boolean = when (receipt.verifyAgainst(intent)) {
+    IdempotencyMatchResult.MATCHED_COMMITTED -> {
+        state.updatedIntents += intent.copy(status = SheetIntentStatus.CONFIRMED, error = "")
+        true
+    }
+    IdempotencyMatchResult.HASH_MISMATCH -> {
+        state.blockedOpIds += intent.operationId
+        state.updatedIntents += intent.copy(
+            status = SheetIntentStatus.REJECTED,
+            error = "Idempotency mismatch: operationId reused with different payload.",
+        )
+        true
+    }
+    IdempotencyMatchResult.OUTCOME_NOT_COMMITTED -> false
+}
+
+private fun resolveShortCircuitStatus(state: ReplayState, intent: SheetIntent): Boolean = when (intent.status) {
+    SheetIntentStatus.CONFIRMED,
+    SheetIntentStatus.DRAFT -> {
+        state.updatedIntents += intent
+        true
+    }
+    SheetIntentStatus.CONFLICT,
+    SheetIntentStatus.REJECTED,
+    SheetIntentStatus.ACCESS_DENIED -> {
+        state.blockedOpIds += intent.operationId
+        state.updatedIntents += intent
+        true
+    }
+    SheetIntentStatus.PENDING,
+    SheetIntentStatus.SENDING,
+    SheetIntentStatus.PAUSED_DEPENDENCY -> false
+}
+
+private fun finalizeReplayStep(
+    state: ReplayState,
+    intent: SheetIntent,
+    activeStatus: SheetIntentStatus,
+    step: StepState,
+) {
+    val failure = step.failureStatus
+    if (failure != null) {
+        state.blockedOpIds += intent.operationId
+        state.conflicts += step.conflicts
+        state.updatedIntents += intent.copy(status = failure, error = step.failureMessage)
+    } else {
+        state.commitStep(step)
+        state.updatedIntents += intent.copy(status = activeStatus, error = "")
+    }
+}
+
+private fun applyReplayTarget(
+    confirmed: AccountSheetSnapshot,
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    step: StepState,
+) {
+    val currentRev = step.currentRevision(target, confirmed)
+    if (step.sheetDeleted && target.op != TargetOp.RESTORE) {
+        handleDeletedSheetTarget(intent, target, currentRev, step)
+        return
+    }
+    if (isTombstonedItemTarget(target, step.tombstones)) {
+        handleTombstonedItemTarget(intent, target, currentRev, step)
+        return
+    }
+    when (target.op) {
+        TargetOp.DELTA -> applyReplayDeltaTarget(target, currentRev, step)
+        TargetOp.TOMBSTONE -> applyReplayTombstoneTarget(intent, target, currentRev, step)
+        TargetOp.RESTORE -> applyReplayRestoreTarget(intent, target, currentRev, step)
+        TargetOp.CREATE,
+        TargetOp.SET,
+        TargetOp.LOCK,
+        TargetOp.TRANSFER,
+        TargetOp.LINK,
+        TargetOp.UNLINK,
+        TargetOp.DELIVERY -> applyReplayMutationTarget(intent, target, currentRev, step)
+    }
+}
+
+private fun isTombstonedItemTarget(target: SparkTargetSpec, tombstones: Set<String>): Boolean {
+    val isItemTarget = target.kind == TargetKind.ITEM || target.kind == TargetKind.ITEM_FIELD
+    return isItemTarget && target.itemId in tombstones && target.op != TargetOp.RESTORE
+}
+
+private fun handleDeletedSheetTarget(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    if (target.op == TargetOp.TOMBSTONE) {
+        step.character = step.character.copy(deleted = true)
+        return
+    }
+    step.recordConflict(
+        message = "A ficha foi excluída remotamente.",
+        conflict = buildConflictItem(
+            intent = intent,
+            target = target,
+            baseRev = target.expectedRevision,
+            remoteRev = currentRev,
+            remoteSummary = "Ficha excluída",
+            remoteJson = "{\"deleted\":true}",
+            localJson = target.valueJson ?: intent.desiredPayloadJson,
+        ),
+    )
+}
+
+private fun handleTombstonedItemTarget(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    if (target.kind == TargetKind.ITEM && target.op == TargetOp.TOMBSTONE) {
+        step.character = removeItemByWireId(step.character, target.itemId)
+        return
+    }
+    step.recordConflict(
+        message = "Item ${target.itemId} foi excluído remotamente.",
+        conflict = buildConflictItem(
+            intent = intent,
+            target = target,
+            baseRev = target.expectedRevision,
+            remoteRev = currentRev,
+            remoteSummary = "Excluído",
+            remoteJson = "{\"deleted\":true}",
+            localJson = target.valueJson ?: intent.desiredPayloadJson,
+        ),
+    )
+}
+
+private fun applyReplayDeltaTarget(
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    val deltaResult = applyDeltaTarget(step.character, target)
+    if (deltaResult.isFailure) {
+        step.recordRejection(
+            deltaResult.exceptionOrNull()?.message ?: "Saldo insuficiente para aplicar alteração.",
+        )
+        return
+    }
+    step.character = deltaResult.getOrThrow()
+    step.revisions[target.canonicalTargetKey()] = currentRev + 1L
+}
+
+private fun applyReplayTombstoneTarget(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    val targetKey = target.canonicalTargetKey()
+    if (target.kind != TargetKind.SHEET && currentRev != target.expectedRevision) {
+        step.recordConflict(
+            message = "Revisão divergente ao excluir $targetKey.",
+            conflict = buildConflictItem(
+                intent = intent,
+                target = target,
+                baseRev = target.expectedRevision,
+                remoteRev = currentRev,
+                remoteSummary = summarizeTarget(step.character, target),
+                remoteJson = readTargetJson(step.character, target),
+                localJson = "{\"deleted\":true}",
+            ),
+        )
+        return
+    }
+    if (target.kind == TargetKind.SHEET) {
+        step.sheetDeleted = true
+        step.sheetRevision = maxOf(step.sheetRevision + 1L, target.nextRevision)
+        step.character = step.character.copy(deleted = true)
+    } else if (target.kind == TargetKind.ITEM) {
+        step.tombstones += target.itemId
+        step.revisions[targetKey] = target.nextRevision
+        step.character = removeItemByWireId(step.character, target.itemId)
+    }
+}
+
+private fun applyReplayRestoreTarget(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    val targetKey = target.canonicalTargetKey()
+    if (currentRev != target.expectedRevision) {
+        step.recordConflict(
+            message = "Revisão divergente ao restaurar $targetKey.",
+            conflict = buildConflictItem(
+                intent = intent,
+                target = target,
+                baseRev = target.expectedRevision,
+                remoteRev = currentRev,
+                remoteSummary = "Excluído",
+                remoteJson = "{\"deleted\":true}",
+                localJson = target.valueJson ?: intent.desiredPayloadJson,
+            ),
+        )
+        return
+    }
+    if (target.kind == TargetKind.SHEET) {
+        step.sheetDeleted = false
+        step.sheetRevision = target.nextRevision
+        step.character = step.character.copy(deleted = false)
+    } else if (target.kind == TargetKind.ITEM) {
+        step.tombstones -= target.itemId
+        step.revisions[targetKey] = target.nextRevision
+        step.character = applyTargetToCharacter(step.character, target, intent.desiredPayloadJson)
+    }
+}
+
+private fun applyReplayMutationTarget(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    if (currentRev != target.expectedRevision) {
+        handleMutationRevisionMismatch(intent, target, currentRev, step)
+        return
+    }
+    step.character = applyTargetToCharacter(step.character, target, intent.desiredPayloadJson)
+    if (target.kind == TargetKind.SHEET) {
+        step.sheetRevision = target.nextRevision
+    } else {
+        step.revisions[target.canonicalTargetKey()] = target.nextRevision
+    }
+}
+
+private fun handleMutationRevisionMismatch(
+    intent: SheetIntent,
+    target: SparkTargetSpec,
+    currentRev: Long,
+    step: StepState,
+) {
+    val targetKey = target.canonicalTargetKey()
+    if (isIdempotentItemCreate(target, currentRev, step.tombstones)) {
+        step.revisions[targetKey] = currentRev
+        return
+    }
+    val localJson = target.valueJson ?: intent.desiredPayloadJson
+    val remoteJson = readTargetJson(step.character, target)
+    val alreadyConverged = target.kind != TargetKind.SHEET &&
+        canonicalizeJsonOrString(remoteJson) == canonicalizeJsonOrString(localJson)
+    if (alreadyConverged) {
+        // Identical value already committed remotely: converge without conflict.
+        step.revisions[targetKey] = currentRev
+        return
+    }
+    step.recordConflict(
+        message = "Conflito de revisão em $targetKey (esperada ${target.expectedRevision}, remota $currentRev).",
+        conflict = buildConflictItem(
+            intent = intent,
+            target = target,
+            baseRev = target.expectedRevision,
+            remoteRev = currentRev,
+            remoteSummary = summarizeTarget(step.character, target),
+            remoteJson = remoteJson,
+            localJson = localJson,
+        ),
+    )
+}
+
+private fun isIdempotentItemCreate(
+    target: SparkTargetSpec,
+    currentRev: Long,
+    tombstones: Set<String>,
+): Boolean {
+    val isFreshCreate = target.kind == TargetKind.ITEM && target.op == TargetOp.CREATE
+    val alreadyExists = target.expectedRevision == 0L && currentRev > 0L
+    return isFreshCreate && alreadyExists && target.itemId !in tombstones
 }
 
 /**
@@ -683,38 +797,36 @@ private fun inferRootOperationType(op: TargetOp): OperationType = when (op) {
     else -> OperationType.SET_LOCK
 }
 
+private fun inferFallbackTargetOp(type: OperationType): TargetOp = when (type) {
+    OperationType.DELETE_ITEM, OperationType.DELETE_SHEET -> TargetOp.TOMBSTONE
+    OperationType.RESTORE_ITEM, OperationType.RESTORE_SHEET -> TargetOp.RESTORE
+    OperationType.ADJUST_RESOURCE, OperationType.ITEM_CONSUME -> TargetOp.DELTA
+    OperationType.SET_LOCK -> TargetOp.LOCK
+    OperationType.TRANSFER_OWNERSHIP -> TargetOp.TRANSFER
+    OperationType.LINK_CAMPAIGN -> TargetOp.LINK
+    OperationType.UNLINK_CAMPAIGN -> TargetOp.UNLINK
+    OperationType.ACCEPT_DELIVERY -> TargetOp.DELIVERY
+    OperationType.CREATE_SHEET -> TargetOp.CREATE
+    else -> TargetOp.SET
+}
+
 private fun parseFallbackTarget(
     targetKey: String,
     type: OperationType,
     baseRevision: Long,
     desiredPayloadJson: String,
 ): SparkTargetSpec {
-    val op = when (type) {
-        OperationType.DELETE_ITEM, OperationType.DELETE_SHEET -> TargetOp.TOMBSTONE
-        OperationType.RESTORE_ITEM, OperationType.RESTORE_SHEET -> TargetOp.RESTORE
-        OperationType.ADJUST_RESOURCE, OperationType.ITEM_CONSUME -> TargetOp.DELTA
-        OperationType.SET_LOCK -> TargetOp.LOCK
-        OperationType.TRANSFER_OWNERSHIP -> TargetOp.TRANSFER
-        OperationType.LINK_CAMPAIGN -> TargetOp.LINK
-        OperationType.UNLINK_CAMPAIGN -> TargetOp.UNLINK
-        OperationType.ACCEPT_DELIVERY -> TargetOp.DELIVERY
-        OperationType.CREATE_SHEET -> TargetOp.CREATE
-        else -> TargetOp.SET
-    }
+    val op = inferFallbackTargetOp(type)
     return when {
-        targetKey.startsWith("item:") && "/field:" in targetKey -> {
-            val itemId = targetKey.substringAfter("item:").substringBefore("/field:")
-            val fieldKey = targetKey.substringAfter("/field:")
-            SparkTargetSpec(
-                kind = TargetKind.ITEM_FIELD,
-                itemId = itemId,
-                key = fieldKey,
-                op = op,
-                expectedRevision = baseRevision,
-                nextRevision = baseRevision + 1L,
-                valueJson = desiredPayloadJson,
-            )
-        }
+        targetKey.startsWith("item:") && "/field:" in targetKey -> SparkTargetSpec(
+            kind = TargetKind.ITEM_FIELD,
+            itemId = targetKey.substringAfter("item:").substringBefore("/field:"),
+            key = targetKey.substringAfter("/field:"),
+            op = op,
+            expectedRevision = baseRevision,
+            nextRevision = baseRevision + 1L,
+            valueJson = desiredPayloadJson,
+        )
         targetKey.startsWith("item:") -> SparkTargetSpec(
             kind = TargetKind.ITEM,
             itemId = targetKey.removePrefix("item:"),
@@ -772,64 +884,61 @@ private fun buildConflictItem(
     )
 }
 
+private val RESOURCE_KEYS = setOf("life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption")
+
 private fun applyDeltaTarget(character: Character, target: SparkTargetSpec): Result<Character> {
     val delta = target.delta ?: 0
     return when (target.kind) {
-        TargetKind.FIELD -> when (target.key) {
-            "money" -> {
-                val minVal = target.minValue ?: 0
-                val nextVal = character.money + delta
-                if (nextVal < minVal || (target.maxValue != null && nextVal > target.maxValue)) {
-                    Result.failure(DomainError.InsufficientResource("Dinheiro insuficiente (atual=${character.money}, delta=$delta)."))
-                } else {
-                    Result.success(character.copy(money = nextVal))
-                }
-            }
-            "life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption" -> {
-                val currentRes = character.resourceByKey(target.key)
-                val minVal = target.minValue ?: 0
-                val maxBound = target.maxValue ?: if (target.key == "corruption") 100 else null
-                val nextCurrent = currentRes.current + delta
-                if (nextCurrent < minVal || (maxBound != null && nextCurrent > maxBound)) {
-                    Result.failure(
-                        DomainError.InsufficientResource(
-                            "Recurso ${target.key} insuficiente (atual=${currentRes.current}, delta=$delta).",
-                        ),
-                    )
-                } else {
-                    Result.success(character.withResourceByKey(target.key, currentRes.copy(current = nextCurrent)))
-                }
-            }
+        TargetKind.FIELD -> when {
+            target.key == "money" -> applyMoneyDelta(character, target, delta)
+            target.key in RESOURCE_KEYS -> applyResourceDelta(character, target, delta)
             else -> Result.success(character)
         }
-        TargetKind.ITEM_FIELD -> {
-            if ((target.key == "quantity" || target.key == "stack") && target.itemId.startsWith("inv_")) {
-                val rawId = decodeWireElementId("inv", target.itemId)
-                val item = character.inventory.firstOrNull { it.id == rawId }
-                    ?: return Result.failure(DomainError.InvalidReference("Item $rawId não encontrado."))
-                val minVal = target.minValue ?: 0
-                val nextQty = item.quantity + delta
-                if (nextQty < minVal || (target.maxValue != null && nextQty > target.maxValue)) {
-                    Result.failure(
-                        DomainError.InsufficientResource(
-                            "Quantidade insuficiente para ${item.name} (atual=${item.quantity}, delta=$delta).",
-                        ),
-                    )
-                } else {
-                    Result.success(
-                        character.copy(
-                            inventory = character.inventory.map {
-                                if (it.id == rawId) it.copy(quantity = nextQty) else it
-                            },
-                        ),
-                    )
-                }
-            } else {
-                Result.success(character)
-            }
-        }
+        TargetKind.ITEM_FIELD -> applyInventoryQuantityDelta(character, target, delta)
         else -> Result.success(character)
     }
+}
+
+private fun isOutOfDeltaBounds(nextValue: Int, minValue: Int, maxValue: Int?): Boolean =
+    nextValue < minValue || (maxValue != null && nextValue > maxValue)
+
+private fun applyMoneyDelta(character: Character, target: SparkTargetSpec, delta: Int): Result<Character> {
+    val nextVal = character.money + delta
+    if (isOutOfDeltaBounds(nextVal, target.minValue ?: 0, target.maxValue)) {
+        return Result.failure(DomainError.InsufficientResource("Dinheiro insuficiente (atual=${character.money}, delta=$delta)."))
+    }
+    return Result.success(character.copy(money = nextVal))
+}
+
+private fun applyResourceDelta(character: Character, target: SparkTargetSpec, delta: Int): Result<Character> {
+    val currentRes = character.resourceByKey(target.key)
+    val maxBound = target.maxValue ?: if (target.key == "corruption") 100 else null
+    val nextCurrent = currentRes.current + delta
+    if (isOutOfDeltaBounds(nextCurrent, target.minValue ?: 0, maxBound)) {
+        return Result.failure(
+            DomainError.InsufficientResource("Recurso ${target.key} insuficiente (atual=${currentRes.current}, delta=$delta)."),
+        )
+    }
+    return Result.success(character.withResourceByKey(target.key, currentRes.copy(current = nextCurrent)))
+}
+
+private fun applyInventoryQuantityDelta(character: Character, target: SparkTargetSpec, delta: Int): Result<Character> {
+    val isQuantityKey = target.key == "quantity" || target.key == "stack"
+    if (!isQuantityKey || !target.itemId.startsWith("inv_")) return Result.success(character)
+    val rawId = decodeWireElementId("inv", target.itemId)
+    val item = character.inventory.firstOrNull { it.id == rawId }
+        ?: return Result.failure(DomainError.InvalidReference("Item $rawId não encontrado."))
+    val nextQty = item.quantity + delta
+    if (isOutOfDeltaBounds(nextQty, target.minValue ?: 0, target.maxValue)) {
+        return Result.failure(
+            DomainError.InsufficientResource("Quantidade insuficiente para ${item.name} (atual=${item.quantity}, delta=$delta)."),
+        )
+    }
+    return Result.success(
+        character.copy(
+            inventory = character.inventory.map { if (it.id == rawId) it.copy(quantity = nextQty) else it },
+        ),
+    )
 }
 
 private fun Character.resourceByKey(key: String): ResourceValue = when (key) {
@@ -908,33 +1017,94 @@ private fun applyTargetToCharacter(
     }
 }
 
+private class FieldValueParser(val raw: String, val jsonElem: JsonElement?) {
+    val obj: JsonObject? = jsonElem as? JsonObject
+    private val prim: JsonPrimitive? = jsonElem as? JsonPrimitive
+
+    fun str(): String = prim?.content ?: raw
+    fun int(default: Int): Int = prim?.intOrNull ?: raw.toIntOrNull() ?: default
+    fun bool(default: Boolean): Boolean = prim?.booleanOrNull ?: raw.toBooleanStrictOrNull() ?: default
+    fun strList(): List<String> = (jsonElem as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+    fun isNullLiteral(): Boolean = jsonElem is JsonNull || raw == "null"
+}
+
+private fun JsonObject.stringOr(key: String, fallback: String): String =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: fallback
+
+private fun JsonObject.intOr(key: String, fallback: Int): Int =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull ?: fallback
+
+private fun JsonObject.nonNegIntOr(key: String, fallback: Int): Int =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: fallback
+
+private fun JsonObject.nullableIntOr(key: String, fallback: Int?): Int? =
+    if (key in this) this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull else fallback
+
+private fun JsonObject.longOr(key: String, fallback: Long): Long =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.longOrNull ?: fallback
+
+private fun JsonObject.boolOr(key: String, fallback: Boolean): Boolean =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: fallback
+
+private inline fun <reified E : Enum<E>> JsonObject.enumOr(key: String, fallback: E): E =
+    this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+        ?.let { raw -> runCatching { enumValueOf<E>(raw) }.getOrNull() }
+        ?: fallback
+
+private fun JsonObject.stringListOr(key: String, fallback: List<String>): List<String> =
+    (this[key] as? JsonArray)
+        ?.mapNotNull { it.takeUnless { el -> el is JsonNull }?.jsonPrimitive?.content }
+        ?: fallback
+
+private inline fun <T> List<T>.upsertBy(updated: T, predicate: (T) -> Boolean): List<T> =
+    if (any(predicate)) map { if (predicate(it)) updated else it } else this + updated
+
 private fun applySheetTarget(character: Character, target: SparkTargetSpec, jsonElem: JsonElement?): Character {
     val obj = jsonElem as? JsonObject ?: return character
     return when (target.op) {
-        TargetOp.LOCK -> {
-            val lock = obj["lockType"]?.jsonPrimitive?.content?.let {
-                runCatching { CharacterLock.valueOf(it) }.getOrNull()
-            } ?: character.lockType
-            character.copy(
-                lockType = lock,
-                lockedBy = obj["lockedBy"]?.jsonPrimitive?.content ?: character.lockedBy,
-                lockedAt = obj["lockedAt"]?.jsonPrimitive?.longOrNull ?: character.lockedAt,
-            )
-        }
-        TargetOp.TRANSFER -> character.copy(
-            ownerId = obj["ownerId"]?.jsonPrimitive?.content ?: character.ownerId,
-        )
-        TargetOp.LINK, TargetOp.UNLINK -> character.copy(
-            campaignId = obj["campaignId"]?.jsonPrimitive?.content ?: character.campaignId,
-        )
-        TargetOp.DELIVERY -> {
-            val deliveryId = obj["deliveryId"]?.jsonPrimitive?.content.orEmpty()
-            if (deliveryId.isBlank() || deliveryId in character.appliedDeliveryIds) character
-            else character.copy(appliedDeliveryIds = character.appliedDeliveryIds + deliveryId)
-        }
+        TargetOp.LOCK -> applySheetLockTarget(character, obj)
+        TargetOp.TRANSFER -> character.copy(ownerId = obj.stringOr("ownerId", character.ownerId))
+        TargetOp.LINK, TargetOp.UNLINK -> character.copy(campaignId = obj.stringOr("campaignId", character.campaignId))
+        TargetOp.DELIVERY -> applySheetDeliveryTarget(character, obj)
         else -> character
     }
 }
+
+private fun applySheetLockTarget(character: Character, obj: JsonObject): Character = character.copy(
+    lockType = obj.enumOr("lockType", character.lockType),
+    lockedBy = obj.stringOr("lockedBy", character.lockedBy),
+    lockedAt = obj["lockedAt"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.longOrNull ?: character.lockedAt,
+)
+
+private fun applySheetDeliveryTarget(character: Character, obj: JsonObject): Character {
+    val deliveryId = obj.stringOr("deliveryId", "")
+    if (deliveryId.isBlank() || deliveryId in character.appliedDeliveryIds) return character
+    return character.copy(appliedDeliveryIds = character.appliedDeliveryIds + deliveryId)
+}
+
+private val stringFieldSetters: Map<String, (Character, String) -> Character> = mapOf(
+    "name" to { c, v -> c.copy(name = v) },
+    "race" to { c, v -> c.copy(race = v) },
+    "subRace" to { c, v -> c.copy(subRace = v) },
+    "raceAttribute" to { c, v -> c.copy(raceAttribute = v) },
+    "occupation" to { c, v -> c.copy(occupation = v) },
+    "height" to { c, v -> c.copy(height = v) },
+    "age" to { c, v -> c.copy(age = v) },
+    "sex" to { c, v -> c.copy(sex = v) },
+    "size" to { c, v -> c.copy(size = v) },
+    "avatarPreset" to { c, v -> c.copy(photoUri = v) },
+    "pathName" to { c, v -> c.copy(pathName = v) },
+    "pathMotto" to { c, v -> c.copy(pathMotto = v) },
+    "story" to { c, v -> c.copy(story = v) },
+    "agilityLimit" to { c, v -> c.copy(agilityLimit = v) },
+)
+
+private val stringListFieldSetters: Map<String, (Character, List<String>) -> Character> = mapOf(
+    "positiveTraits" to { c, v -> c.copy(positiveTraits = v) },
+    "negativeTraits" to { c, v -> c.copy(negativeTraits = v) },
+    "pathKeywords" to { c, v -> c.copy(pathKeywords = v) },
+    "pathPillars" to { c, v -> c.copy(pathPillars = v) },
+)
 
 private fun applyFieldTarget(
     character: Character,
@@ -942,95 +1112,85 @@ private fun applyFieldTarget(
     raw: String,
     jsonElem: JsonElement?,
 ): Character {
-    fun strVal(): String = (jsonElem as? JsonPrimitive)?.content ?: raw
-    fun intVal(default: Int): Int = (jsonElem as? JsonPrimitive)?.intOrNull ?: raw.toIntOrNull() ?: default
-    fun strList(): List<String> = (jsonElem as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
-    fun resVal(existing: ResourceValue): ResourceValue {
-        val obj = jsonElem as? JsonObject ?: return existing
-        return existing.copy(
-            current = obj["current"]?.jsonPrimitive?.intOrNull ?: existing.current,
-            maximum = obj["maximum"]?.jsonPrimitive?.intOrNull ?: existing.maximum,
-            adjustment = obj["adjustment"]?.jsonPrimitive?.intOrNull ?: existing.adjustment,
-        )
+    val parser = FieldValueParser(raw, jsonElem)
+    stringFieldSetters[key]?.let { return it(character, parser.str()) }
+    stringListFieldSetters[key]?.let { return it(character, parser.strList()) }
+    if (key in RESOURCE_KEYS) {
+        return character.withResourceByKey(key, decodeResourceValue(character.resourceByKey(key), parser.obj))
     }
-    return when (key) {
-        "name" -> character.copy(name = strVal())
-        "race" -> character.copy(race = strVal())
-        "subRace" -> character.copy(subRace = strVal())
-        "raceAttribute" -> character.copy(raceAttribute = strVal())
-        "occupation" -> character.copy(occupation = strVal())
-        "height" -> character.copy(height = strVal())
-        "age" -> character.copy(age = strVal())
-        "sex" -> character.copy(sex = strVal())
-        "size" -> character.copy(size = strVal())
-        "avatarPreset" -> character.copy(photoUri = strVal())
-        "pathName" -> character.copy(pathName = strVal())
-        "pathMotto" -> character.copy(pathMotto = strVal())
-        "story" -> character.copy(story = strVal())
-        "agilityLimit" -> character.copy(agilityLimit = strVal())
-        "level" -> character.copy(level = intVal(character.level).coerceIn(1, 20))
-        "money" -> character.copy(money = intVal(character.money).coerceAtLeast(0))
-        "creationStep" -> character.copy(creationStep = intVal(character.creationStep).coerceIn(1, 20))
-        "life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption" ->
-            character.withResourceByKey(key, resVal(character.resourceByKey(key)))
-        "positiveTraits" -> character.copy(positiveTraits = strList())
-        "negativeTraits" -> character.copy(negativeTraits = strList())
-        "pathKeywords" -> character.copy(pathKeywords = strList())
-        "pathPillars" -> character.copy(pathPillars = strList())
+    return applySpecialFieldTarget(character, key, parser)
+}
+
+private fun decodeResourceValue(existing: ResourceValue, obj: JsonObject?): ResourceValue {
+    if (obj == null) return existing
+    return existing.copy(
+        current = obj.intOr("current", existing.current),
+        maximum = obj.intOr("maximum", existing.maximum),
+        adjustment = obj.intOr("adjustment", existing.adjustment),
+    )
+}
+
+private fun applySpecialFieldTarget(character: Character, key: String, parser: FieldValueParser): Character =
+    when (key) {
+        "level" -> character.copy(level = parser.int(character.level).coerceIn(1, 20))
+        "money" -> character.copy(money = parser.int(character.money).coerceAtLeast(0))
+        "creationStep" -> character.copy(creationStep = parser.int(character.creationStep).coerceIn(1, 20))
         "protectionAdjustments" -> {
-            val map = (jsonElem as? JsonObject)?.mapValues { (_, v) -> v.jsonPrimitive.intOrNull ?: 0 }
-                ?: return character
+            val map = parser.obj?.mapValues { (_, v) -> v.jsonPrimitive.intOrNull ?: 0 } ?: return character
             character.copy(protectionAdjustments = map)
         }
         "transports" -> character.copy(
             transports = runCatching {
-                sparkJson.decodeFromString<List<CharacterTransport>>(strVal())
+                sparkJson.decodeFromString<List<CharacterTransport>>(parser.str())
             }.getOrDefault(emptyList()),
         )
         "familiars" -> character.copy(
             familiars = runCatching {
-                sparkJson.decodeFromString<List<CharacterFamiliar>>(strVal())
+                sparkJson.decodeFromString<List<CharacterFamiliar>>(parser.str())
             }.getOrDefault(emptyList()),
+        )
+        "divineAscensionPayload" -> character.copy(
+            divineAscension = decodeJsonPayloadOrDefault(parser.str(), CharacterDivineAscension()),
+        )
+        "divineRuntimePayload" -> character.copy(
+            divineRuntime = decodeJsonPayloadOrDefault(parser.str(), CharacterDivineRuntime()),
         )
         else -> character
     }
-}
+
+private inline fun <reified T> decodeJsonPayloadOrDefault(content: String, default: T): T =
+    if (content.isBlank()) {
+        default
+    } else {
+        runCatching { sparkJson.decodeFromString<T>(content) }.getOrDefault(default)
+    }
 
 private fun applyItemRootTarget(character: Character, wireItemId: String, jsonElem: JsonElement?): Character {
     val obj = jsonElem as? JsonObject
     return when {
-        wireItemId.startsWith("inv_") -> {
-            val id = decodeWireElementId("inv", wireItemId)
-            val name = obj?.get("name")?.jsonPrimitive?.content ?: ""
-            val qty = obj?.get("quantity")?.jsonPrimitive?.intOrNull ?: 1
-            val existing = character.inventory.firstOrNull { it.id == id }
-            if (existing == null) {
-                character.copy(inventory = character.inventory + InventoryItem(id = id, name = name, quantity = qty))
-            } else {
-                character.copy(
-                    inventory = character.inventory.map {
-                        if (it.id == id) it.copy(name = name.ifBlank { it.name }, quantity = qty) else it
-                    },
-                )
-            }
-        }
-        wireItemId.startsWith("note_") -> {
-            val id = decodeWireElementId("note", wireItemId)
-            val title = obj?.get("title")?.jsonPrimitive?.content ?: ""
-            val text = obj?.get("text")?.jsonPrimitive?.content ?: ""
-            val existing = character.personalNotes.firstOrNull { it.id == id }
-            if (existing == null) {
-                character.copy(personalNotes = character.personalNotes + PersonalNote(id = id, title = title, text = text))
-            } else {
-                character.copy(
-                    personalNotes = character.personalNotes.map {
-                        if (it.id == id) it.copy(title = title, text = text) else it
-                    },
-                )
-            }
-        }
+        wireItemId.startsWith("inv_") -> applyInventoryRootTarget(character, wireItemId, obj)
+        wireItemId.startsWith("note_") -> applyNoteRootTarget(character, wireItemId, obj)
         else -> character
     }
+}
+
+private fun applyInventoryRootTarget(character: Character, wireItemId: String, obj: JsonObject?): Character {
+    val id = decodeWireElementId("inv", wireItemId)
+    val name = obj?.stringOr("name", "").orEmpty()
+    val qty = obj?.intOr("quantity", 1) ?: 1
+    val existing = character.inventory.firstOrNull { it.id == id }
+    val updated = existing?.copy(name = name.ifBlank { existing.name }, quantity = qty)
+        ?: InventoryItem(id = id, name = name, quantity = qty)
+    return character.copy(inventory = character.inventory.upsertBy(updated) { it.id == id })
+}
+
+private fun applyNoteRootTarget(character: Character, wireItemId: String, obj: JsonObject?): Character {
+    val id = decodeWireElementId("note", wireItemId)
+    val title = obj?.stringOr("title", "").orEmpty()
+    val text = obj?.stringOr("text", "").orEmpty()
+    val existing = character.personalNotes.firstOrNull { it.id == id }
+    val updated = existing?.copy(title = title, text = text) ?: PersonalNote(id = id, title = title, text = text)
+    return character.copy(personalNotes = character.personalNotes.upsertBy(updated) { it.id == id })
 }
 
 private fun applyItemFieldTarget(
@@ -1040,490 +1200,516 @@ private fun applyItemFieldTarget(
     raw: String,
     jsonElem: JsonElement?,
 ): Character {
-    val obj = jsonElem as? JsonObject
-    val prim = jsonElem as? JsonPrimitive
-    fun strVal(default: String): String = prim?.content ?: raw
-    fun intVal(default: Int): Int = prim?.intOrNull ?: raw.toIntOrNull() ?: default
-    fun boolVal(default: Boolean): Boolean = prim?.booleanOrNull ?: raw.toBooleanStrictOrNull() ?: default
-
+    val parser = FieldValueParser(raw, jsonElem)
     return when {
-        wireItemId.startsWith("inv_") -> {
-            val id = decodeWireElementId("inv", wireItemId)
-            val existing = character.inventory.firstOrNull { it.id == id } ?: InventoryItem(id = id)
-            val updated = when (fieldKey) {
-                "name" -> existing.copy(name = strVal(existing.name))
-                "state" -> existing.copy(state = strVal(existing.state))
-                "quantity" -> existing.copy(quantity = intVal(existing.quantity).coerceAtLeast(0))
-                "durabilityCurrent" -> existing.copy(durabilityCurrent = intVal(existing.durabilityCurrent).coerceAtLeast(0))
-                "durabilityMax" -> existing.copy(durabilityMax = intVal(existing.durabilityMax).coerceAtLeast(0))
-                "itemCondition" -> existing.copy(
-                    itemCondition = runCatching { ItemCondition.valueOf(strVal(existing.itemCondition.name)) }
-                        .getOrDefault(existing.itemCondition),
-                )
-                "region" -> existing.copy(region = strVal(existing.region))
-                "effect" -> existing.copy(effect = strVal(existing.effect))
-                "load" -> existing.copy(load = intVal(existing.load).coerceAtLeast(0))
-                "backpackCapacity" -> existing.copy(backpackCapacity = intVal(existing.backpackCapacity).coerceAtLeast(0))
-                "agilityLimit" -> existing.copy(
-                    agilityLimit = if (jsonElem is JsonNull || raw == "null") null else intVal(existing.agilityLimit ?: 0),
-                )
-                "quality" -> existing.copy(
-                    quality = runCatching { ItemQuality.valueOf(strVal(existing.quality.name)) }
-                        .getOrDefault(existing.quality),
-                )
-                "pg" -> existing.copy(pg = intVal(existing.pg))
-                "pl" -> existing.copy(pl = intVal(existing.pl))
-                "category" -> existing.copy(category = strVal(existing.category))
-                "linkedAshId" -> existing.copy(linkedAshId = strVal(existing.linkedAshId))
-                "ashPurity" -> existing.copy(
-                    ashPurity = runCatching { AshPurity.valueOf(strVal(existing.ashPurity.name)) }
-                        .getOrDefault(existing.ashPurity),
-                )
-                "enhancements" -> if (obj != null) existing.copy(
-                    enhancementSlots = obj["enhancementSlots"]?.jsonPrimitive?.intOrNull ?: existing.enhancementSlots,
-                    enhancementChargesCurrent = obj["enhancementChargesCurrent"]?.jsonPrimitive?.intOrNull
-                        ?: existing.enhancementChargesCurrent,
-                    enhancementChargesMax = obj["enhancementChargesMax"]?.jsonPrimitive?.intOrNull
-                        ?: existing.enhancementChargesMax,
-                ) else existing
-                "meta" -> if (obj != null) existing.copy(
-                    name = obj["name"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.name,
-                    state = obj["state"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.state,
-                    quantity = obj["quantity"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.quantity,
-                    durabilityCurrent = obj["durabilityCurrent"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.durabilityCurrent,
-                    durabilityMax = obj["durabilityMax"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.durabilityMax,
-                    itemCondition = obj["itemCondition"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawCond -> runCatching { ItemCondition.valueOf(rawCond) }.getOrNull() }
-                        ?: existing.itemCondition,
-                    region = obj["region"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.region,
-                    effect = obj["effect"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.effect,
-                    load = obj["load"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.load,
-                    backpackCapacity = obj["backpackCapacity"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.backpackCapacity,
-                    agilityLimit = if ("agilityLimit" in obj) {
-                        obj["agilityLimit"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                    } else {
-                        existing.agilityLimit
-                    },
-                    quality = obj["quality"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawQual -> runCatching { ItemQuality.valueOf(rawQual) }.getOrNull() }
-                        ?: existing.quality,
-                    pg = obj["pg"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull ?: existing.pg,
-                    pl = obj["pl"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull ?: existing.pl,
-                    category = obj["category"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.category,
-                    linkedAshId = obj["linkedAshId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.linkedAshId,
-                    ashPurity = obj["ashPurity"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawPurity -> runCatching { AshPurity.valueOf(rawPurity) }.getOrNull() }
-                        ?: existing.ashPurity,
-                    enhancementSlots = obj["enhancementSlots"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.enhancementSlots,
-                    enhancementChargesCurrent = obj["enhancementChargesCurrent"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.enhancementChargesCurrent,
-                    enhancementChargesMax = obj["enhancementChargesMax"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.enhancementChargesMax,
-                    catalogEntryId = obj["catalogEntryId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.catalogEntryId,
-                    catalogVersion = obj["catalogVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.catalogVersion,
-                    baseId = obj["baseId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.baseId,
-                    materialId = obj["materialId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.materialId,
-                    secondaryMaterialId = obj["secondaryMaterialId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.secondaryMaterialId,
-                    modificationIds = (obj["modificationIds"] as? JsonArray)
-                        ?.mapNotNull { it.takeUnless { el -> el is JsonNull }?.jsonPrimitive?.content }
-                        ?: existing.modificationIds,
-                    gemSlots = obj["gemSlots"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull ?: existing.gemSlots,
-                    technologySlots = obj["technologySlots"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.technologySlots,
-                    acquisitionSource = obj["acquisitionSource"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawSrc -> runCatching { ItemAcquisitionSource.valueOf(rawSrc) }.getOrNull() }
-                        ?: existing.acquisitionSource,
-                    heritageCost = if ("heritageCost" in obj) {
-                        obj["heritageCost"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                    } else {
-                        existing.heritageCost
-                    },
-                    purchasePrice = if ("purchasePrice" in obj) {
-                        obj["purchasePrice"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                    } else {
-                        existing.purchasePrice
-                    },
-                    acquiredAt = obj["acquiredAt"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.longOrNull
-                        ?: existing.acquiredAt,
-                    canonical = obj["canonical"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull
-                        ?: existing.canonical,
-                    dataVersion = obj["dataVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.dataVersion,
-                ) else existing
-                else -> existing
-            }
-            val exists = character.inventory.any { it.id == id }
-            character.copy(
-                inventory = if (exists) {
-                    character.inventory.map { if (it.id == id) updated else it }
-                } else {
-                    character.inventory + updated
-                },
-            )
-        }
-        wireItemId.startsWith("note_") -> {
-            val id = decodeWireElementId("note", wireItemId)
-            val existing = character.personalNotes.firstOrNull { it.id == id } ?: PersonalNote(id = id)
-            val updated = when (fieldKey) {
-                "title" -> existing.copy(title = strVal(existing.title))
-                "text" -> existing.copy(text = strVal(existing.text))
-                else -> existing
-            }
-            val exists = character.personalNotes.any { it.id == id }
-            character.copy(
-                personalNotes = if (exists) {
-                    character.personalNotes.map { if (it.id == id) updated else it }
-                } else {
-                    character.personalNotes + updated
-                },
-            )
-        }
-        wireItemId.startsWith("pow_") -> {
-            val id = decodeWireElementId("pow", wireItemId)
-            val existing = character.powers.firstOrNull { it.id == id } ?: Power(id = id)
-            val updated = when (fieldKey) {
-                "name" -> existing.copy(name = strVal(existing.name))
-                "cost" -> existing.copy(cost = strVal(existing.cost))
-                "costType" -> existing.copy(
-                    costType = runCatching { AbilityCostType.valueOf(strVal(existing.costType.name)) }
-                        .getOrDefault(existing.costType),
-                )
-                "costValue" -> existing.copy(costValue = intVal(existing.costValue).coerceAtLeast(0))
-                "action" -> existing.copy(action = strVal(existing.action))
-                "range" -> existing.copy(range = strVal(existing.range))
-                "duration" -> existing.copy(duration = strVal(existing.duration))
-                "effect" -> existing.copy(effect = strVal(existing.effect))
-                "active" -> existing.copy(active = boolVal(existing.active))
-                "favorite" -> existing.copy(favorite = boolVal(existing.favorite))
-                "available" -> existing.copy(available = boolVal(existing.available))
-                "linkedItemId" -> existing.copy(linkedItemId = strVal(existing.linkedItemId))
-                "meta" -> if (obj != null) existing.copy(
-                    name = obj["name"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.name,
-                    cost = obj["cost"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.cost,
-                    costType = obj["costType"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawType -> runCatching { AbilityCostType.valueOf(rawType) }.getOrNull() }
-                        ?: existing.costType,
-                    costValue = obj["costValue"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.costValue,
-                    action = obj["action"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.action,
-                    range = obj["range"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.range,
-                    duration = obj["duration"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.duration,
-                    effect = obj["effect"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.effect,
-                    active = obj["active"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: existing.active,
-                    favorite = obj["favorite"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: existing.favorite,
-                    available = obj["available"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: existing.available,
-                    linkedItemId = obj["linkedItemId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.linkedItemId,
-                    origin = obj["origin"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.origin,
-                    category = obj["category"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.category,
-                    limit = obj["limit"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.limit,
-                    sourceType = obj["sourceType"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawSrc -> runCatching { PowerSourceType.valueOf(rawSrc) }.getOrNull() }
-                        ?: existing.sourceType,
-                    sourceId = obj["sourceId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.sourceId,
-                    catalogEntryId = obj["catalogEntryId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.catalogEntryId,
-                    catalogVersion = obj["catalogVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.catalogVersion,
-                    canonicalSource = obj["canonicalSource"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawSrc -> runCatching { AbilitySource.valueOf(rawSrc) }.getOrNull() }
-                        ?: existing.canonicalSource,
-                    knowledgeId = obj["knowledgeId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.knowledgeId,
-                    knowledgeLevel = if ("knowledgeLevel" in obj) {
-                        obj["knowledgeLevel"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                    } else {
-                        existing.knowledgeLevel
-                    },
-                ) else existing
-                else -> existing
-            }
-            val exists = character.powers.any { it.id == id }
-            character.copy(
-                powers = if (exists) character.powers.map { if (it.id == id) updated else it } else character.powers + updated,
-            )
-        }
-        wireItemId.startsWith("mys_") -> {
-            val id = decodeWireElementId("mys", wireItemId)
-            val existing = character.mysticAbilities.firstOrNull { it.id == id } ?: MysticAbility(id = id)
-            val updated = when (fieldKey) {
-                "name" -> existing.copy(name = strVal(existing.name))
-                "cost" -> existing.copy(cost = strVal(existing.cost))
-                "costType" -> existing.copy(
-                    costType = runCatching { AbilityCostType.valueOf(strVal(existing.costType.name)) }
-                        .getOrDefault(existing.costType),
-                )
-                "costValue" -> existing.copy(costValue = intVal(existing.costValue).coerceAtLeast(0))
-                "action" -> existing.copy(action = strVal(existing.action))
-                "range" -> existing.copy(range = strVal(existing.range))
-                "duration" -> existing.copy(duration = strVal(existing.duration))
-                "effect" -> existing.copy(effect = strVal(existing.effect))
-                "favorite" -> existing.copy(favorite = boolVal(existing.favorite))
-                "available" -> existing.copy(available = boolVal(existing.available))
-                "linkedItemId" -> existing.copy(linkedInventoryItemId = strVal(existing.linkedInventoryItemId))
-                "meta" -> if (obj != null) existing.copy(
-                    name = obj["name"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.name,
-                    cost = obj["cost"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.cost,
-                    costType = obj["costType"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?.let { rawType -> runCatching { AbilityCostType.valueOf(rawType) }.getOrNull() }
-                        ?: existing.costType,
-                    costValue = obj["costValue"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
-                        ?: existing.costValue,
-                    action = obj["action"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.action,
-                    range = obj["range"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.range,
-                    duration = obj["duration"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.duration,
-                    effect = obj["effect"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content ?: existing.effect,
-                    favorite = obj["favorite"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: existing.favorite,
-                    available = obj["available"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: existing.available,
-                    linkedInventoryItemId = obj["linkedInventoryItemId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: obj["linkedItemId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.linkedInventoryItemId,
-                    catalogEntryId = obj["catalogEntryId"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                        ?: existing.catalogEntryId,
-                    catalogVersion = obj["catalogVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
-                        ?: existing.catalogVersion,
-                ) else existing
-                else -> existing
-            }
-            val exists = character.mysticAbilities.any { it.id == id }
-            character.copy(
-                mysticAbilities = if (exists) character.mysticAbilities.map { if (it.id == id) updated else it } else character.mysticAbilities + updated,
-            )
-        }
-        wireItemId.startsWith("attr_") -> {
-            val acronym = decodeWireElementId("attr", wireItemId)
-            character.copy(
-                attributes = character.attributes.map { attr ->
-                    if (!attr.acronym.equals(acronym, ignoreCase = true)) {
-                        attr
-                    } else when {
-                        fieldKey == "name" -> attr.copy(name = strVal(attr.name))
-                        fieldKey == "acronym" -> attr.copy(acronym = strVal(attr.acronym))
-                        fieldKey == "value" -> attr.copy(value = intVal(attr.value))
-                        fieldKey == "modifier" -> attr.copy(modifier = intVal(attr.modifier))
-                        fieldKey.startsWith("skill_") &&
-                            (fieldKey.endsWith("_value") || fieldKey.endsWith("_modifier") || fieldKey.endsWith("_name")) -> {
-                            val prop = fieldKey.substringAfterLast('_')
-                            val slug = fieldKey.removePrefix("skill_").substringBeforeLast('_')
-                            val existingSkill = attr.skills.firstOrNull { encodeSkillSlug(it.name) == slug }
-                            if (existingSkill != null) {
-                                attr.copy(
-                                    skills = attr.skills.map { skill ->
-                                        if (encodeSkillSlug(skill.name) != slug) skill else when (prop) {
-                                            "value" -> skill.copy(value = intVal(skill.value))
-                                            "modifier" -> skill.copy(modifier = intVal(skill.modifier))
-                                            "name" -> skill.copy(name = strVal(skill.name))
-                                            else -> skill
-                                        }
-                                    },
-                                )
-                            } else {
-                                val newSkill = when (prop) {
-                                    "value" -> SkillValue(name = slug, value = intVal(0))
-                                    "modifier" -> SkillValue(name = slug, modifier = intVal(0))
-                                    else -> SkillValue(name = strVal(slug))
-                                }
-                                attr.copy(skills = attr.skills + newSkill)
-                            }
-                        }
-                        else -> attr
-                    }
-                },
-            )
-        }
-        wireItemId.startsWith("cond_") -> {
-            if (fieldKey == "summary") {
-                val id = decodeWireElementId("cond", wireItemId)
-                val nextSummary = strVal("")
-                val exists = character.conditions.any { it.id == id }
-                val updatedConditions = if (exists) {
-                    character.conditions.map { if (it.id == id) it.copy(summary = nextSummary) else it }
-                } else {
-                    val base = character.conditionInstances.firstOrNull { it.instanceId.value == id }?.toLegacyEffect()
-                        ?: ConditionEffect(id = id)
-                    character.conditions + base.copy(summary = nextSummary)
-                }
-                return character.copy(conditions = updatedConditions)
-            }
-            if (fieldKey != "payload") return character
-            val instance = runCatching {
-                sparkJson.decodeFromString(ConditionInstance.serializer(), raw)
-            }.getOrNull() ?: return character
-            val exists = character.conditionInstances.any { it.instanceId == instance.instanceId }
-            val nextInstances = if (exists) {
-                character.conditionInstances.map { if (it.instanceId == instance.instanceId) instance else it }
-            } else {
-                character.conditionInstances + instance
-            }
-            val summaries = character.conditions.associate { it.id to it.summary }
-            val syncedLegacy = nextInstances.map { inst ->
-                val baseEffect = inst.toLegacyEffect()
-                val existingSummary = summaries[inst.instanceId.value]
-                if (!existingSummary.isNullOrBlank()) baseEffect.copy(summary = existingSummary) else baseEffect
-            }
-            character.copy(conditionInstances = nextInstances, conditions = syncedLegacy)
-        }
-        wireItemId.startsWith("lcond_") -> {
-            val id = decodeWireElementId("lcond", wireItemId)
-            val existing = character.conditions.firstOrNull { it.id == id } ?: ConditionEffect(id = id)
-            val updated = when (fieldKey) {
-                "name" -> existing.copy(name = strVal(existing.name))
-                "intensity" -> existing.copy(intensity = strVal(existing.intensity))
-                "duration" -> existing.copy(duration = strVal(existing.duration))
-                "summary" -> existing.copy(summary = strVal(existing.summary))
-                "origin" -> existing.copy(origin = strVal(existing.origin))
-                else -> existing
-            }
-            val exists = character.conditions.any { it.id == id }
-            character.copy(
-                conditions = if (exists) character.conditions.map { if (it.id == id) updated else it } else character.conditions + updated,
-            )
-        }
+        wireItemId.startsWith("inv_") -> applyInventoryFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("note_") -> applyNoteFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("pow_") -> applyPowerFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("mys_") -> applyMysticFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("attr_") -> applyAttributeFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("cond_") -> applyConditionFieldTarget(character, wireItemId, fieldKey, parser)
+        wireItemId.startsWith("lcond_") -> applyLegacyConditionFieldTarget(character, wireItemId, fieldKey, parser)
         else -> character
     }
 }
 
+private val inventoryFieldSetters: Map<String, (InventoryItem, FieldValueParser) -> InventoryItem> = mapOf(
+    "name" to { item, p -> item.copy(name = p.str()) },
+    "state" to { item, p -> item.copy(state = p.str()) },
+    "quantity" to { item, p -> item.copy(quantity = p.int(item.quantity).coerceAtLeast(0)) },
+    "durabilityCurrent" to { item, p -> item.copy(durabilityCurrent = p.int(item.durabilityCurrent).coerceAtLeast(0)) },
+    "durabilityMax" to { item, p -> item.copy(durabilityMax = p.int(item.durabilityMax).coerceAtLeast(0)) },
+    "itemCondition" to { item, p ->
+        item.copy(itemCondition = runCatching { ItemCondition.valueOf(p.str()) }.getOrDefault(item.itemCondition))
+    },
+    "region" to { item, p -> item.copy(region = p.str()) },
+    "effect" to { item, p -> item.copy(effect = p.str()) },
+    "load" to { item, p -> item.copy(load = p.int(item.load).coerceAtLeast(0)) },
+    "backpackCapacity" to { item, p -> item.copy(backpackCapacity = p.int(item.backpackCapacity).coerceAtLeast(0)) },
+    "agilityLimit" to { item, p ->
+        item.copy(agilityLimit = if (p.isNullLiteral()) null else p.int(item.agilityLimit ?: 0))
+    },
+    "quality" to { item, p ->
+        item.copy(quality = runCatching { ItemQuality.valueOf(p.str()) }.getOrDefault(item.quality))
+    },
+    "pg" to { item, p -> item.copy(pg = p.int(item.pg)) },
+    "pl" to { item, p -> item.copy(pl = p.int(item.pl)) },
+    "category" to { item, p -> item.copy(category = p.str()) },
+    "linkedAshId" to { item, p -> item.copy(linkedAshId = p.str()) },
+    "ashPurity" to { item, p ->
+        item.copy(ashPurity = runCatching { AshPurity.valueOf(p.str()) }.getOrDefault(item.ashPurity))
+    },
+    "enhancements" to { item, p -> p.obj?.let { mergeInventoryEnhancements(item, it) } ?: item },
+    "meta" to { item, p -> p.obj?.let { mergeInventoryItemMeta(item, it) } ?: item },
+)
+
+private fun applyInventoryFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val id = decodeWireElementId("inv", wireItemId)
+    val existing = character.inventory.firstOrNull { it.id == id } ?: InventoryItem(id = id)
+    val updated = inventoryFieldSetters[fieldKey]?.invoke(existing, parser) ?: existing
+    return character.copy(inventory = character.inventory.upsertBy(updated) { it.id == id })
+}
+
+private fun mergeInventoryEnhancements(existing: InventoryItem, obj: JsonObject): InventoryItem = existing.copy(
+    enhancementSlots = obj.intOr("enhancementSlots", existing.enhancementSlots),
+    enhancementChargesCurrent = obj.intOr("enhancementChargesCurrent", existing.enhancementChargesCurrent),
+    enhancementChargesMax = obj.intOr("enhancementChargesMax", existing.enhancementChargesMax),
+)
+
+private fun mergeInventoryItemMeta(existing: InventoryItem, obj: JsonObject): InventoryItem = existing.copy(
+    name = obj.stringOr("name", existing.name),
+    state = obj.stringOr("state", existing.state),
+    quantity = obj.nonNegIntOr("quantity", existing.quantity),
+    durabilityCurrent = obj.nonNegIntOr("durabilityCurrent", existing.durabilityCurrent),
+    durabilityMax = obj.nonNegIntOr("durabilityMax", existing.durabilityMax),
+    itemCondition = obj.enumOr("itemCondition", existing.itemCondition),
+    region = obj.stringOr("region", existing.region),
+    effect = obj.stringOr("effect", existing.effect),
+    load = obj.nonNegIntOr("load", existing.load),
+    backpackCapacity = obj.nonNegIntOr("backpackCapacity", existing.backpackCapacity),
+    agilityLimit = obj.nullableIntOr("agilityLimit", existing.agilityLimit),
+    quality = obj.enumOr("quality", existing.quality),
+    pg = obj.intOr("pg", existing.pg),
+    pl = obj.intOr("pl", existing.pl),
+    category = obj.stringOr("category", existing.category),
+    linkedAshId = obj.stringOr("linkedAshId", existing.linkedAshId),
+    ashPurity = obj.enumOr("ashPurity", existing.ashPurity),
+    enhancementSlots = obj.intOr("enhancementSlots", existing.enhancementSlots),
+    enhancementChargesCurrent = obj.intOr("enhancementChargesCurrent", existing.enhancementChargesCurrent),
+    enhancementChargesMax = obj.intOr("enhancementChargesMax", existing.enhancementChargesMax),
+    catalogEntryId = obj.stringOr("catalogEntryId", existing.catalogEntryId),
+    catalogVersion = obj.intOr("catalogVersion", existing.catalogVersion),
+    baseId = obj.stringOr("baseId", existing.baseId),
+    materialId = obj.stringOr("materialId", existing.materialId),
+    secondaryMaterialId = obj.stringOr("secondaryMaterialId", existing.secondaryMaterialId),
+    modificationIds = obj.stringListOr("modificationIds", existing.modificationIds),
+    gemSlots = obj.intOr("gemSlots", existing.gemSlots),
+    technologySlots = obj.intOr("technologySlots", existing.technologySlots),
+    acquisitionSource = obj.enumOr("acquisitionSource", existing.acquisitionSource),
+    heritageCost = obj.nullableIntOr("heritageCost", existing.heritageCost),
+    purchasePrice = obj.nullableIntOr("purchasePrice", existing.purchasePrice),
+    acquiredAt = obj.longOr("acquiredAt", existing.acquiredAt),
+    canonical = obj.boolOr("canonical", existing.canonical),
+    dataVersion = obj.intOr("dataVersion", existing.dataVersion),
+)
+
+private fun applyNoteFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val id = decodeWireElementId("note", wireItemId)
+    val existing = character.personalNotes.firstOrNull { it.id == id } ?: PersonalNote(id = id)
+    val updated = when (fieldKey) {
+        "title" -> existing.copy(title = parser.str())
+        "text" -> existing.copy(text = parser.str())
+        else -> existing
+    }
+    return character.copy(personalNotes = character.personalNotes.upsertBy(updated) { it.id == id })
+}
+
+private val powerFieldSetters: Map<String, (Power, FieldValueParser) -> Power> = mapOf(
+    "name" to { pow, p -> pow.copy(name = p.str()) },
+    "cost" to { pow, p -> pow.copy(cost = p.str()) },
+    "costType" to { pow, p ->
+        pow.copy(costType = runCatching { AbilityCostType.valueOf(p.str()) }.getOrDefault(pow.costType))
+    },
+    "costValue" to { pow, p -> pow.copy(costValue = p.int(pow.costValue).coerceAtLeast(0)) },
+    "action" to { pow, p -> pow.copy(action = p.str()) },
+    "range" to { pow, p -> pow.copy(range = p.str()) },
+    "duration" to { pow, p -> pow.copy(duration = p.str()) },
+    "effect" to { pow, p -> pow.copy(effect = p.str()) },
+    "active" to { pow, p -> pow.copy(active = p.bool(pow.active)) },
+    "favorite" to { pow, p -> pow.copy(favorite = p.bool(pow.favorite)) },
+    "available" to { pow, p -> pow.copy(available = p.bool(pow.available)) },
+    "linkedItemId" to { pow, p -> pow.copy(linkedItemId = p.str()) },
+    "meta" to { pow, p -> p.obj?.let { mergePowerMeta(pow, it) } ?: pow },
+)
+
+private fun applyPowerFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val id = decodeWireElementId("pow", wireItemId)
+    val existing = character.powers.firstOrNull { it.id == id } ?: Power(id = id)
+    val updated = powerFieldSetters[fieldKey]?.invoke(existing, parser) ?: existing
+    return character.copy(powers = character.powers.upsertBy(updated) { it.id == id })
+}
+
+private fun mergePowerMeta(existing: Power, obj: JsonObject): Power = existing.copy(
+    name = obj.stringOr("name", existing.name),
+    cost = obj.stringOr("cost", existing.cost),
+    costType = obj.enumOr("costType", existing.costType),
+    costValue = obj.nonNegIntOr("costValue", existing.costValue),
+    action = obj.stringOr("action", existing.action),
+    range = obj.stringOr("range", existing.range),
+    duration = obj.stringOr("duration", existing.duration),
+    effect = obj.stringOr("effect", existing.effect),
+    active = obj.boolOr("active", existing.active),
+    favorite = obj.boolOr("favorite", existing.favorite),
+    available = obj.boolOr("available", existing.available),
+    linkedItemId = obj.stringOr("linkedItemId", existing.linkedItemId),
+    origin = obj.stringOr("origin", existing.origin),
+    category = obj.stringOr("category", existing.category),
+    limit = obj.stringOr("limit", existing.limit),
+    sourceType = obj.enumOr("sourceType", existing.sourceType),
+    sourceId = obj.stringOr("sourceId", existing.sourceId),
+    catalogEntryId = obj.stringOr("catalogEntryId", existing.catalogEntryId),
+    catalogVersion = obj.intOr("catalogVersion", existing.catalogVersion),
+    canonicalSource = obj.enumOr("canonicalSource", existing.canonicalSource),
+    knowledgeId = obj.stringOr("knowledgeId", existing.knowledgeId),
+    knowledgeLevel = obj.nullableIntOr("knowledgeLevel", existing.knowledgeLevel),
+)
+
+private val mysticFieldSetters: Map<String, (MysticAbility, FieldValueParser) -> MysticAbility> = mapOf(
+    "name" to { mys, p -> mys.copy(name = p.str()) },
+    "cost" to { mys, p -> mys.copy(cost = p.str()) },
+    "costType" to { mys, p ->
+        mys.copy(costType = runCatching { AbilityCostType.valueOf(p.str()) }.getOrDefault(mys.costType))
+    },
+    "costValue" to { mys, p -> mys.copy(costValue = p.int(mys.costValue).coerceAtLeast(0)) },
+    "action" to { mys, p -> mys.copy(action = p.str()) },
+    "range" to { mys, p -> mys.copy(range = p.str()) },
+    "duration" to { mys, p -> mys.copy(duration = p.str()) },
+    "effect" to { mys, p -> mys.copy(effect = p.str()) },
+    "favorite" to { mys, p -> mys.copy(favorite = p.bool(mys.favorite)) },
+    "available" to { mys, p -> mys.copy(available = p.bool(mys.available)) },
+    "linkedItemId" to { mys, p -> mys.copy(linkedInventoryItemId = p.str()) },
+    "meta" to { mys, p -> p.obj?.let { mergeMysticMeta(mys, it) } ?: mys },
+)
+
+private fun applyMysticFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val id = decodeWireElementId("mys", wireItemId)
+    val existing = character.mysticAbilities.firstOrNull { it.id == id } ?: MysticAbility(id = id)
+    val updated = mysticFieldSetters[fieldKey]?.invoke(existing, parser) ?: existing
+    return character.copy(mysticAbilities = character.mysticAbilities.upsertBy(updated) { it.id == id })
+}
+
+private fun mergeMysticMeta(existing: MysticAbility, obj: JsonObject): MysticAbility = existing.copy(
+    name = obj.stringOr("name", existing.name),
+    cost = obj.stringOr("cost", existing.cost),
+    costType = obj.enumOr("costType", existing.costType),
+    costValue = obj.nonNegIntOr("costValue", existing.costValue),
+    action = obj.stringOr("action", existing.action),
+    range = obj.stringOr("range", existing.range),
+    duration = obj.stringOr("duration", existing.duration),
+    effect = obj.stringOr("effect", existing.effect),
+    favorite = obj.boolOr("favorite", existing.favorite),
+    available = obj.boolOr("available", existing.available),
+    linkedInventoryItemId = obj.stringOr(
+        "linkedInventoryItemId",
+        obj.stringOr("linkedItemId", existing.linkedInventoryItemId),
+    ),
+    catalogEntryId = obj.stringOr("catalogEntryId", existing.catalogEntryId),
+    catalogVersion = obj.intOr("catalogVersion", existing.catalogVersion),
+)
+
+private fun isSkillFieldKey(fieldKey: String): Boolean {
+    if (!fieldKey.startsWith("skill_")) return false
+    return fieldKey.endsWith("_value") || fieldKey.endsWith("_modifier") || fieldKey.endsWith("_name")
+}
+
+private fun applyAttributeFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val acronym = decodeWireElementId("attr", wireItemId)
+    return character.copy(
+        attributes = character.attributes.map { attr ->
+            if (!attr.acronym.equals(acronym, ignoreCase = true)) {
+                attr
+            } else {
+                updateAttributeField(attr, fieldKey, parser)
+            }
+        },
+    )
+}
+
+private fun updateAttributeField(attr: AttributeValue, fieldKey: String, parser: FieldValueParser): AttributeValue =
+    when {
+        fieldKey == "name" -> attr.copy(name = parser.str())
+        fieldKey == "acronym" -> attr.copy(acronym = parser.str())
+        fieldKey == "value" -> attr.copy(value = parser.int(attr.value))
+        fieldKey == "modifier" -> attr.copy(modifier = parser.int(attr.modifier))
+        isSkillFieldKey(fieldKey) -> updateAttributeSkillField(attr, fieldKey, parser)
+        else -> attr
+    }
+
+private fun updateAttributeSkillField(
+    attr: AttributeValue,
+    fieldKey: String,
+    parser: FieldValueParser,
+): AttributeValue {
+    val prop = fieldKey.substringAfterLast('_')
+    val slug = fieldKey.removePrefix("skill_").substringBeforeLast('_')
+    val existingSkill = attr.skills.firstOrNull { encodeSkillSlug(it.name) == slug }
+    if (existingSkill == null) {
+        val newSkill = when (prop) {
+            "value" -> SkillValue(name = slug, value = parser.int(0))
+            "modifier" -> SkillValue(name = slug, modifier = parser.int(0))
+            else -> SkillValue(name = parser.str())
+        }
+        return attr.copy(skills = attr.skills + newSkill)
+    }
+    return attr.copy(
+        skills = attr.skills.map { skill ->
+            if (encodeSkillSlug(skill.name) != slug) skill else updateSkillProperty(skill, prop, parser)
+        },
+    )
+}
+
+private fun updateSkillProperty(skill: SkillValue, prop: String, parser: FieldValueParser): SkillValue = when (prop) {
+    "value" -> skill.copy(value = parser.int(skill.value))
+    "modifier" -> skill.copy(modifier = parser.int(skill.modifier))
+    "name" -> skill.copy(name = parser.str())
+    else -> skill
+}
+
+private fun applyConditionFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character = when (fieldKey) {
+    "summary" -> applyConditionSummaryField(character, decodeWireElementId("cond", wireItemId), parser.str())
+    "payload" -> applyConditionPayloadField(character, parser.raw)
+    else -> character
+}
+
+private fun applyConditionSummaryField(character: Character, id: String, nextSummary: String): Character {
+    val exists = character.conditions.any { it.id == id }
+    val updatedConditions = if (exists) {
+        character.conditions.map { if (it.id == id) it.copy(summary = nextSummary) else it }
+    } else {
+        val base = character.conditionInstances.firstOrNull { it.instanceId.value == id }?.toLegacyEffect()
+            ?: ConditionEffect(id = id)
+        character.conditions + base.copy(summary = nextSummary)
+    }
+    return character.copy(conditions = updatedConditions)
+}
+
+private fun applyConditionPayloadField(character: Character, raw: String): Character {
+    val instance = runCatching {
+        sparkJson.decodeFromString(ConditionInstance.serializer(), raw)
+    }.getOrNull() ?: return character
+    val nextInstances = character.conditionInstances.upsertBy(instance) { it.instanceId == instance.instanceId }
+    val summaries = character.conditions.associate { it.id to it.summary }
+    val syncedLegacy = nextInstances.map { inst ->
+        val baseEffect = inst.toLegacyEffect()
+        val existingSummary = summaries[inst.instanceId.value]
+        if (!existingSummary.isNullOrBlank()) baseEffect.copy(summary = existingSummary) else baseEffect
+    }
+    return character.copy(conditionInstances = nextInstances, conditions = syncedLegacy)
+}
+
+private fun applyLegacyConditionFieldTarget(
+    character: Character,
+    wireItemId: String,
+    fieldKey: String,
+    parser: FieldValueParser,
+): Character {
+    val id = decodeWireElementId("lcond", wireItemId)
+    val existing = character.conditions.firstOrNull { it.id == id } ?: ConditionEffect(id = id)
+    val updated = when (fieldKey) {
+        "name" -> existing.copy(name = parser.str())
+        "intensity" -> existing.copy(intensity = parser.str())
+        "duration" -> existing.copy(duration = parser.str())
+        "summary" -> existing.copy(summary = parser.str())
+        "origin" -> existing.copy(origin = parser.str())
+        else -> existing
+    }
+    return character.copy(conditions = character.conditions.upsertBy(updated) { it.id == id })
+}
+
 private fun readTargetJson(character: Character, target: SparkTargetSpec): String = when (target.kind) {
-    TargetKind.SHEET -> JsonObject(
+    TargetKind.SHEET -> readSheetTargetJson(character)
+    TargetKind.FIELD -> readFieldTargetJson(character, target.key)
+    TargetKind.ITEM, TargetKind.ITEM_FIELD -> readItemTargetJson(character, target)
+}
+
+private fun readSheetTargetJson(character: Character): String = JsonObject(
+    linkedMapOf(
+        "ownerId" to JsonPrimitive(character.ownerId),
+        "campaignId" to JsonPrimitive(character.campaignId),
+        "lockType" to JsonPrimitive(character.lockType.name),
+        "deleted" to JsonPrimitive(character.deleted),
+    ),
+).toString()
+
+private val fieldTargetJsonReaders: Map<String, (Character) -> String> = mapOf(
+    "name" to { JsonPrimitive(it.name).toString() },
+    "race" to { JsonPrimitive(it.race).toString() },
+    "subRace" to { JsonPrimitive(it.subRace).toString() },
+    "occupation" to { JsonPrimitive(it.occupation).toString() },
+    "story" to { JsonPrimitive(it.story).toString() },
+    "money" to { JsonPrimitive(it.money).toString() },
+    "level" to { JsonPrimitive(it.level).toString() },
+    "divineAscensionPayload" to { c ->
+        JsonPrimitive(
+            if (c.divineAscension == CharacterDivineAscension()) ""
+            else sparkJson.encodeToString(CharacterDivineAscension.serializer(), c.divineAscension),
+        ).toString()
+    },
+    "divineRuntimePayload" to { c ->
+        JsonPrimitive(
+            if (c.divineRuntime == CharacterDivineRuntime()) ""
+            else sparkJson.encodeToString(CharacterDivineRuntime.serializer(), c.divineRuntime),
+        ).toString()
+    },
+)
+
+private fun readFieldTargetJson(character: Character, key: String): String {
+    fieldTargetJsonReaders[key]?.let { return it(character) }
+    if (key !in RESOURCE_KEYS) return ""
+    val res = character.resourceByKey(key)
+    return JsonObject(
         linkedMapOf(
-            "ownerId" to JsonPrimitive(character.ownerId),
-            "campaignId" to JsonPrimitive(character.campaignId),
-            "lockType" to JsonPrimitive(character.lockType.name),
-            "deleted" to JsonPrimitive(character.deleted),
+            "current" to JsonPrimitive(res.current),
+            "maximum" to JsonPrimitive(res.maximum),
+            "adjustment" to JsonPrimitive(res.adjustment),
         ),
     ).toString()
-    TargetKind.FIELD -> when (target.key) {
-        "name" -> JsonPrimitive(character.name).toString()
-        "race" -> JsonPrimitive(character.race).toString()
-        "subRace" -> JsonPrimitive(character.subRace).toString()
-        "occupation" -> JsonPrimitive(character.occupation).toString()
-        "story" -> JsonPrimitive(character.story).toString()
-        "money" -> JsonPrimitive(character.money).toString()
-        "level" -> JsonPrimitive(character.level).toString()
-        "life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption" -> {
-            val res = character.resourceByKey(target.key)
-            JsonObject(
-                linkedMapOf(
-                    "current" to JsonPrimitive(res.current),
-                    "maximum" to JsonPrimitive(res.maximum),
-                    "adjustment" to JsonPrimitive(res.adjustment),
-                ),
-            ).toString()
-        }
-        else -> ""
+}
+
+private fun readItemTargetJson(character: Character, target: SparkTargetSpec): String = when {
+    target.itemId.startsWith("inv_") -> readInventoryTargetJson(character, target.itemId, target.key)
+    target.itemId.startsWith("note_") -> readNoteTargetJson(character, target.itemId, target.key)
+    target.itemId.startsWith("pow_") -> readPowerTargetJson(character, target.itemId, target.key)
+    target.itemId.startsWith("attr_") -> readAttributeTargetJson(character, target.itemId, target.key)
+    target.itemId.startsWith("cond_") -> readConditionTargetJson(character, target.itemId, target.key)
+    target.itemId.startsWith("lcond_") -> readLegacyConditionTargetJson(character, target.itemId, target.key)
+    else -> "{}"
+}
+
+private val inventoryFieldJsonReaders: Map<String, (InventoryItem) -> String> = mapOf(
+    "name" to { JsonPrimitive(it.name).toString() },
+    "state" to { JsonPrimitive(it.state).toString() },
+    "quantity" to { JsonPrimitive(it.quantity).toString() },
+    "durabilityCurrent" to { JsonPrimitive(it.durabilityCurrent).toString() },
+    "durabilityMax" to { JsonPrimitive(it.durabilityMax).toString() },
+    "itemCondition" to { JsonPrimitive(it.itemCondition.name).toString() },
+    "region" to { JsonPrimitive(it.region).toString() },
+    "effect" to { JsonPrimitive(it.effect).toString() },
+    "load" to { JsonPrimitive(it.load).toString() },
+    "backpackCapacity" to { JsonPrimitive(it.backpackCapacity).toString() },
+    "agilityLimit" to { item -> item.agilityLimit?.let(::JsonPrimitive)?.toString() ?: "null" },
+    "quality" to { JsonPrimitive(it.quality.name).toString() },
+    "pg" to { JsonPrimitive(it.pg).toString() },
+    "pl" to { JsonPrimitive(it.pl).toString() },
+    "category" to { JsonPrimitive(it.category).toString() },
+    "linkedAshId" to { JsonPrimitive(it.linkedAshId).toString() },
+    "ashPurity" to { JsonPrimitive(it.ashPurity.name).toString() },
+)
+
+private fun readInventoryTargetJson(character: Character, wireItemId: String, key: String): String {
+    val id = decodeWireElementId("inv", wireItemId)
+    val item = character.inventory.firstOrNull { it.id == id } ?: return "{}"
+    inventoryFieldJsonReaders[key]?.let { return it(item) }
+    return JsonObject(
+        linkedMapOf(
+            "id" to JsonPrimitive(item.id),
+            "name" to JsonPrimitive(item.name),
+            "quantity" to JsonPrimitive(item.quantity),
+        ),
+    ).toString()
+}
+
+private fun readNoteTargetJson(character: Character, wireItemId: String, key: String): String {
+    val id = decodeWireElementId("note", wireItemId)
+    val note = character.personalNotes.firstOrNull { it.id == id }
+    return when (key) {
+        "title" -> JsonPrimitive(note?.title.orEmpty()).toString()
+        "text" -> JsonPrimitive(note?.text.orEmpty()).toString()
+        else -> JsonObject(
+            linkedMapOf(
+                "title" to JsonPrimitive(note?.title.orEmpty()),
+                "text" to JsonPrimitive(note?.text.orEmpty()),
+            ),
+        ).toString()
     }
-    TargetKind.ITEM, TargetKind.ITEM_FIELD -> {
-        if (target.itemId.startsWith("inv_")) {
-            val id = decodeWireElementId("inv", target.itemId)
-            val item = character.inventory.firstOrNull { it.id == id }
-            if (item == null) "{}" else when (target.key) {
-                "name" -> JsonPrimitive(item.name).toString()
-                "state" -> JsonPrimitive(item.state).toString()
-                "quantity" -> JsonPrimitive(item.quantity).toString()
-                "durabilityCurrent" -> JsonPrimitive(item.durabilityCurrent).toString()
-                "durabilityMax" -> JsonPrimitive(item.durabilityMax).toString()
-                "itemCondition" -> JsonPrimitive(item.itemCondition.name).toString()
-                "region" -> JsonPrimitive(item.region).toString()
-                "effect" -> JsonPrimitive(item.effect).toString()
-                "load" -> JsonPrimitive(item.load).toString()
-                "backpackCapacity" -> JsonPrimitive(item.backpackCapacity).toString()
-                "agilityLimit" -> item.agilityLimit?.let(::JsonPrimitive)?.toString() ?: "null"
-                "quality" -> JsonPrimitive(item.quality.name).toString()
-                "pg" -> JsonPrimitive(item.pg).toString()
-                "pl" -> JsonPrimitive(item.pl).toString()
-                "category" -> JsonPrimitive(item.category).toString()
-                "linkedAshId" -> JsonPrimitive(item.linkedAshId).toString()
-                "ashPurity" -> JsonPrimitive(item.ashPurity.name).toString()
-                else -> JsonObject(
-                    linkedMapOf(
-                        "id" to JsonPrimitive(item.id),
-                        "name" to JsonPrimitive(item.name),
-                        "quantity" to JsonPrimitive(item.quantity),
-                    ),
-                ).toString()
-            }
-        } else if (target.itemId.startsWith("note_")) {
-            val id = decodeWireElementId("note", target.itemId)
-            val note = character.personalNotes.firstOrNull { it.id == id }
-            when (target.key) {
-                "title" -> JsonPrimitive(note?.title.orEmpty()).toString()
-                "text" -> JsonPrimitive(note?.text.orEmpty()).toString()
-                else -> JsonObject(
-                    linkedMapOf(
-                        "title" to JsonPrimitive(note?.title.orEmpty()),
-                        "text" to JsonPrimitive(note?.text.orEmpty()),
-                    ),
-                ).toString()
-            }
-        } else if (target.itemId.startsWith("pow_")) {
-            val id = decodeWireElementId("pow", target.itemId)
-            val pow = character.powers.firstOrNull { it.id == id }
-            if (pow == null) "{}" else when (target.key) {
-                "name" -> JsonPrimitive(pow.name).toString()
-                "cost" -> JsonPrimitive(pow.cost).toString()
-                "costType" -> JsonPrimitive(pow.costType.name).toString()
-                "costValue" -> JsonPrimitive(pow.costValue).toString()
-                "action" -> JsonPrimitive(pow.action).toString()
-                "range" -> JsonPrimitive(pow.range).toString()
-                "duration" -> JsonPrimitive(pow.duration).toString()
-                "effect" -> JsonPrimitive(pow.effect).toString()
-                "active" -> JsonPrimitive(pow.active).toString()
-                "favorite" -> JsonPrimitive(pow.favorite).toString()
-                "available" -> JsonPrimitive(pow.available).toString()
-                "linkedItemId" -> JsonPrimitive(pow.linkedItemId).toString()
-                else -> JsonPrimitive(pow.name).toString()
-            }
-        } else if (target.itemId.startsWith("attr_")) {
-            val acronym = decodeWireElementId("attr", target.itemId)
-            val attr = character.attributes.firstOrNull { it.acronym.equals(acronym, ignoreCase = true) }
-            if (attr == null) "{}" else when {
-                target.key == "name" -> JsonPrimitive(attr.name).toString()
-                target.key == "acronym" -> JsonPrimitive(attr.acronym).toString()
-                target.key == "value" -> JsonPrimitive(attr.value).toString()
-                target.key == "modifier" -> JsonPrimitive(attr.modifier).toString()
-                target.key.startsWith("skill_") && target.key.contains('_') -> {
-                    val prop = target.key.substringAfterLast('_')
-                    val slug = target.key.removePrefix("skill_").substringBeforeLast('_')
-                    val skill = attr.skills.firstOrNull { encodeSkillSlug(it.name) == slug }
-                    when (prop) {
-                        "value" -> JsonPrimitive(skill?.value ?: 0).toString()
-                        "modifier" -> JsonPrimitive(skill?.modifier ?: 0).toString()
-                        "name" -> JsonPrimitive(skill?.name.orEmpty()).toString()
-                        else -> "{}"
-                    }
-                }
-                else -> "{}"
-            }
-        } else if (target.itemId.startsWith("cond_")) {
-            val id = decodeWireElementId("cond", target.itemId)
-            val inst = character.conditionInstances.firstOrNull { it.instanceId.value == id }
-            if (inst == null) "{}" else when (target.key) {
-                "payload" -> sparkJson.encodeToString(ConditionInstance.serializer(), inst)
-                "summary" -> JsonPrimitive(character.conditions.firstOrNull { it.id == id }?.summary.orEmpty()).toString()
-                else -> JsonPrimitive(inst.name).toString()
-            }
-        } else if (target.itemId.startsWith("lcond_")) {
-            val id = decodeWireElementId("lcond", target.itemId)
-            val cond = character.conditions.firstOrNull { it.id == id }
-            if (cond == null) "{}" else when (target.key) {
-                "name" -> JsonPrimitive(cond.name).toString()
-                "intensity" -> JsonPrimitive(cond.intensity).toString()
-                "duration" -> JsonPrimitive(cond.duration).toString()
-                "summary" -> JsonPrimitive(cond.summary).toString()
-                "origin" -> JsonPrimitive(cond.origin).toString()
-                else -> JsonObject(linkedMapOf("id" to JsonPrimitive(cond.id))).toString()
-            }
-        } else "{}"
+}
+
+private val powerFieldJsonReaders: Map<String, (Power) -> String> = mapOf(
+    "name" to { JsonPrimitive(it.name).toString() },
+    "cost" to { JsonPrimitive(it.cost).toString() },
+    "costType" to { JsonPrimitive(it.costType.name).toString() },
+    "costValue" to { JsonPrimitive(it.costValue).toString() },
+    "action" to { JsonPrimitive(it.action).toString() },
+    "range" to { JsonPrimitive(it.range).toString() },
+    "duration" to { JsonPrimitive(it.duration).toString() },
+    "effect" to { JsonPrimitive(it.effect).toString() },
+    "active" to { JsonPrimitive(it.active).toString() },
+    "favorite" to { JsonPrimitive(it.favorite).toString() },
+    "available" to { JsonPrimitive(it.available).toString() },
+    "linkedItemId" to { JsonPrimitive(it.linkedItemId).toString() },
+)
+
+private fun readPowerTargetJson(character: Character, wireItemId: String, key: String): String {
+    val id = decodeWireElementId("pow", wireItemId)
+    val pow = character.powers.firstOrNull { it.id == id } ?: return "{}"
+    return powerFieldJsonReaders[key]?.invoke(pow) ?: JsonPrimitive(pow.name).toString()
+}
+
+private fun readAttributeTargetJson(character: Character, wireItemId: String, key: String): String {
+    val acronym = decodeWireElementId("attr", wireItemId)
+    val attr = character.attributes.firstOrNull { it.acronym.equals(acronym, ignoreCase = true) } ?: return "{}"
+    return when {
+        key == "name" -> JsonPrimitive(attr.name).toString()
+        key == "acronym" -> JsonPrimitive(attr.acronym).toString()
+        key == "value" -> JsonPrimitive(attr.value).toString()
+        key == "modifier" -> JsonPrimitive(attr.modifier).toString()
+        key.startsWith("skill_") && key.contains('_') -> readSkillTargetJson(attr, key)
+        else -> "{}"
+    }
+}
+
+private fun readSkillTargetJson(attr: AttributeValue, key: String): String {
+    val prop = key.substringAfterLast('_')
+    val slug = key.removePrefix("skill_").substringBeforeLast('_')
+    val skill = attr.skills.firstOrNull { encodeSkillSlug(it.name) == slug }
+    return when (prop) {
+        "value" -> JsonPrimitive(skill?.value ?: 0).toString()
+        "modifier" -> JsonPrimitive(skill?.modifier ?: 0).toString()
+        "name" -> JsonPrimitive(skill?.name.orEmpty()).toString()
+        else -> "{}"
+    }
+}
+
+private fun readConditionTargetJson(character: Character, wireItemId: String, key: String): String {
+    val id = decodeWireElementId("cond", wireItemId)
+    val inst = character.conditionInstances.firstOrNull { it.instanceId.value == id } ?: return "{}"
+    return when (key) {
+        "payload" -> sparkJson.encodeToString(ConditionInstance.serializer(), inst)
+        "summary" -> JsonPrimitive(character.conditions.firstOrNull { it.id == id }?.summary.orEmpty()).toString()
+        else -> JsonPrimitive(inst.name).toString()
+    }
+}
+
+private fun readLegacyConditionTargetJson(character: Character, wireItemId: String, key: String): String {
+    val id = decodeWireElementId("lcond", wireItemId)
+    val cond = character.conditions.firstOrNull { it.id == id } ?: return "{}"
+    return when (key) {
+        "name" -> JsonPrimitive(cond.name).toString()
+        "intensity" -> JsonPrimitive(cond.intensity).toString()
+        "duration" -> JsonPrimitive(cond.duration).toString()
+        "summary" -> JsonPrimitive(cond.summary).toString()
+        "origin" -> JsonPrimitive(cond.origin).toString()
+        else -> JsonObject(linkedMapOf("id" to JsonPrimitive(cond.id))).toString()
     }
 }
 

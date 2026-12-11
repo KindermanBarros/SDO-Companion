@@ -1,0 +1,31 @@
+<resources>
+    <string name="compact_filters_show">Filtros</string>
+    <string name="compact_filters_hide">Recolher filtros</string>
+    <string name="compact_filters_clear">Limpar filtros</string>
+    <string name="avatar_preset_warrior">Guerreiro</string>
+    <string name="avatar_preset_scholar">Erudito</string>
+    <string name="avatar_preset_mystic">Místico</string>
+    <string name="avatar_preset_scout">Batedor</string>
+    <string name="avatar_preset_guardian">Guardião</string>
+    <string name="avatar_preset_alchemist">Alquimista</string>
+    <string name="avatar_default_character_name">Personagem</string>
+    <string name="avatar_portrait_description">Retrato de %1$s</string>
+    <string name="avatar_portrait_description_preset">Retrato de %1$s (%2$s)</string>
+    <string name="avatar_picker_compression_error">Não foi possível comprimir a imagem selecionada dentro do limite de 64 KiB.</string>
+    <string name="avatar_picker_title">FOTO DE PERFIL</string>
+    <string name="avatar_picker_presets_title">EMBLEMAS SDO</string>
+    <string name="avatar_picker_status_processing">Processando miniatura (máx. 64 KiB).</string>
+    <string name="avatar_picker_status_preset">Emblema %1$s selecionado (sincronizado na nuvem).</string>
+    <string name="avatar_picker_status_thumbnail">Miniatura comprimida salva (%1$d KiB / 64 KiB).</string>
+    <string name="avatar_picker_status_local_photo">Foto local mantida neste aparelho (não enviada à nuvem).</string>
+    <string name="avatar_picker_status_read_only">Sem foto definida (modo somente leitura).</string>
+    <string name="avatar_picker_status_choose">Escolha um emblema SDO ou adicione uma foto (até 64 KiB na nuvem).</string>
+    <string name="avatar_picker_change_photo">Trocar foto</string>
+    <string name="avatar_picker_add_photo">Adicionar foto</string>
+    <string name="avatar_picker_remove_photo">Remover foto</string>
+    <string name="avatar_crop_title">ENQUADRAR FOTO</string>
+    <string name="avatar_crop_hint">Arraste e dê zoom para enquadrar no formato quadrado (1:1).</string>
+    <string name="avatar_crop_zoom">Zoom</string>
+    <string name="avatar_crop_apply">Recortar</string>
+    <string name="avatar_crop_cancel">Cancelar</string>
+</resources>

@@ -97,10 +97,10 @@ object CampaignJournalPolicy {
         isActiveMember: Boolean,
         isOnline: Boolean,
     ): Boolean {
-        if (campaign == null || session == null || !isOnline || entry.deleted) return false
+        if (entry.deleted || !isOnline) return false
+        if (campaign == null || session == null) return false
         if (campaign.state != CampaignState.ACTIVE) return false
-        if (isCampaignModerator(campaign, session)) return true
-        return isActiveMember && entry.authorId == session.uid
+        return isCampaignModerator(campaign, session) || (isActiveMember && entry.authorId == session.uid)
     }
 
     fun displayAuthor(rawName: String, isActiveMemberOrOwner: Boolean): String {
