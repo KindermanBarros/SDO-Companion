@@ -62,108 +62,251 @@ internal fun CatalogPickerDialog(
     val categories = remember(entries) { entries.map(CatalogEntry::group).filter(String::isNotBlank).distinct().sorted() }
     val sources = remember(entries) { entries.map(CatalogEntry::userFacingSource).filter(String::isNotBlank).distinct().sorted() }
     val filtered = remember(entries, query, selectedKind, selectedAttribute, selectedCategory, selectedSource) {
-        val needle = query.trim()
-        entries.filter { entry ->
-            (needle.isEmpty() || entry.searchableText().contains(needle, true)) &&
-                (selectedKind == null || entry.kind == selectedKind) &&
-                (selectedAttribute.isEmpty() || entry.relatedAttribute.equals(selectedAttribute, true)) &&
-                (selectedCategory.isEmpty() || entry.group.equals(selectedCategory, true)) &&
-                (selectedSource.isEmpty() || entry.userFacingSource().equals(selectedSource, true))
-        }
+        filterCatalogEntries(entries, query, selectedKind, selectedAttribute, selectedCategory, selectedSource)
     }
     val displayedEntries = remember(filtered, groupAshVariants) {
-        (if (!groupAshVariants) filtered else (
-            filtered.filterNot { it.kind == CatalogKind.ASH } +
-                filtered.filter { it.kind == CatalogKind.ASH }
-                    .groupBy { it.name.trim().lowercase() }
-                    .values
-                    .map { variants -> variants.minBy { it.catalogAshPurity?.ordinal ?: Int.MAX_VALUE } }
-            ).sortedWith(compareBy<CatalogEntry>({ it.kind.ordinal }, { it.name.lowercase() })))
-            .distinctBy { it.kind to it.id }
+        groupCatalogEntries(filtered, groupAshVariants)
     }
-    val selectedAshVariants = details?.takeIf { groupAshVariants && it.kind == CatalogKind.ASH }?.let { selected ->
-        entries.filter { it.kind == CatalogKind.ASH && it.name.equals(selected.name, ignoreCase = true) }
-            .sortedBy { it.catalogAshPurity?.ordinal ?: Int.MAX_VALUE }
-    }.orEmpty()
+    val selectedAshVariants = ashVariantsFor(entries, details, groupAshVariants)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(details?.name ?: title) },
         text = {
-            if (details != null) {
+            val selected = details
+            if (selected != null) {
                 CatalogDetails(
-                    details!!,
-                    details!!.id in alreadyAddedCatalogIds,
+                    entry = selected,
+                    alreadyAdded = selected.id in alreadyAddedCatalogIds,
                     ashVariants = selectedAshVariants,
                     onAshVariantSelect = { details = it },
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HudTextField("Buscar no catálogo", query) { query = it }
-                    if (kinds.size > 1) ChoiceField("TIPO", selectedKind, listOf(null) + kinds, true, display = { it?.catalogLabel() ?: "TODOS" }) { selectedKind = it }
-                    if (attributes.isNotEmpty()) ChoiceField("ATRIBUTO", selectedAttribute, listOf("") + attributes, true, display = { it.ifBlank { "TODOS" } }) { selectedAttribute = it }
-                    if (categories.isNotEmpty()) ChoiceField("CATEGORIA", selectedCategory, listOf("") + categories, true, display = { it.ifBlank { "TODAS" } }) { selectedCategory = it }
-                    if (sources.size > 1) ChoiceField("ORIGEM", selectedSource, listOf("") + sources, true, display = { it.ifBlank { "TODAS" } }) { selectedSource = it }
-                    Text("RESULTADOS // ${displayedEntries.size}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                        items(displayedEntries, key = { "${it.kind}:${it.id}" }) { entry ->
-                            val alreadyAdded = entry.id in alreadyAddedCatalogIds
-                            Column(
-                                Modifier.fillMaxWidth().sdoClickable { details = entry },
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(entry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                    val groupAlreadyAdded = if (groupAshVariants && entry.kind == CatalogKind.ASH) {
-                                        entries.any { variant ->
-                                            variant.kind == CatalogKind.ASH &&
-                                                variant.name.equals(entry.name, true) &&
-                                                variant.id in alreadyAddedCatalogIds
-                                        }
-                                    } else alreadyAdded
-                                    if (groupAlreadyAdded) Text("ADICIONADO", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                                }
-                                Text(
-                                    buildList {
-                                        add(entry.group)
-                                        add(entry.relatedAttribute)
-                                        if (groupAshVariants && entry.kind == CatalogKind.ASH) {
-                                            val variants = entries.count { it.kind == CatalogKind.ASH && it.name.trim().equals(entry.name.trim(), true) }
-                                            add("$variants PUREZAS")
-                                        }
-                                    }.filter(String::isNotBlank).joinToString(" // "),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                        }
-                    }
-                }
+                CatalogPickerListContent(
+                    query = query,
+                    onQueryChange = { query = it },
+                    kinds = kinds,
+                    selectedKind = selectedKind,
+                    onKindChange = { selectedKind = it },
+                    attributes = attributes,
+                    selectedAttribute = selectedAttribute,
+                    onAttributeChange = { selectedAttribute = it },
+                    categories = categories,
+                    selectedCategory = selectedCategory,
+                    onCategoryChange = { selectedCategory = it },
+                    sources = sources,
+                    selectedSource = selectedSource,
+                    onSourceChange = { selectedSource = it },
+                    entries = entries,
+                    displayedEntries = displayedEntries,
+                    alreadyAddedCatalogIds = alreadyAddedCatalogIds,
+                    groupAshVariants = groupAshVariants,
+                    onEntrySelect = { details = it },
+                )
             }
         },
         confirmButton = {
-            val selected = details
-            if (selected != null) {
-                val blocked = selected.id in alreadyAddedCatalogIds && !selected.repeatable
-                SdoTextButton(onClick = { onSelect(selected) }, enabled = !blocked) {
-                    val purity = selected.catalogAshPurity?.label?.uppercase()
-                    Text(if (blocked) "JÁ ADICIONADO" else purity?.let { "ADICIONAR $it" } ?: "ADICIONAR")
-                }
+            details?.let { selected ->
+                CatalogPickerConfirmButton(
+                    selected = selected,
+                    alreadyAddedCatalogIds = alreadyAddedCatalogIds,
+                    onSelect = onSelect,
+                )
             }
         },
         dismissButton = {
-            Row {
-                if (details == null && extraActionLabel != null && onExtraAction != null) {
-                    SdoTextButton(onClick = onExtraAction) { Text(extraActionLabel) }
-                }
-                SdoTextButton(onClick = {
-                    if (details != null) details = null else onDismiss()
-                }) { Text(if (details != null) "VOLTAR" else "CANCELAR") }
-            }
+            CatalogPickerDismissActions(
+                showingDetails = details != null,
+                extraActionLabel = extraActionLabel,
+                onExtraAction = onExtraAction,
+                onBackOrDismiss = { if (details != null) details = null else onDismiss() },
+            )
         },
     )
+}
+
+private fun filterCatalogEntries(
+    entries: List<CatalogEntry>,
+    query: String,
+    selectedKind: CatalogKind?,
+    selectedAttribute: String,
+    selectedCategory: String,
+    selectedSource: String,
+): List<CatalogEntry> {
+    val needle = query.trim()
+    return entries.filter { entry ->
+        (needle.isEmpty() || entry.searchableText().contains(needle, true)) &&
+            (selectedKind == null || entry.kind == selectedKind) &&
+            (selectedAttribute.isEmpty() || entry.relatedAttribute.equals(selectedAttribute, true)) &&
+            (selectedCategory.isEmpty() || entry.group.equals(selectedCategory, true)) &&
+            (selectedSource.isEmpty() || entry.userFacingSource().equals(selectedSource, true))
+    }
+}
+
+private fun groupCatalogEntries(
+    filtered: List<CatalogEntry>,
+    groupAshVariants: Boolean,
+): List<CatalogEntry> {
+    val result = if (!groupAshVariants) {
+        filtered
+    } else {
+        val nonAsh = filtered.filterNot { it.kind == CatalogKind.ASH }
+        val groupedAsh = filtered
+            .filter { it.kind == CatalogKind.ASH }
+            .groupBy { it.name.trim().lowercase() }
+            .values
+            .map { variants -> variants.minBy { it.catalogAshPurity?.ordinal ?: Int.MAX_VALUE } }
+        (nonAsh + groupedAsh).sortedWith(compareBy<CatalogEntry>({ it.kind.ordinal }, { it.name.lowercase() }))
+    }
+    return result.distinctBy { it.kind to it.id }
+}
+
+private fun ashVariantsFor(
+    entries: List<CatalogEntry>,
+    details: CatalogEntry?,
+    groupAshVariants: Boolean,
+): List<CatalogEntry> {
+    val selected = details?.takeIf { groupAshVariants && it.kind == CatalogKind.ASH } ?: return emptyList()
+    return entries
+        .filter { it.kind == CatalogKind.ASH && it.name.equals(selected.name, ignoreCase = true) }
+        .sortedBy { it.catalogAshPurity?.ordinal ?: Int.MAX_VALUE }
+}
+
+private fun isCatalogEntryAdded(
+    entry: CatalogEntry,
+    entries: List<CatalogEntry>,
+    alreadyAddedCatalogIds: Set<String>,
+    groupAshVariants: Boolean,
+): Boolean {
+    if (!groupAshVariants || entry.kind != CatalogKind.ASH) {
+        return entry.id in alreadyAddedCatalogIds
+    }
+    return entries.any { variant ->
+        variant.kind == CatalogKind.ASH &&
+            variant.name.equals(entry.name, true) &&
+            variant.id in alreadyAddedCatalogIds
+    }
+}
+
+private fun catalogEntryMeta(
+    entry: CatalogEntry,
+    entries: List<CatalogEntry>,
+    groupAshVariants: Boolean,
+): String = buildList {
+    add(entry.group)
+    add(entry.relatedAttribute)
+    if (groupAshVariants && entry.kind == CatalogKind.ASH) {
+        val variants = entries.count { it.kind == CatalogKind.ASH && it.name.trim().equals(entry.name.trim(), true) }
+        add("$variants PUREZAS")
+    }
+}.filter(String::isNotBlank).joinToString(" // ")
+
+@Composable
+private fun CatalogPickerListContent(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    kinds: List<CatalogKind>,
+    selectedKind: CatalogKind?,
+    onKindChange: (CatalogKind?) -> Unit,
+    attributes: List<String>,
+    selectedAttribute: String,
+    onAttributeChange: (String) -> Unit,
+    categories: List<String>,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    sources: List<String>,
+    selectedSource: String,
+    onSourceChange: (String) -> Unit,
+    entries: List<CatalogEntry>,
+    displayedEntries: List<CatalogEntry>,
+    alreadyAddedCatalogIds: Set<String>,
+    groupAshVariants: Boolean,
+    onEntrySelect: (CatalogEntry) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HudTextField("Buscar no catálogo", query, onValue = onQueryChange)
+        if (kinds.size > 1) {
+            ChoiceField("TIPO", selectedKind, listOf(null) + kinds, true, display = { it?.catalogLabel() ?: "TODOS" }, onValue = onKindChange)
+        }
+        if (attributes.isNotEmpty()) {
+            ChoiceField("ATRIBUTO", selectedAttribute, listOf("") + attributes, true, display = { it.ifBlank { "TODOS" } }, onValue = onAttributeChange)
+        }
+        if (categories.isNotEmpty()) {
+            ChoiceField("CATEGORIA", selectedCategory, listOf("") + categories, true, display = { it.ifBlank { "TODAS" } }, onValue = onCategoryChange)
+        }
+        if (sources.size > 1) {
+            ChoiceField("ORIGEM", selectedSource, listOf("") + sources, true, display = { it.ifBlank { "TODAS" } }, onValue = onSourceChange)
+        }
+        Text("RESULTADOS // ${displayedEntries.size}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(displayedEntries, key = { "${it.kind}:${it.id}" }) { entry ->
+                CatalogPickerEntryRow(
+                    entry = entry,
+                    alreadyAdded = isCatalogEntryAdded(entry, entries, alreadyAddedCatalogIds, groupAshVariants),
+                    meta = catalogEntryMeta(entry, entries, groupAshVariants),
+                    onClick = { onEntrySelect(entry) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogPickerEntryRow(
+    entry: CatalogEntry,
+    alreadyAdded: Boolean,
+    meta: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().sdoClickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(entry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (alreadyAdded) {
+                Text("ADICIONADO", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text(meta, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun CatalogPickerConfirmButton(
+    selected: CatalogEntry,
+    alreadyAddedCatalogIds: Set<String>,
+    onSelect: (CatalogEntry) -> Unit,
+) {
+    val blocked = selected.id in alreadyAddedCatalogIds && !selected.repeatable
+    val purity = selected.catalogAshPurity?.label?.uppercase()
+    val label = when {
+        blocked -> "JÁ ADICIONADO"
+        purity != null -> "ADICIONAR $purity"
+        else -> "ADICIONAR"
+    }
+    SdoTextButton(onClick = { onSelect(selected) }, enabled = !blocked) {
+        Text(label)
+    }
+}
+
+@Composable
+private fun CatalogPickerDismissActions(
+    showingDetails: Boolean,
+    extraActionLabel: String?,
+    onExtraAction: (() -> Unit)?,
+    onBackOrDismiss: () -> Unit,
+) {
+    Row {
+        if (!showingDetails && extraActionLabel != null && onExtraAction != null) {
+            SdoTextButton(onClick = onExtraAction) { Text(extraActionLabel) }
+        }
+        SdoTextButton(onClick = onBackOrDismiss) {
+            Text(if (showingDetails) "VOLTAR" else "CANCELAR")
+        }
+    }
 }
 
 private fun CatalogKind.catalogLabel(): String = when (this) {
@@ -187,52 +330,93 @@ private fun CatalogDetails(
     onAshVariantSelect: (CatalogEntry) -> Unit = {},
 ) {
     val isKnowledge = entry.kind in setOf(
-        com.kinderman.sdo.domain.model.CatalogKind.ACQUIRED_KNOWLEDGE,
-        com.kinderman.sdo.domain.model.CatalogKind.ARCANE_KNOWLEDGE,
-        com.kinderman.sdo.domain.model.CatalogKind.BATTLE_TECHNIQUE,
+        CatalogKind.ACQUIRED_KNOWLEDGE,
+        CatalogKind.ARCANE_KNOWLEDGE,
+        CatalogKind.BATTLE_TECHNIQUE,
     )
-    Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         if (ashVariants.isNotEmpty()) {
-            Text("ESCOLHA A PUREZA PELO EFEITO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                ashVariants.forEach { variant ->
-                    val selected = variant.id == entry.id
-                    val purity = variant.catalogAshPurity
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .14f)
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                            )
-                            .sdoClickable { onAshVariantSelect(variant) }
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                                purity?.label?.uppercase() ?: "PADRÃO",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.titleSmall,
-                        )
-                            if (selected) Text("SELECIONADA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text(variant.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        purity?.let {
-                            Text(
-                                "${it.dosesPerLoad} DOSE(S) POR CARGA",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-            }
-            Text("DETALHES DA PUREZA SELECIONADA", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+            AshPurityVariantSelector(
+                selectedId = entry.id,
+                ashVariants = ashVariants,
+                onSelect = onAshVariantSelect,
+            )
         }
-        if (alreadyAdded) Text(if (entry.repeatable) "JÁ ADICIONADO // REPETÍVEL" else "JÁ ADICIONADO", color = MaterialTheme.colorScheme.error)
+        if (alreadyAdded) {
+            Text(if (entry.repeatable) "JÁ ADICIONADO // REPETÍVEL" else "JÁ ADICIONADO", color = MaterialTheme.colorScheme.error)
+        }
         Text(entry.summary, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+        CatalogDetailLines(entry = entry, isKnowledge = isKnowledge)
+    }
+}
+
+@Composable
+private fun AshPurityVariantSelector(
+    selectedId: String,
+    ashVariants: List<CatalogEntry>,
+    onSelect: (CatalogEntry) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("ESCOLHA A PUREZA PELO EFEITO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+        ashVariants.forEach { variant ->
+            AshPurityVariantCard(
+                variant = variant,
+                selected = variant.id == selectedId,
+                onClick = { onSelect(variant) },
+            )
+        }
+        Text("DETALHES DA PUREZA SELECIONADA", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun AshPurityVariantCard(
+    variant: CatalogEntry,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val purity = variant.catalogAshPurity
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = .14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(containerColor)
+            .sdoClickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                purity?.label?.uppercase() ?: "PADRÃO",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (selected) {
+                Text("SELECIONADA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text(variant.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        purity?.let {
+            Text(
+                "${it.dosesPerLoad} DOSE(S) POR CARGA",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CatalogDetailLines(entry: CatalogEntry, isKnowledge: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DetailLine("ATRIBUTO", entry.relatedAttribute)
         entry.initialValue?.let { DetailLine("VALOR INICIAL", it.toString()) }
         DetailLine("CUSTO", entry.cost)

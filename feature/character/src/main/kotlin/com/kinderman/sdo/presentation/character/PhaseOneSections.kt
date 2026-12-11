@@ -87,11 +87,20 @@ internal fun PhaseOneKnowledgeSection(
 ) {
     var specializationName by rememberSaveable { mutableStateOf("") }
     var creatingSpecialization by rememberSaveable { mutableStateOf(false) }
-    val pendingKnowledge = (character.learnedKnowledges + character.arcaneKnowledges + character.battleTechniques)
-        .firstOrNull { it.pendingMilestoneLevels.isNotEmpty() }
-    val totalEntries = (character.learnedKnowledges + character.arcaneKnowledges + character.battleTechniques)
-        .count { it.specializationParentId.isBlank() }
+    val allKnowledges = character.learnedKnowledges + character.arcaneKnowledges + character.battleTechniques
+    val pendingKnowledge = allKnowledges.firstOrNull { it.pendingMilestoneLevels.isNotEmpty() }
+    val totalEntries = allKnowledges.count { it.specializationParentId.isBlank() }
     val canAddEntry = allowEntryChanges && (selectionLimit == null || totalEntries < selectionLimit)
+    val attributeOptions = character.attributes.map { it.acronym to it.name }
+    val initialLevel = if (lockLevels) 0 else null
+    val onLevelChange: (SpecialKnowledge, Int) -> Unit = { knowledge, level ->
+        if (!lockLevels) onChange(character.requestKnowledgeLevel(knowledge.id, level, catalog))
+    }
+    val maximumLevel: (SpecialKnowledge) -> Int = { knowledge ->
+        val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
+        minOf(5, knowledge.value + remaining)
+    }
+
     TechPanel {
         SectionHeader("05", "Conhecimentos especiais")
         PhaseOneKnowledgeList(
@@ -101,18 +110,13 @@ internal fun PhaseOneKnowledgeSection(
             catalog = catalog,
             enabled = enabled,
             totalValue = character::acquiredKnowledgeValue,
-            attributeOptions = character.attributes.map { it.acronym to it.name },
-            onLevelChange = { knowledge, level -> if (!lockLevels) {
-                onChange(character.requestKnowledgeLevel(knowledge.id, level, catalog))
-            } },
+            attributeOptions = attributeOptions,
+            onLevelChange = onLevelChange,
             canAddEntry = canAddEntry,
             allowEntryChanges = allowEntryChanges,
-            initialLevel = if (lockLevels) 0 else null,
+            initialLevel = initialLevel,
             creationMode = character.isInCreation,
-            maximumLevel = { knowledge ->
-                val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
-                minOf(5, knowledge.value + remaining)
-            },
+            maximumLevel = maximumLevel,
         ) { onChange(character.copy(learnedKnowledges = it)) }
         PhaseOneKnowledgeList(
             title = "Conhecimentos arcanos",
@@ -121,18 +125,13 @@ internal fun PhaseOneKnowledgeSection(
             catalog = catalog,
             enabled = enabled,
             totalValue = character::acquiredKnowledgeValue,
-            attributeOptions = character.attributes.map { it.acronym to it.name },
-            onLevelChange = { knowledge, level -> if (!lockLevels) {
-                onChange(character.requestKnowledgeLevel(knowledge.id, level, catalog))
-            } },
+            attributeOptions = attributeOptions,
+            onLevelChange = onLevelChange,
             canAddEntry = canAddEntry,
             allowEntryChanges = allowEntryChanges,
-            initialLevel = if (lockLevels) 0 else null,
+            initialLevel = initialLevel,
             creationMode = character.isInCreation,
-            maximumLevel = { knowledge ->
-                val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
-                minOf(5, knowledge.value + remaining)
-            },
+            maximumLevel = maximumLevel,
         ) { onChange(character.copy(arcaneKnowledges = it)) }
         PhaseOneKnowledgeList(
             title = "Técnicas de batalha",
@@ -141,46 +140,73 @@ internal fun PhaseOneKnowledgeSection(
             catalog = catalog,
             enabled = enabled,
             totalValue = character::acquiredKnowledgeValue,
-            attributeOptions = character.attributes.map { it.acronym to it.name },
-            onLevelChange = { knowledge, level -> if (!lockLevels) {
-                onChange(character.requestKnowledgeLevel(knowledge.id, level, catalog))
-            } },
+            attributeOptions = attributeOptions,
+            onLevelChange = onLevelChange,
             canAddEntry = canAddEntry,
             allowEntryChanges = allowEntryChanges,
-            initialLevel = if (lockLevels) 0 else null,
+            initialLevel = initialLevel,
             creationMode = character.isInCreation,
-            maximumLevel = { knowledge ->
-                val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
-                minOf(5, knowledge.value + remaining)
-            },
+            maximumLevel = maximumLevel,
         ) { onChange(character.copy(battleTechniques = it)) }
     }
     pendingKnowledge?.let { knowledge ->
-        val level = knowledge.pendingMilestoneLevels.firstOrNull() ?: return@let
-        val rewards = eligibleMilestoneRewards(knowledge, catalog)
-        if (!creatingSpecialization) CatalogPickerDialog(
+        PendingKnowledgeMilestoneDialogs(
+            character = character,
+            knowledge = knowledge,
+            catalog = catalog,
+            creatingSpecialization = creatingSpecialization,
+            specializationName = specializationName,
+            onSpecializationNameChange = { specializationName = it },
+            onStartSpecialization = { creatingSpecialization = true },
+            onCancelSpecialization = {
+                creatingSpecialization = false
+                specializationName = ""
+            },
+            onChange = onChange,
+        )
+    }
+}
+
+@Composable
+private fun PendingKnowledgeMilestoneDialogs(
+    character: Character,
+    knowledge: SpecialKnowledge,
+    catalog: List<CatalogEntry>,
+    creatingSpecialization: Boolean,
+    specializationName: String,
+    onSpecializationNameChange: (String) -> Unit,
+    onStartSpecialization: () -> Unit,
+    onCancelSpecialization: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    val level = knowledge.pendingMilestoneLevels.firstOrNull() ?: return
+    val rewards = eligibleMilestoneRewards(knowledge, catalog)
+    if (!creatingSpecialization) {
+        CatalogPickerDialog(
             title = "RECOMPENSA DE DOMÍNIO // NÍVEL $level",
             entries = rewards,
             onDismiss = { onChange(character.cancelKnowledgeLevelRequest(knowledge.id)) },
             extraActionLabel = "+ ESPECIALIZAÇÃO",
-            onExtraAction = { creatingSpecialization = true },
+            onExtraAction = onStartSpecialization,
             onSelect = { reward ->
                 onChange(character.resolveKnowledgeMilestone(knowledge.id, reward, catalog))
             },
         )
-        if (creatingSpecialization) AlertDialog(
-            onDismissRequest = { creatingSpecialization = false; specializationName = "" },
+    } else {
+        AlertDialog(
+            onDismissRequest = onCancelSpecialization,
             title = { Text("CONHECIMENTO ESPECIALIZADO // NÍVEL $level") },
-            text = { HudTextField("Nome da especialização", specializationName) { specializationName = it } },
-            confirmButton = { SdoTextButton(
-                enabled = specializationName.isNotBlank(),
-                onClick = {
-                    onChange(character.resolveKnowledgeSpecialization(knowledge.id, specializationName, catalog))
-                    creatingSpecialization = false
-                    specializationName = ""
-                },
-            ) { Text("CRIAR") } },
-            dismissButton = { SdoTextButton(onClick = { creatingSpecialization = false; specializationName = "" }) { Text("CANCELAR") } },
+            text = { HudTextField("Nome da especialização", specializationName, onValue = onSpecializationNameChange) },
+            confirmButton = {
+                SdoTextButton(
+                    enabled = specializationName.isNotBlank(),
+                    onClick = {
+                        onChange(character.resolveKnowledgeSpecialization(knowledge.id, specializationName, catalog))
+                        onCancelSpecialization()
+                    },
+                ) { Text("CRIAR") }
+            },
+            dismissButton = { SdoTextButton(onClick = onCancelSpecialization) { Text("CANCELAR") } },
         )
     }
 }
@@ -205,70 +231,180 @@ private fun PhaseOneKnowledgeList(
     var selecting by rememberSaveable { mutableStateOf(false) }
     var expandedKnowledgeId by rememberSaveable { mutableStateOf<String?>(null) }
     val options = remember(catalog, kind) { catalog.filter { it.kind == kind } }
-    Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    values.forEachIndexed { index, knowledge ->
-        SdoInsetCard(contentPadding = 6.dp, verticalSpacing = 4.dp) {
-            val published = knowledge.catalogEntryId.isNotBlank()
-            val adjustedLevel = if (knowledge.name.isBlank()) (knowledge.value + knowledge.adjustment).coerceAtLeast(0)
-                else totalValue(knowledge.name)
-            Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text(knowledge.name.ifBlank { "REG.${(index + 1).toString().padStart(2, '0')}" }, color = MaterialTheme.colorScheme.onSurface)
-                    val modifier = knowledge.adjustment.takeUnless { creationMode || it == 0 }?.let { if (it > 0) " // MOD +$it" else " // MOD $it" }.orEmpty()
-                    Text("${knowledge.attribute.ifBlank { "SEM ATRIBUTO" }} // NÍVEL $adjustedLevel$modifier", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                }
-                SdoTextButton(onClick = { expandedKnowledgeId = knowledge.id.takeUnless { it == expandedKnowledgeId } }) {
-                    Text(if (expandedKnowledgeId == knowledge.id) "FECHAR" else "EDITAR")
-                }
-                if (allowEntryChanges) RemoveButton(enabled, "Remover conhecimento") {
-                    onValues(values.filterIndexed { itemIndex, _ -> itemIndex != index })
-                }
-            }
-            if (expandedKnowledgeId != knowledge.id) return@SdoInsetCard
-            if (!published) {
-                SheetTextField("Nome", knowledge.name, enabled = enabled, fieldKey = "phase1/knowledge/${knowledge.id}/name") { onValues(values.replace(index, knowledge.copy(name = it))) }
-            }
-            val selectedAttribute = knowledge.attribute.takeIf { current -> attributeOptions.any { it.first == current } }
-                ?: attributeOptions.firstOrNull()?.first.orEmpty()
-            ChoiceField("Atributo", selectedAttribute, attributeOptions.map { it.first }, enabled && !published,
-                display = { acronym -> attributeOptions.firstOrNull { option -> option.first == acronym }?.let { option -> "${option.first} — ${option.second}" }.orEmpty() }) { value ->
-                onValues(values.replace(index, knowledge.copy(attribute = value)))
-            }
-            if (creationMode) ChoiceField(
-                "Valor-base",
-                knowledge.value.coerceIn(0, 5),
-                (0..maximumLevel(knowledge)).toList(),
-                enabled && initialLevel == null,
-            ) { value -> onLevelChange(knowledge, value) }
-            else ChoiceField("Valor-base", knowledge.value.coerceIn(0, 5), (0..5).toList(), enabled && initialLevel == null) { value -> onLevelChange(knowledge, value) }
-            if (knowledge.category.isNotBlank()) Text("CATEGORIA // ${knowledge.category}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            if (creationMode && adjustedLevel != knowledge.value) {
-                Text("TOTAL COM FONTES // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
-            val usefulDescription = knowledge.mechanicalEffect.ifBlank { knowledge.description }
-            if (usefulDescription.isNotBlank()) Text(usefulDescription, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
-            if (!creationMode && knowledge.name.isNotBlank() && totalValue(knowledge.name) != knowledge.value + knowledge.adjustment) {
-                Text("TOTAL EQUIPADO // ${totalValue(knowledge.name)}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        values.forEachIndexed { index, knowledge ->
+            PhaseOneKnowledgeCard(
+                index = index,
+                knowledge = knowledge,
+                expanded = expandedKnowledgeId == knowledge.id,
+                enabled = enabled,
+                allowEntryChanges = allowEntryChanges,
+                creationMode = creationMode,
+                initialLevel = initialLevel,
+                totalValue = totalValue,
+                attributeOptions = attributeOptions,
+                maximumLevel = maximumLevel,
+                onToggleExpand = { expandedKnowledgeId = knowledge.id.takeUnless { it == expandedKnowledgeId } },
+                onRemove = { onValues(values.filterIndexed { itemIndex, _ -> itemIndex != index }) },
+                onUpdate = { updated -> onValues(values.replace(index, updated)) },
+                onLevelChange = { level -> onLevelChange(knowledge, level) },
+            )
+        }
+        AddButton("Selecionar do catálogo", enabled && canAddEntry && options.isNotEmpty()) { selecting = true }
+        AddButton("Adicionar manualmente", enabled && canAddEntry) {
+            val knowledge = SpecialKnowledge(attribute = attributeOptions.firstOrNull()?.first.orEmpty(), value = initialLevel ?: 0, category = kind.name)
+            expandedKnowledgeId = knowledge.id
+            onValues(values + knowledge)
+        }
+        if (selecting) {
+            CatalogPickerDialog(
+                title = "SELECIONAR // ${title.uppercase()}",
+                entries = options,
+                onDismiss = { selecting = false },
+                alreadyAddedCatalogIds = values.mapNotNull { it.catalogEntryId.takeIf(String::isNotBlank) }.toSet(),
+                onSelect = { entry ->
+                    if (values.canAddCatalogEntry(entry)) onValues(values + entry.toSpecialKnowledge().copy(value = initialLevel ?: entry.initialValue ?: 0))
+                    selecting = false
+                },
+            )
         }
     }
-    AddButton("Selecionar do catálogo", enabled && canAddEntry && options.isNotEmpty()) { selecting = true }
-    AddButton("Adicionar manualmente", enabled && canAddEntry) {
-        val knowledge = SpecialKnowledge(attribute = attributeOptions.firstOrNull()?.first.orEmpty(), value = initialLevel ?: 0, category = kind.name)
-        expandedKnowledgeId = knowledge.id
-        onValues(values + knowledge)
+}
+
+@Composable
+private fun PhaseOneKnowledgeCard(
+    index: Int,
+    knowledge: SpecialKnowledge,
+    expanded: Boolean,
+    enabled: Boolean,
+    allowEntryChanges: Boolean,
+    creationMode: Boolean,
+    initialLevel: Int?,
+    totalValue: (String) -> Int,
+    attributeOptions: List<Pair<String, String>>,
+    maximumLevel: (SpecialKnowledge) -> Int,
+    onToggleExpand: () -> Unit,
+    onRemove: () -> Unit,
+    onUpdate: (SpecialKnowledge) -> Unit,
+    onLevelChange: (Int) -> Unit,
+) {
+    val adjustedLevel = resolveKnowledgeAdjustedLevel(knowledge, totalValue)
+    val title = knowledge.name.ifBlank { "REG.${(index + 1).toString().padStart(2, '0')}" }
+    val subtitle = formatKnowledgeSubtitle(knowledge, adjustedLevel, creationMode)
+    val toggleLabel = if (expanded) "FECHAR" else "EDITAR"
+
+    SdoInsetCard(contentPadding = 6.dp, verticalSpacing = 4.dp) {
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            SdoTextButton(onClick = onToggleExpand) { Text(toggleLabel) }
+            if (allowEntryChanges) {
+                RemoveButton(enabled, "Remover conhecimento", onClick = onRemove)
+            }
+        }
+        if (expanded) {
+            PhaseOneKnowledgeExpandedBody(
+                knowledge = knowledge,
+                adjustedLevel = adjustedLevel,
+                enabled = enabled,
+                creationMode = creationMode,
+                initialLevel = initialLevel,
+                totalValue = totalValue,
+                attributeOptions = attributeOptions,
+                maximumLevel = maximumLevel,
+                onUpdate = onUpdate,
+                onLevelChange = onLevelChange,
+            )
+        }
     }
-    if (selecting) {
-        CatalogPickerDialog(
-            title = "SELECIONAR // ${title.uppercase()}",
-            entries = options,
-            onDismiss = { selecting = false },
-            alreadyAddedCatalogIds = values.mapNotNull { it.catalogEntryId.takeIf(String::isNotBlank) }.toSet(),
-            onSelect = { entry ->
-                if (values.canAddCatalogEntry(entry)) onValues(values + entry.toSpecialKnowledge().copy(value = initialLevel ?: entry.initialValue ?: 0))
-                selecting = false
-            },
+}
+
+private fun resolveKnowledgeAdjustedLevel(knowledge: SpecialKnowledge, totalValue: (String) -> Int): Int =
+    if (knowledge.name.isBlank()) (knowledge.value + knowledge.adjustment).coerceAtLeast(0) else totalValue(knowledge.name)
+
+private fun formatKnowledgeSubtitle(knowledge: SpecialKnowledge, adjustedLevel: Int, creationMode: Boolean): String {
+    val modifierSuffix = knowledge.adjustment
+        .takeUnless { creationMode || it == 0 }
+        ?.let { if (it > 0) " // MOD +$it" else " // MOD $it" }
+        .orEmpty()
+    val attr = knowledge.attribute.ifBlank { "SEM ATRIBUTO" }
+    return "$attr // NÍVEL $adjustedLevel$modifierSuffix"
+}
+
+@Composable
+private fun PhaseOneKnowledgeExpandedBody(
+    knowledge: SpecialKnowledge,
+    adjustedLevel: Int,
+    enabled: Boolean,
+    creationMode: Boolean,
+    initialLevel: Int?,
+    totalValue: (String) -> Int,
+    attributeOptions: List<Pair<String, String>>,
+    maximumLevel: (SpecialKnowledge) -> Int,
+    onUpdate: (SpecialKnowledge) -> Unit,
+    onLevelChange: (Int) -> Unit,
+) {
+    val published = knowledge.catalogEntryId.isNotBlank()
+    val selectedAttribute = knowledge.attribute.takeIf { current -> attributeOptions.any { it.first == current } }
+        ?: attributeOptions.firstOrNull()?.first.orEmpty()
+    val maxLevel = if (creationMode) maximumLevel(knowledge) else 5
+    val levelEnabled = enabled && initialLevel == null
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!published) {
+            SheetTextField("Nome", knowledge.name, enabled = enabled, fieldKey = "phase1/knowledge/${knowledge.id}/name") {
+                onUpdate(knowledge.copy(name = it))
+            }
+        }
+        ChoiceField(
+            "Atributo",
+            selectedAttribute,
+            attributeOptions.map { it.first },
+            enabled && !published,
+            display = { acronym -> formatAttributeOption(attributeOptions, acronym) },
+        ) { value -> onUpdate(knowledge.copy(attribute = value)) }
+        ChoiceField(
+            "Valor-base",
+            knowledge.value.coerceIn(0, 5),
+            (0..maxLevel).toList(),
+            levelEnabled,
+            onValue = onLevelChange,
         )
+        PhaseOneKnowledgeNotes(knowledge, adjustedLevel, creationMode, totalValue)
+    }
+}
+
+private fun formatAttributeOption(options: List<Pair<String, String>>, acronym: String): String =
+    options.firstOrNull { it.first == acronym }?.let { "${it.first} — ${it.second}" }.orEmpty()
+
+@Composable
+private fun PhaseOneKnowledgeNotes(
+    knowledge: SpecialKnowledge,
+    adjustedLevel: Int,
+    creationMode: Boolean,
+    totalValue: (String) -> Int,
+) {
+    val usefulDescription = knowledge.mechanicalEffect.ifBlank { knowledge.description }
+    val showCreationTotal = creationMode && adjustedLevel != knowledge.value
+    val showEquippedTotal = !creationMode && knowledge.name.isNotBlank() && totalValue(knowledge.name) != knowledge.value + knowledge.adjustment
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (knowledge.category.isNotBlank()) {
+            Text("CATEGORIA // ${knowledge.category}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (showCreationTotal) {
+            Text("TOTAL COM FONTES // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (usefulDescription.isNotBlank()) {
+            Text(usefulDescription, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+        }
+        if (showEquippedTotal) {
+            Text("TOTAL EQUIPADO // ${totalValue(knowledge.name)}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
@@ -412,6 +548,21 @@ private fun PathReadOnlyShowcase(character: Character) {
     }
 }
 
+private val nonInitialPowerSources = setOf(
+    PowerSourceType.RACE,
+    PowerSourceType.PATH,
+    PowerSourceType.KNOWLEDGE,
+    PowerSourceType.ITEM,
+)
+
+private fun Character.initialPowerCount(): Int = powers.count { it.sourceType !in nonInitialPowerSources }
+
+private fun canSelectCatalogPower(character: Character, entry: CatalogEntry, selectionLimit: Int?): Boolean {
+    val withinLimit = selectionLimit == null || character.initialPowerCount() < selectionLimit
+    val allowedDuplicate = entry.repeatable || character.powers.none { it.catalogEntryId == entry.id }
+    return withinLimit && allowedDuplicate
+}
+
 @Composable
 internal fun PhaseOnePowerSection(
     character: Character,
@@ -424,17 +575,13 @@ internal fun PhaseOnePowerSection(
     var expandedPowerId by remember(character.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     fun applyPowerChange(block: () -> Character) {
-        runCatching(block).onSuccess(onChange).onFailure { android.widget.Toast.makeText(context, it.message, android.widget.Toast.LENGTH_SHORT).show() }
+        runCatching(block).onSuccess(onChange).onFailure {
+            android.widget.Toast.makeText(context, it.message, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
-    val selectedInitialPowers = character.powers.count {
-        it.sourceType !in setOf(
-            PowerSourceType.RACE,
-            PowerSourceType.PATH,
-            PowerSourceType.KNOWLEDGE,
-            PowerSourceType.ITEM,
-        )
-    }
+    val selectedInitialPowers = character.initialPowerCount()
     val canAddPower = selectionLimit == null || selectedInitialPowers < selectionLimit
+
     TechPanel(accent = MaterialTheme.colorScheme.primary) {
         SectionHeader("08", "Poderes")
         Text("REGISTROS // ${character.powers.size}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -478,15 +625,7 @@ internal fun PhaseOnePowerSection(
             onDismiss = { selecting = false },
             alreadyAddedCatalogIds = character.powers.mapNotNull { it.catalogEntryId.takeIf(String::isNotBlank) }.toSet(),
             onSelect = { entry ->
-                val canSelect = selectionLimit == null || character.powers.count {
-                    it.sourceType !in setOf(
-                        PowerSourceType.RACE,
-                        PowerSourceType.PATH,
-                        PowerSourceType.KNOWLEDGE,
-                        PowerSourceType.ITEM,
-                    )
-                } < selectionLimit
-                if (canSelect && (character.powers.none { it.catalogEntryId == entry.id } || entry.repeatable)) {
+                if (canSelectCatalogPower(character, entry, selectionLimit)) {
                     val power = entry.toStructuredPower()
                     expandedPowerId = power.id
                     applyPowerChange { character.withAddedPower(power) }
@@ -509,26 +648,14 @@ private fun StructuredPowerEditor(
     onValue: (Power) -> Unit,
 ) {
     SdoInsetCard(accent = MaterialTheme.colorScheme.primary) {
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    power.name.ifBlank { "PODER ${(index + 1).toString().padStart(2, '0')}" },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    listOf(
-                        power.canonicalSource.label,
-                        formattedAbilityExecution(power.executionType, power.timeValue, power.timeUnit),
-                        formattedAbilityCost(power.costType, power.costValue),
-                    ).joinToString(" // "),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            SdoTextButton(onClick = onToggle) { Text(if (expanded) "FECHAR" else "EDITAR") }
-            RemoveButton(enabled && power.sourceType != PowerSourceType.RACE && power.sourceType != PowerSourceType.PATH, "Remover poder", onClick = onRemove)
-        }
+        StructuredPowerHeader(
+            index = index,
+            power = power,
+            enabled = enabled,
+            expanded = expanded,
+            onToggle = onToggle,
+            onRemove = onRemove,
+        )
         if (!expanded) {
             Text(
                 power.effect.ifBlank { "Sem efeito descrito." },
@@ -538,105 +665,280 @@ private fun StructuredPowerEditor(
             )
             return@SdoInsetCard
         }
-        SheetTextField("Nome", power.name, enabled = enabled, fieldKey = "powers/${power.id}/name") { onValue(power.copy(name = it)) }
-        val knowledges = character.learnedKnowledges + character.arcaneKnowledges + character.battleTechniques
-        val sourceOptions = AbilitySource.entries.filterNot { it == AbilitySource.KNOWLEDGE && knowledges.isEmpty() }
-        ChoiceField("Fonte", power.canonicalSource, sourceOptions, enabled, display = { it.label }) { source ->
-            val selectedKnowledge = knowledges.firstOrNull()
-            val selectedItem = character.inventory.firstOrNull { it.linkedAshId.isBlank() }
-            onValue(power.copy(
-                canonicalSource = source,
-                knowledgeId = selectedKnowledge?.id.orEmpty().takeIf { source == AbilitySource.KNOWLEDGE }.orEmpty(),
-                knowledgeLevel = if (source == AbilitySource.KNOWLEDGE) 0 else null,
-                linkedItemId = selectedItem?.id.orEmpty().takeIf { source == AbilitySource.ITEM }.orEmpty(),
-                active = false,
-            ))
+        SheetTextField("Nome", power.name, enabled = enabled, fieldKey = "powers/${power.id}/name") {
+            onValue(power.copy(name = it))
         }
-        if (power.canonicalSource == AbilitySource.KNOWLEDGE) {
-            if (knowledges.isEmpty()) Text("Adicione um Conhecimento à ficha antes de selecionar esta fonte.", color = MaterialTheme.colorScheme.error)
-            else {
-                val selected = knowledges.firstOrNull { it.id == power.knowledgeId } ?: knowledges.first()
-                ChoiceField("Conhecimento", selected, knowledges, enabled, display = { it.name }) {
-                    onValue(power.copy(knowledgeId = it.id, knowledgeLevel = (power.knowledgeLevel ?: 0).coerceIn(0, it.value)))
-                }
-                ChoiceField("Nível", (power.knowledgeLevel ?: 0).coerceIn(0, selected.value), (0..selected.value).toList(), enabled) {
-                    onValue(power.copy(knowledgeId = selected.id, knowledgeLevel = it))
-                }
-            }
+        StructuredPowerSourceFields(power = power, character = character, enabled = enabled, onValue = onValue)
+        StructuredPowerCostAndExecutionFields(power = power, enabled = enabled, onValue = onValue)
+        SheetTextField("Alvo / Área (opcional)", power.targetArea, enabled = enabled, fieldKey = "powers/${power.id}/targetArea") {
+            onValue(power.copy(targetArea = it))
         }
-        if (power.canonicalSource == AbilitySource.ITEM) {
-            val items = character.inventory.filter { it.linkedAshId.isBlank() }
-            if (items.isEmpty()) Text("Adicione um item ao inventário antes de vincular o poder.", color = MaterialTheme.colorScheme.error)
-            else ChoiceField("Item", power.linkedItemId.takeIf { id -> items.any { it.id == id } } ?: items.first().id, items.map { it.id }, enabled,
-                display = { id -> items.firstOrNull { it.id == id }?.name.orEmpty() }) { onValue(power.copy(linkedItemId = it, active = false)) }
-        }
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Checkbox(
-                checked = power.destinyCostEligible,
-                onCheckedChange = { eligible ->
-                    onValue(power.copy(
-                        destinyCostEligible = eligible,
-                        costType = if (!eligible && power.costType == AbilityCostType.DESTINY) AbilityCostType.ENERGY else power.costType,
-                    ))
-                },
-                enabled = enabled,
-            )
-            Text(
-                "Poder divino ou ligado a sorte, Destino, probabilidades ou porcentagens (permite PD)",
-                modifier = Modifier.padding(top = 12.dp),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        val costOptions = buildList {
-            add(AbilityCostType.ENERGY)
-            add(AbilityCostType.LIFE)
-            add(AbilityCostType.SANITY)
-            if (power.destinyCostEligible) add(AbilityCostType.DESTINY)
-        }
-        TwoFields(
-            { ChoiceField("Custo", power.costType.takeIf { it in costOptions } ?: AbilityCostType.ENERGY, costOptions, enabled && power.executionType != AbilityExecution.PASSIVE, it, display = { value -> value.label }) { value -> onValue(power.copy(costType = value)) } },
-            { IntegerField("Valor do custo", if (power.executionType == AbilityExecution.PASSIVE) 0 else power.costValue, enabled && power.executionType != AbilityExecution.PASSIVE, it) { value -> onValue(power.copy(costValue = value.coerceAtLeast(1))) } },
-        )
-        TwoFields(
-            { ChoiceField("Execução", power.executionType, AbilityExecution.entries, enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(executionType = value, action = value.label, costType = if (value == AbilityExecution.PASSIVE) AbilityCostType.ENERGY else power.costType.takeIf { it in costOptions } ?: AbilityCostType.ENERGY, costValue = if (value == AbilityExecution.PASSIVE) 0 else power.costValue.coerceAtLeast(1))) } },
-            { ChoiceField("Alcance", power.rangeType, AbilityRange.entries, enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(rangeType = value, range = value.label)) } },
-        )
-        if (power.executionType == AbilityExecution.TIME) TwoFields(
-            { IntegerField("Tempo de execução", power.timeValue, enabled, it) { value -> onValue(power.copy(timeValue = value.coerceAtLeast(0))) } },
-            { ChoiceField("Unidade", power.timeUnit, AbilityTimeUnit.entries, enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(timeUnit = value)) } },
-        )
-        SheetTextField("Alvo / Área (opcional)", power.targetArea, enabled = enabled, fieldKey = "powers/${power.id}/targetArea") { onValue(power.copy(targetArea = it)) }
         if (power.executionType != AbilityExecution.PASSIVE) {
-            TwoFields(
-                { ChoiceField("Duração", power.durationType, AbilityDuration.entries, enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(durationType = value, duration = value.label)) } },
-                { ChoiceField("Resistência", power.resistance, AbilityResistance.entries, enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(resistance = value)) } },
-            )
-            if (power.durationType == AbilityDuration.TURNS) {
-                IntegerField("Quantidade de turnos", power.durationValue, enabled) { value -> onValue(power.copy(durationValue = value.coerceAtLeast(0))) }
-            }
-            if (power.durationType == AbilityDuration.TIME) TwoFields(
-                { IntegerField("Tempo de duração", power.durationValue, enabled, it) { value -> onValue(power.copy(durationValue = value.coerceAtLeast(0))) } },
-                { ChoiceField("Unidade da duração", power.durationUnit, listOf(AbilityTimeUnit.HOURS, AbilityTimeUnit.DAYS), enabled, it, display = { value -> value.label }) { value -> onValue(power.copy(durationUnit = value)) } },
-            )
+            StructuredPowerDurationFields(power = power, enabled = enabled, onValue = onValue)
         }
         AbilityAvailabilityEditor(power.favorite, power.available, enabled) { favorite, available ->
             onValue(power.copy(favorite = favorite, available = available))
         }
+        StructuredPowerPassiveAndEffectSection(power = power, character = character, enabled = enabled, onValue = onValue)
+    }
+}
+
+@Composable
+private fun StructuredPowerHeader(
+    index: Int,
+    power: Power,
+    enabled: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                power.name.ifBlank { "PODER ${(index + 1).toString().padStart(2, '0')}" },
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                listOf(
+                    power.canonicalSource.label,
+                    formattedAbilityExecution(power.executionType, power.timeValue, power.timeUnit),
+                    formattedAbilityCost(power.costType, power.costValue),
+                ).joinToString(" // "),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        SdoTextButton(onClick = onToggle) { Text(if (expanded) "FECHAR" else "EDITAR") }
+        RemoveButton(
+            enabled && power.sourceType != PowerSourceType.RACE && power.sourceType != PowerSourceType.PATH,
+            "Remover poder",
+            onClick = onRemove,
+        )
+    }
+}
+
+@Composable
+private fun StructuredPowerSourceFields(
+    power: Power,
+    character: Character,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    val knowledges = character.learnedKnowledges + character.arcaneKnowledges + character.battleTechniques
+    val sourceOptions = AbilitySource.entries.filterNot { it == AbilitySource.KNOWLEDGE && knowledges.isEmpty() }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChoiceField("Fonte", power.canonicalSource, sourceOptions, enabled, display = { it.label }) { source ->
+            val selectedKnowledge = knowledges.firstOrNull()
+            val selectedItem = character.inventory.firstOrNull { it.linkedAshId.isBlank() }
+            onValue(
+                power.copy(
+                    canonicalSource = source,
+                    knowledgeId = selectedKnowledge?.id.orEmpty().takeIf { source == AbilitySource.KNOWLEDGE }.orEmpty(),
+                    knowledgeLevel = if (source == AbilitySource.KNOWLEDGE) 0 else null,
+                    linkedItemId = selectedItem?.id.orEmpty().takeIf { source == AbilitySource.ITEM }.orEmpty(),
+                    active = false,
+                ),
+            )
+        }
+        if (power.canonicalSource == AbilitySource.KNOWLEDGE) {
+            StructuredPowerKnowledgeLinkFields(power, knowledges, enabled, onValue)
+        }
+        if (power.canonicalSource == AbilitySource.ITEM) {
+            StructuredPowerItemLinkFields(power, character, enabled, onValue)
+        }
+    }
+}
+
+@Composable
+private fun StructuredPowerKnowledgeLinkFields(
+    power: Power,
+    knowledges: List<SpecialKnowledge>,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (knowledges.isEmpty()) {
+            Text("Adicione um Conhecimento à ficha antes de selecionar esta fonte.", color = MaterialTheme.colorScheme.error)
+        } else {
+            val selected = knowledges.firstOrNull { it.id == power.knowledgeId } ?: knowledges.first()
+            ChoiceField("Conhecimento", selected, knowledges, enabled, display = { it.name }) {
+                onValue(power.copy(knowledgeId = it.id, knowledgeLevel = (power.knowledgeLevel ?: 0).coerceIn(0, it.value)))
+            }
+            ChoiceField("Nível", (power.knowledgeLevel ?: 0).coerceIn(0, selected.value), (0..selected.value).toList(), enabled) {
+                onValue(power.copy(knowledgeId = selected.id, knowledgeLevel = it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StructuredPowerItemLinkFields(
+    power: Power,
+    character: Character,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    val items = character.inventory.filter { it.linkedAshId.isBlank() }
+    Column(Modifier.fillMaxWidth()) {
+        if (items.isEmpty()) {
+            Text("Adicione um item ao inventário antes de vincular o poder.", color = MaterialTheme.colorScheme.error)
+        } else {
+            val selectedId = power.linkedItemId.takeIf { id -> items.any { it.id == id } } ?: items.first().id
+            ChoiceField(
+                "Item",
+                selectedId,
+                items.map { it.id },
+                enabled,
+                display = { id -> items.firstOrNull { it.id == id }?.name.orEmpty() },
+            ) { onValue(power.copy(linkedItemId = it, active = false)) }
+        }
+    }
+}
+
+private fun powerCostOptions(destinyEligible: Boolean): List<AbilityCostType> = buildList {
+    add(AbilityCostType.ENERGY)
+    add(AbilityCostType.LIFE)
+    add(AbilityCostType.SANITY)
+    if (destinyEligible) add(AbilityCostType.DESTINY)
+}
+
+private fun Power.withDestinyEligibility(eligible: Boolean): Power = copy(
+    destinyCostEligible = eligible,
+    costType = if (!eligible && costType == AbilityCostType.DESTINY) AbilityCostType.ENERGY else costType,
+)
+
+private fun Power.withExecutionType(value: AbilityExecution, costOptions: List<AbilityCostType>): Power {
+    val isPassive = value == AbilityExecution.PASSIVE
+    val nextCostType = if (isPassive) AbilityCostType.ENERGY else costType.takeIf { it in costOptions } ?: AbilityCostType.ENERGY
+    val nextCostValue = if (isPassive) 0 else costValue.coerceAtLeast(1)
+    return copy(executionType = value, action = value.label, costType = nextCostType, costValue = nextCostValue)
+}
+
+@Composable
+private fun StructuredPowerCostAndExecutionFields(
+    power: Power,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    val costOptions = powerCostOptions(power.destinyCostEligible)
+    val nonPassive = power.executionType != AbilityExecution.PASSIVE
+    val costEnabled = enabled && nonPassive
+    val selectedCostType = power.costType.takeIf { it in costOptions } ?: AbilityCostType.ENERGY
+    val displayedCostValue = if (nonPassive) power.costValue else 0
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PowerDestinyEligibilityRow(
+            checked = power.destinyCostEligible,
+            enabled = enabled,
+            onCheckChange = { eligible -> onValue(power.withDestinyEligibility(eligible)) },
+        )
+        TwoFields(
+            { field ->
+                ChoiceField("Custo", selectedCostType, costOptions, costEnabled, field, display = { it.label }) { value ->
+                    onValue(power.copy(costType = value))
+                }
+            },
+            { field ->
+                IntegerField("Valor do custo", displayedCostValue, costEnabled, field) { value ->
+                    onValue(power.copy(costValue = value.coerceAtLeast(1)))
+                }
+            },
+        )
+        TwoFields(
+            { field ->
+                ChoiceField("Execução", power.executionType, AbilityExecution.entries, enabled, field, display = { it.label }) { value ->
+                    onValue(power.withExecutionType(value, costOptions))
+                }
+            },
+            { field ->
+                ChoiceField("Alcance", power.rangeType, AbilityRange.entries, enabled, field, display = { it.label }) { value ->
+                    onValue(power.copy(rangeType = value, range = value.label))
+                }
+            },
+        )
+        if (power.executionType == AbilityExecution.TIME) {
+            TwoFields(
+                { field -> IntegerField("Tempo de execução", power.timeValue, enabled, field) { value -> onValue(power.copy(timeValue = value.coerceAtLeast(0))) } },
+                { field -> ChoiceField("Unidade", power.timeUnit, AbilityTimeUnit.entries, enabled, field, display = { it.label }) { value -> onValue(power.copy(timeUnit = value)) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PowerDestinyEligibilityRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckChange: (Boolean) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Checkbox(checked = checked, onCheckedChange = onCheckChange, enabled = enabled)
+        Text(
+            "Poder divino ou ligado a sorte, Destino, probabilidades ou porcentagens (permite PD)",
+            modifier = Modifier.padding(top = 12.dp),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun StructuredPowerDurationFields(
+    power: Power,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TwoFields(
+            { field -> ChoiceField("Duração", power.durationType, AbilityDuration.entries, enabled, field, display = { it.label }) { value -> onValue(power.copy(durationType = value, duration = value.label)) } },
+            { field -> ChoiceField("Resistência", power.resistance, AbilityResistance.entries, enabled, field, display = { it.label }) { value -> onValue(power.copy(resistance = value)) } },
+        )
+        if (power.durationType == AbilityDuration.TURNS) {
+            IntegerField("Quantidade de turnos", power.durationValue, enabled) { value -> onValue(power.copy(durationValue = value.coerceAtLeast(0))) }
+        }
+        if (power.durationType == AbilityDuration.TIME) {
+            TwoFields(
+                { field -> IntegerField("Tempo de duração", power.durationValue, enabled, field) { value -> onValue(power.copy(durationValue = value.coerceAtLeast(0))) } },
+                { field -> ChoiceField("Unidade da duração", power.durationUnit, listOf(AbilityTimeUnit.HOURS, AbilityTimeUnit.DAYS), enabled, field, display = { it.label }) { value -> onValue(power.copy(durationUnit = value)) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StructuredPowerPassiveAndEffectSection(
+    power: Power,
+    character: Character,
+    enabled: Boolean,
+    onValue: (Power) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (power.executionType == AbilityExecution.PASSIVE) {
             Row(Modifier.fillMaxWidth()) {
                 Checkbox(power.grantsPermanentBonus, { onValue(power.copy(grantsPermanentBonus = it)) }, enabled = enabled)
                 Text("Concede bônus permanente", modifier = Modifier.weight(1f))
-                if (power.canonicalSource != AbilitySource.ITEM) SdoSwitch(power.active, { onValue(power.copy(active = it)) }, enabled = enabled)
+                if (power.canonicalSource != AbilitySource.ITEM) {
+                    SdoSwitch(power.active, { onValue(power.copy(active = it)) }, enabled = enabled)
+                }
             }
             if (power.grantsPermanentBonus) {
                 power.modifiers.forEachIndexed { modifierIndex, modifier ->
-                    PowerModifierEditor(character, modifier, enabled,
+                    PowerModifierEditor(
+                        character = character,
+                        modifier = modifier,
+                        enabled = enabled,
                         onRemove = { onValue(power.copy(modifiers = power.modifiers.filterIndexed { i, _ -> i != modifierIndex })) },
-                        onValue = { onValue(power.copy(modifiers = power.modifiers.replace(modifierIndex, it))) })
+                        onValue = { onValue(power.copy(modifiers = power.modifiers.replace(modifierIndex, it))) },
+                    )
                 }
                 AddButton("Adicionar modificador", enabled) { onValue(power.copy(modifiers = power.modifiers + AbilityModifier())) }
-            } else SheetTextField("Efeito", power.effect, multiline = true, enabled = enabled, fieldKey = "powers/${power.id}/effect") { onValue(power.copy(effect = it)) }
-        } else SheetTextField("Efeito", power.effect, multiline = true, enabled = enabled, fieldKey = "powers/${power.id}/effect") { onValue(power.copy(effect = it)) }
+                return@Column
+            }
+        }
+        SheetTextField("Efeito", power.effect, multiline = true, enabled = enabled, fieldKey = "powers/${power.id}/effect") {
+            onValue(power.copy(effect = it))
+        }
     }
 }
 

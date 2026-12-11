@@ -42,69 +42,138 @@ fun CharacterCreationWizard(
     val step = character.creationStep.coerceIn(1, CharacterCreation.STEP_COUNT)
     val error = CharacterCreation.flowError(step, character)
     Column(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("ETAPA $step/${CharacterCreation.STEP_COUNT} // ${creationSteps[step - 1].uppercase()}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator(progress = { step / CharacterCreation.STEP_COUNT.toFloat() }, modifier = Modifier.fillMaxWidth())
-            when (step) {
-                2 -> CreationBudgetProgress("ATRIBUTOS", CharacterCreation.attributePointsSpent(character), 10)
-                3 -> CreationBudgetProgress("CONHECIMENTOS ESPECIAIS", CharacterCreation.initialSpecialKnowledges(character).size, 5, "NÍVEL 0")
-                4 -> CreationBudgetProgress("PONTOS DE CONHECIMENTO", CharacterCreation.knowledgePointsSpent(character), 15)
-                7 -> CreationBudgetProgress("PONTOS DE HERANÇA", CharacterCreation.heritageSpent(character), 30, "PH")
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("creation-error")) }
-        }
+        CreationStepHeader(step = step, character = character, error = error)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            creationStepItems(
+                step = step,
+                character = character,
+                catalog = catalog,
+                enabled = enabled,
+                onOpenPhotoPicker = onOpenPhotoPicker,
+                onChange = onChange,
+            )
+        }
+        CreationNavigationBar(
+            step = step,
+            character = character,
+            error = error,
+            onChange = onChange,
+        )
+    }
+}
+
+@Composable
+private fun CreationStepHeader(
+    step: Int,
+    character: Character,
+    error: String?,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            "ETAPA $step/${CharacterCreation.STEP_COUNT} // ${creationSteps[step - 1].uppercase()}",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        LinearProgressIndicator(
+            progress = { step / CharacterCreation.STEP_COUNT.toFloat() },
+            modifier = Modifier.fillMaxWidth(),
+        )
         when (step) {
-            1 -> item { IdentitySection(character, catalog, enabled, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) }
-            2 -> item { AttributeSection(character, enabled, onChange, showBasicKnowledges = false) }
-            3 -> item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, selectionLimit = 5, lockLevels = true) }
-            4 -> {
-                item { AttributeSection(character, enabled, onChange, showAttributes = false) }
-                item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, allowEntryChanges = false) }
-            }
-            5 -> item { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, enabled, onChange) }
-            6 -> item {
-                if (character.powers.any { it.sourceType == PowerSourceType.PATH }) {
-                    CreationPowersOverview(character)
-                } else {
-                    PhaseOnePowerSection(
-                        character = character,
-                        catalog = catalog.filter { it.kind == CatalogKind.POWER },
-                        enabled = enabled,
-                        onChange = onChange,
-                        selectionLimit = 2,
-                    )
-                }
-            }
-            7 -> item { PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, enabled, onChange) }
-            8 -> item { CreationReview(character) }
+            2 -> CreationBudgetProgress("ATRIBUTOS", CharacterCreation.attributePointsSpent(character), 10)
+            3 -> CreationBudgetProgress("CONHECIMENTOS ESPECIAIS", CharacterCreation.initialSpecialKnowledges(character).size, 5, "NÍVEL 0")
+            4 -> CreationBudgetProgress("PONTOS DE CONHECIMENTO", CharacterCreation.knowledgePointsSpent(character), 15)
+            7 -> CreationBudgetProgress("PONTOS DE HERANÇA", CharacterCreation.heritageSpent(character), 30, "PH")
         }
+        error?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("creation-error"),
+            )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp).testTag("creation-navigation")) {
-            val narrow = maxWidth < 420.dp
-            val layoutModifier = Modifier.fillMaxWidth()
-            val content: @Composable (Modifier, Modifier) -> Unit = { backModifier, forwardModifier ->
-                    CharacterActionButton("Voltar", step > 1 && (!character.isHeritageReselection || step > 7), CharacterActionStyle.SECONDARY, backModifier.testTag("creation-back")) {
-                        onChange(character.copy(creationStep = step - 1))
-                    }
-                    if (step < CharacterCreation.STEP_COUNT) {
-                        CharacterActionButton("Continuar", error == null, CharacterActionStyle.PRIMARY, forwardModifier.testTag("creation-forward")) {
-                            onChange(character.copy(creationStep = step + 1))
-                        }
-                    } else {
-                        CharacterActionButton(if (character.isHeritageReselection) "Concluir nova Herança" else "Finalizar personagem", CharacterCreation.validate(character).isEmpty(), CharacterActionStyle.PRIMARY, forwardModifier.testTag("creation-forward")) {
-                            onChange(CharacterCreation.finish(character))
-                        }
-                    }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.creationStepItems(
+    step: Int,
+    character: Character,
+    catalog: List<CatalogEntry>,
+    enabled: Boolean,
+    onOpenPhotoPicker: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    when (step) {
+        1 -> item { IdentitySection(character, catalog, enabled, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) }
+        2 -> item { AttributeSection(character, enabled, onChange, showBasicKnowledges = false) }
+        3 -> item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, selectionLimit = 5, lockLevels = true) }
+        4 -> {
+            item { AttributeSection(character, enabled, onChange, showAttributes = false) }
+            item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, allowEntryChanges = false) }
+        }
+        5 -> item { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, enabled, onChange) }
+        6 -> item { CreationPowersStep(character, catalog, enabled, onChange) }
+        7 -> item { PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, enabled, onChange) }
+        8 -> item { CreationReview(character) }
+    }
+}
+
+@Composable
+private fun CreationPowersStep(
+    character: Character,
+    catalog: List<CatalogEntry>,
+    enabled: Boolean,
+    onChange: (Character) -> Unit,
+) {
+    if (character.powers.any { it.sourceType == PowerSourceType.PATH }) {
+        CreationPowersOverview(character)
+    } else {
+        PhaseOnePowerSection(
+            character = character,
+            catalog = catalog.filter { it.kind == CatalogKind.POWER },
+            enabled = enabled,
+            onChange = onChange,
+            selectionLimit = 2,
+        )
+    }
+}
+
+@Composable
+private fun CreationNavigationBar(
+    step: Int,
+    character: Character,
+    error: String?,
+    onChange: (Character) -> Unit,
+) {
+    val canGoBack = step > 1 && (!character.isHeritageReselection || step > 7)
+    val isLastStep = step >= CharacterCreation.STEP_COUNT
+    val forwardLabel = when {
+        !isLastStep -> "Continuar"
+        character.isHeritageReselection -> "Concluir nova Herança"
+        else -> "Finalizar personagem"
+    }
+    val forwardEnabled = if (isLastStep) CharacterCreation.validate(character).isEmpty() else error == null
+    val onBackClick = { onChange(character.copy(creationStep = step - 1)) }
+    val onForwardClick = {
+        onChange(if (isLastStep) CharacterCreation.finish(character) else character.copy(creationStep = step + 1))
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp).testTag("creation-navigation")) {
+        if (maxWidth < 420.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.fillMaxWidth().testTag("creation-back"), onBackClick)
+                CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.fillMaxWidth().testTag("creation-forward"), onForwardClick)
             }
-            if (narrow) Column(layoutModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                content(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-            } else Row(layoutModifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                content(Modifier.weight(1f), Modifier.weight(1f))
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("creation-back"), onBackClick)
+                CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("creation-forward"), onForwardClick)
             }
         }
     }

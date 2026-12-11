@@ -140,7 +140,6 @@ fun AchievementsSheetPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.achievementsSheetItems(
     character: Character,
     editable: Boolean,
@@ -154,178 +153,27 @@ internal fun LazyListScope.achievementsSheetItems(
     val entries = AchievementCatalog.entries + character.achievements.custom
     val awards = character.achievements.awards.mapTo(mutableSetOf()) { it.achievementId }
     val featuredEntry = entries.firstOrNull { it.id == character.achievements.featuredId && it.id in awards }
-    val filtered = entries.filter { entry ->
-        val matchesFilter = when (ui.filter) {
-            null -> true
-            FILTER_EARNED -> entry.id in awards
-            else -> entry.rarity.name == ui.filter
-        }
-        matchesFilter && (entry.name.contains(ui.search, true) || entry.description.contains(ui.search, true))
-    }
+    val filtered = filterAchievements(entries, awards, ui.filter, ui.search)
 
     item("achievements_header") {
-        TechPanel(modifier = Modifier.fillMaxWidth().testTag("achievements_header")) {
-            SectionHeader("18", stringResource(R.string.achievements_title))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TelemetryTag("CONQUISTAS // ${awards.size}/${entries.size}")
-                SdoMetadataText(
-                    text = stringResource(R.string.achievement_progress, awards.size, entries.size),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            if (featuredEntry != null) {
-                val featuredAccent = rarityColor(featuredEntry.rarity)
-                SdoInsetCard(accent = featuredAccent) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AchievementEmblemBadge(
-                            icon = featuredEntry.icon,
-                            label = featuredEntry.name,
-                            accent = featuredAccent,
-                            iconSize = 26.dp,
-                            selected = true,
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            TelemetryTag(stringResource(R.string.achievement_featured_active), featuredAccent)
-                            Text(featuredEntry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
-                    if (editable) {
-                        SdoOutlinedButton(onClick = { onFeature(null) }) {
-                            Text(stringResource(R.string.achievement_remove_adornment))
-                        }
-                    }
-                }
-            }
-            if (!editable) {
-                SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant) {
-                    Text(
-                        stringResource(R.string.achievement_read_only),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            SheetTextField(
-                label = stringResource(R.string.achievement_search),
-                value = ui.search,
-                modifier = Modifier.testTag("achievement_search"),
-                onValue = ui.onSearchChange,
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item("filter_all") {
-                    SdoFilterChip(stringResource(R.string.achievement_all), ui.filter == null, { ui.onFilterChange(null) })
-                }
-                item("filter_earned") {
-                    SdoFilterChip(
-                        stringResource(R.string.achievement_earned_filter),
-                        ui.filter == FILTER_EARNED,
-                        { ui.onFilterChange(if (ui.filter == FILTER_EARNED) null else FILTER_EARNED) },
-                    )
-                }
-                items(AchievementRarity.entries, key = { it.name }) { value ->
-                    SdoFilterChip(
-                        stringResource(rarityLabel(value)),
-                        ui.filter == value.name,
-                        { ui.onFilterChange(if (ui.filter == value.name) null else value.name) },
-                    )
-                }
-            }
-            SdoOutlinedButton(
-                onClick = { ui.onCreatingChange(!ui.creating) },
-                enabled = editable,
-                modifier = Modifier.testTag("achievement_create"),
-            ) {
-                Text(stringResource(if (ui.creating) R.string.achievement_close_create else R.string.achievement_create))
-            }
-        }
+        AchievementsHeaderPanel(
+            earnedCount = awards.size,
+            totalCount = entries.size,
+            featuredEntry = featuredEntry,
+            editable = editable,
+            ui = ui,
+            onFeature = onFeature,
+        )
     }
 
     if (ui.creating) {
         item("achievements_create_form") {
-            val selectedIcon = ui.selectedIcon
-            TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-                TelemetryTag("CONQUISTA MANUAL // NOVA", MaterialTheme.colorScheme.secondary)
-                SheetTextField(
-                    label = stringResource(R.string.achievement_name),
-                    value = ui.name,
-                    onValue = ui.onNameChange,
-                )
-                SheetTextField(
-                    label = stringResource(R.string.achievement_description),
-                    value = ui.description,
-                    multiline = true,
-                    onValue = ui.onDescriptionChange,
-                )
-                SdoMetadataText(
-                    text = stringResource(R.string.achievement_choose_icon).uppercase(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AchievementCatalog.entries, key = { it.id }) { entry ->
-                        val isSelected = selectedIcon == entry.icon
-                        AchievementEmblemBadge(
-                            icon = entry.icon,
-                            label = entry.name,
-                            accent = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            iconSize = 28.dp,
-                            selected = isSelected,
-                            modifier = Modifier
-                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("achievement_icon_${entry.id}")
-                                .sdoClickable { ui.onIconSelected(entry.icon) },
-                        )
-                    }
-                }
-                SdoOutlinedButton(
-                    onClick = onLaunchSvgPicker,
-                    modifier = Modifier.testTag("achievement_import_svg"),
-                ) {
-                    Text(stringResource(R.string.achievement_import_svg))
-                }
-                Text(
-                    stringResource(R.string.achievement_svg_hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (selectedIcon != null) {
-                    SdoInsetCard(accent = MaterialTheme.colorScheme.primary) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AchievementEmblemBadge(
-                                icon = selectedIcon,
-                                label = stringResource(R.string.achievement_selected_icon),
-                                accent = MaterialTheme.colorScheme.primary,
-                                iconSize = 28.dp,
-                                selected = true,
-                            )
-                            Text(
-                                stringResource(R.string.achievement_selected_icon),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                }
-                SdoButton(
-                    onClick = { onCreate(ui.name, ui.description, requireNotNull(selectedIcon)) },
-                    enabled = editable && ui.name.isNotBlank() && ui.description.isNotBlank() && selectedIcon != null,
-                    modifier = Modifier.testTag("achievement_save_custom"),
-                ) {
-                    Text(stringResource(R.string.achievement_save))
-                }
-            }
+            AchievementsCreateFormPanel(
+                editable = editable,
+                ui = ui,
+                onCreate = onCreate,
+                onLaunchSvgPicker = onLaunchSvgPicker,
+            )
         }
     }
 
@@ -342,70 +190,330 @@ internal fun LazyListScope.achievementsSheetItems(
     }
 
     items(filtered, key = { "ach_${it.id}" }) { entry ->
-        val earned = entry.id in awards
-        val featured = character.achievements.featuredId == entry.id
-        val isCustom = entry.id in customIds
-        val rarityAccent = rarityColor(entry.rarity)
-        val cardAccent = if (earned) rarityAccent else MaterialTheme.colorScheme.outlineVariant
-        SdoInsetCard(
-            modifier = Modifier.fillMaxWidth().testTag("achievement_${entry.id}"),
-            accent = cardAccent,
-            contentPadding = 12.dp,
-            verticalSpacing = 8.dp,
+        AchievementEntryCard(
+            entry = entry,
+            earned = entry.id in awards,
+            featured = character.achievements.featuredId == entry.id,
+            isCustom = entry.id in customIds,
+            editable = editable,
+            onAward = { onAward(entry.id) },
+            onFeature = onFeature,
+        )
+    }
+}
+
+private fun filterAchievements(
+    entries: List<Achievement>,
+    awards: Set<String>,
+    filter: String?,
+    search: String,
+): List<Achievement> = entries.filter { entry ->
+    val matchesFilter = when (filter) {
+        null -> true
+        FILTER_EARNED -> entry.id in awards
+        else -> entry.rarity.name == filter
+    }
+    matchesFilter && (entry.name.contains(search, true) || entry.description.contains(search, true))
+}
+
+@Composable
+private fun AchievementsHeaderPanel(
+    earnedCount: Int,
+    totalCount: Int,
+    featuredEntry: Achievement?,
+    editable: Boolean,
+    ui: AchievementsUiState,
+    onFeature: (String?) -> Unit,
+) {
+    TechPanel(modifier = Modifier.fillMaxWidth().testTag("achievements_header")) {
+        SectionHeader("18", stringResource(R.string.achievements_title))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
+            TelemetryTag("CONQUISTAS // $earnedCount/$totalCount")
+            SdoMetadataText(
+                text = stringResource(R.string.achievement_progress, earnedCount, totalCount),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        if (featuredEntry != null) {
+            AchievementsFeaturedCard(
+                featuredEntry = featuredEntry,
+                editable = editable,
+                onRemoveFeature = { onFeature(null) },
+            )
+        }
+        if (!editable) {
+            SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant) {
+                Text(
+                    stringResource(R.string.achievement_read_only),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        SheetTextField(
+            label = stringResource(R.string.achievement_search),
+            value = ui.search,
+            modifier = Modifier.testTag("achievement_search"),
+            onValue = ui.onSearchChange,
+        )
+        AchievementsFilterRow(selectedFilter = ui.filter, onSelectFilter = ui.onFilterChange)
+        SdoOutlinedButton(
+            onClick = { ui.onCreatingChange(!ui.creating) },
+            enabled = editable,
+            modifier = Modifier.testTag("achievement_create"),
+        ) {
+            Text(stringResource(if (ui.creating) R.string.achievement_close_create else R.string.achievement_create))
+        }
+    }
+}
+
+@Composable
+private fun AchievementsFeaturedCard(
+    featuredEntry: Achievement,
+    editable: Boolean,
+    onRemoveFeature: () -> Unit,
+) {
+    val featuredAccent = rarityColor(featuredEntry.rarity)
+    SdoInsetCard(accent = featuredAccent) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AchievementEmblemBadge(
+                icon = featuredEntry.icon,
+                label = featuredEntry.name,
+                accent = featuredAccent,
+                iconSize = 26.dp,
+                selected = true,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TelemetryTag(stringResource(R.string.achievement_featured_active), featuredAccent)
+                Text(
+                    featuredEntry.name,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+        if (editable) {
+            SdoOutlinedButton(onClick = onRemoveFeature) {
+                Text(stringResource(R.string.achievement_remove_adornment))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AchievementsFilterRow(
+    selectedFilter: String?,
+    onSelectFilter: (String?) -> Unit,
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item("filter_all") {
+            SdoFilterChip(stringResource(R.string.achievement_all), selectedFilter == null, { onSelectFilter(null) })
+        }
+        item("filter_earned") {
+            SdoFilterChip(
+                stringResource(R.string.achievement_earned_filter),
+                selectedFilter == FILTER_EARNED,
+                { onSelectFilter(if (selectedFilter == FILTER_EARNED) null else FILTER_EARNED) },
+            )
+        }
+        items(AchievementRarity.entries, key = { it.name }) { value ->
+            SdoFilterChip(
+                stringResource(rarityLabel(value)),
+                selectedFilter == value.name,
+                { onSelectFilter(if (selectedFilter == value.name) null else value.name) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AchievementsCreateFormPanel(
+    editable: Boolean,
+    ui: AchievementsUiState,
+    onCreate: (String, String, AchievementIcon) -> Unit,
+    onLaunchSvgPicker: () -> Unit,
+) {
+    val selectedIcon = ui.selectedIcon
+    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
+        TelemetryTag("CONQUISTA MANUAL // NOVA", MaterialTheme.colorScheme.secondary)
+        SheetTextField(
+            label = stringResource(R.string.achievement_name),
+            value = ui.name,
+            onValue = ui.onNameChange,
+        )
+        SheetTextField(
+            label = stringResource(R.string.achievement_description),
+            value = ui.description,
+            multiline = true,
+            onValue = ui.onDescriptionChange,
+        )
+        SdoMetadataText(
+            text = stringResource(R.string.achievement_choose_icon).uppercase(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(AchievementCatalog.entries, key = { it.id }) { entry ->
+                val isSelected = selectedIcon == entry.icon
                 AchievementEmblemBadge(
                     icon = entry.icon,
                     label = entry.name,
-                    accent = if (earned) rarityAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    accent = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     iconSize = 28.dp,
-                    selected = featured,
+                    selected = isSelected,
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("achievement_icon_${entry.id}")
+                        .sdoClickable { ui.onIconSelected(entry.icon) },
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        TelemetryTag(stringResource(rarityLabel(entry.rarity)), rarityAccent)
-                        TelemetryTag(
-                            stringResource(if (earned) R.string.achievement_earned else R.string.achievement_locked),
-                            if (earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (isCustom) {
-                            TelemetryTag(stringResource(R.string.achievement_custom_tag), MaterialTheme.colorScheme.secondary)
-                        }
-                    }
-                    Text(
-                        entry.name,
-                        color = if (earned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        entry.description,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             }
-            if (earned) {
-                SdoOutlinedButton(
-                    onClick = { onFeature(if (featured) null else entry.id) },
-                    enabled = editable,
-                ) {
-                    Text(stringResource(if (featured) R.string.achievement_remove_adornment else R.string.achievement_adorn))
-                }
-            } else {
-                SdoButton(
-                    onClick = { onAward(entry.id) },
-                    enabled = editable,
-                ) {
-                    Text(stringResource(R.string.achievement_award))
-                }
+        }
+        SdoOutlinedButton(
+            onClick = onLaunchSvgPicker,
+            modifier = Modifier.testTag("achievement_import_svg"),
+        ) {
+            Text(stringResource(R.string.achievement_import_svg))
+        }
+        Text(
+            stringResource(R.string.achievement_svg_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (selectedIcon != null) {
+            AchievementSelectedIconPreview(selectedIcon)
+        }
+        SdoButton(
+            onClick = { onCreate(ui.name, ui.description, requireNotNull(selectedIcon)) },
+            enabled = editable && ui.name.isNotBlank() && ui.description.isNotBlank() && selectedIcon != null,
+            modifier = Modifier.testTag("achievement_save_custom"),
+        ) {
+            Text(stringResource(R.string.achievement_save))
+        }
+    }
+}
+
+@Composable
+private fun AchievementSelectedIconPreview(selectedIcon: AchievementIcon) {
+    SdoInsetCard(accent = MaterialTheme.colorScheme.primary) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AchievementEmblemBadge(
+                icon = selectedIcon,
+                label = stringResource(R.string.achievement_selected_icon),
+                accent = MaterialTheme.colorScheme.primary,
+                iconSize = 28.dp,
+                selected = true,
+            )
+            Text(
+                stringResource(R.string.achievement_selected_icon),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AchievementEntryCard(
+    entry: Achievement,
+    earned: Boolean,
+    featured: Boolean,
+    isCustom: Boolean,
+    editable: Boolean,
+    onAward: () -> Unit,
+    onFeature: (String?) -> Unit,
+) {
+    val rarityAccent = rarityColor(entry.rarity)
+    val cardAccent = if (earned) rarityAccent else MaterialTheme.colorScheme.outlineVariant
+    val badgeAccent = if (earned) rarityAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val titleColor = if (earned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    SdoInsetCard(
+        modifier = Modifier.fillMaxWidth().testTag("achievement_${entry.id}"),
+        accent = cardAccent,
+        contentPadding = 12.dp,
+        verticalSpacing = 8.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            AchievementEmblemBadge(
+                icon = entry.icon,
+                label = entry.name,
+                accent = badgeAccent,
+                iconSize = 28.dp,
+                selected = featured,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AchievementEntryBadges(entry, earned, isCustom, rarityAccent)
+                Text(entry.name, color = titleColor, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    entry.description,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
+        }
+        AchievementEntryAction(
+            earned = earned,
+            featured = featured,
+            editable = editable,
+            onAward = onAward,
+            onToggleFeature = { onFeature(if (featured) null else entry.id) },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AchievementEntryBadges(
+    entry: Achievement,
+    earned: Boolean,
+    isCustom: Boolean,
+    rarityAccent: Color,
+) {
+    val statusLabel = if (earned) R.string.achievement_earned else R.string.achievement_locked
+    val statusColor = if (earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TelemetryTag(stringResource(rarityLabel(entry.rarity)), rarityAccent)
+        TelemetryTag(stringResource(statusLabel), statusColor)
+        if (isCustom) {
+            TelemetryTag(stringResource(R.string.achievement_custom_tag), MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
+@Composable
+private fun AchievementEntryAction(
+    earned: Boolean,
+    featured: Boolean,
+    editable: Boolean,
+    onAward: () -> Unit,
+    onToggleFeature: () -> Unit,
+) {
+    if (earned) {
+        val label = if (featured) R.string.achievement_remove_adornment else R.string.achievement_adorn
+        SdoOutlinedButton(onClick = onToggleFeature, enabled = editable) {
+            Text(stringResource(label))
+        }
+    } else {
+        SdoButton(onClick = onAward, enabled = editable) {
+            Text(stringResource(R.string.achievement_award))
         }
     }
 }

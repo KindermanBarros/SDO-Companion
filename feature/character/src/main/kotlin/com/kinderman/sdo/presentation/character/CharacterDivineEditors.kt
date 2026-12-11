@@ -65,25 +65,43 @@ internal fun CharacterAscensionEditor(
     var draft by rememberSaveable(ascension, stateSaver = divineDraftSaver<CharacterDivineAscension>()) {
         mutableStateOf(ascension)
     }
+    DivineEditorDialog(
+        title = R.string.character_divine_edit_ascension,
+        onDismiss = onDismiss,
+        onApply = { onSave(draft) },
+        canApply = canApplyAscension(ascension, draft),
+    ) {
+        AscensionTierChoices(ascension = ascension, draft = draft) { draft = it }
+        AscensionDraftSections(ascension = ascension, draft = draft, deities = deities) { draft = it }
+    }
+}
+
+@Composable
+private fun AscensionTierChoices(
+    ascension: CharacterDivineAscension,
+    draft: CharacterDivineAscension,
+    onDraftChange: (CharacterDivineAscension) -> Unit,
+) {
+    DivineChoices(
+        DivineTier.entries.filter(DivineTier::playableOnCharacterSheet),
+        draft.tier,
+        { it.label },
+    ) { tier ->
+        val nextPillars = if (tier == ascension.tier) ascension.pillars else draft.pillars
+        onDraftChange(draft.copy(tier = tier, pillars = nextPillars))
+    }
+}
+
+@Composable
+private fun AscensionDraftSections(
+    ascension: CharacterDivineAscension,
+    draft: CharacterDivineAscension,
+    deities: List<DeityOption>,
+    onDraftChange: (CharacterDivineAscension) -> Unit,
+) {
     val conceptual = draft.tier.scale == DivineScale.CONCEPTUAL_PILLARS
     val usesPatron = draft.tier == DivineTier.AVATAR || draft.tier == DivineTier.DEMIGOD
-    DivineEditorDialog(
-        R.string.character_divine_edit_ascension,
-        onDismiss,
-        canApply = DivineRules.validAscensionPillars(ascension, draft) && draft.tier.playableOnCharacterSheet &&
-            (draft.tier != DivineTier.AVATAR || draft.patronDeityId.isNotBlank()),
-        onApply = { onSave(draft) },
-    ) {
-        DivineChoices(
-            DivineTier.entries.filter(DivineTier::playableOnCharacterSheet),
-            draft.tier,
-            { it.label },
-        ) { tier ->
-            draft = draft.copy(
-                tier = tier,
-                pillars = if (tier == ascension.tier) ascension.pillars else draft.pillars,
-            )
-        }
+    Column {
         if (usesPatron) {
             DivineDeityPicker(
                 title = R.string.character_divine_choose_patron,
@@ -91,70 +109,128 @@ internal fun CharacterAscensionEditor(
                 fallbackName = draft.patronName,
                 deities = deities,
             ) { deity ->
-                draft = draft.copy(patronDeityId = deity?.id.orEmpty(), patronName = deity?.name.orEmpty())
+                onDraftChange(draft.copy(patronDeityId = deity?.id.orEmpty(), patronName = deity?.name.orEmpty()))
             }
         }
         if (conceptual) {
-            val maximum = if (draft.tier == DivineTier.LESSER_GOD) 4 else 5
-            Text(stringResource(R.string.character_divine_pillar_range, maximum))
-            Text(stringResource(R.string.character_divine_pillar_budget, draft.pillars.totalPoints))
-            if (draft.tier == ascension.tier) Text(stringResource(R.string.character_divine_pillar_milestones_only))
-            SdoResponsiveGrid(DivinePillarKind.entries, maxColumns = 2) { pillar, modifier ->
-                SdoField(
-                    label = pillar.label,
-                    value = draft.pillars.get(pillar).toString(),
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.toIntOrNull()?.let { it in 0..maximum } == true) {
-                            draft = draft.copy(pillars = draft.pillars.with(pillar, input.toIntOrNull() ?: 0))
-                        }
-                    },
-                    modifier = modifier.testTag("character_divine_edit_pillar_${pillar.name}"),
-                    enabled = draft.tier != ascension.tier,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            }
-            DivineField(R.string.character_divine_sanctuary, draft.santuario) { draft = draft.copy(santuario = it) }
+            AscensionPillarsEditorSection(ascension = ascension, draft = draft, onDraftChange = onDraftChange)
         }
         if (conceptual || draft.tier == DivineTier.DEMIGOD) {
-            DivineField(R.string.character_divine_domain, draft.dominio) { draft = draft.copy(dominio = it) }
-            DivineField(R.string.character_divine_posture, draft.postura) { draft = draft.copy(postura = it) }
-            DivineField(R.string.character_divine_thought, draft.linhaDePensamento) {
-                draft = draft.copy(linhaDePensamento = it)
-            }
-            DivineField(R.string.character_divine_tabu, draft.tabu) { draft = draft.copy(tabu = it) }
+            AscensionIdentityFields(draft = draft, onDraftChange = onDraftChange)
         }
         if (draft.tier == DivineTier.GREATER_GOD) {
             DivineField(R.string.character_divine_restriction, draft.materialRestrictionNote) {
-                draft = draft.copy(materialRestrictionNote = it)
+                onDraftChange(draft.copy(materialRestrictionNote = it))
             }
         }
         if (conceptual) {
-            Text(
-                stringResource(R.string.character_divine_powers_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(stringResource(R.string.character_divine_passives), style = MaterialTheme.typography.titleSmall)
-            draft.passiveCapabilities.forEach { passive ->
-                fun update(next: DivinePassiveCapability) {
-                    draft = draft.copy(
-                        passiveCapabilities = draft.passiveCapabilities.map {
-                            if (it.id == next.id) next else it
-                        },
-                    )
-                }
-                DivineField(R.string.character_divine_passive_name, passive.name) { update(passive.copy(name = it)) }
-                DivineField(R.string.character_divine_effect, passive.description) {
-                    update(passive.copy(description = it))
-                }
-                DivineAction(R.string.character_divine_remove_passive, "remove_passive_${passive.id}") {
-                    draft = draft.copy(passiveCapabilities = draft.passiveCapabilities.filterNot { it.id == passive.id })
-                }
-            }
-            DivineAction(R.string.character_divine_add_passive, "add_passive") {
-                draft = draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())
-            }
+            AscensionPassivesEditorSection(draft = draft, onDraftChange = onDraftChange)
         }
+    }
+}
+
+private fun canApplyAscension(
+    ascension: CharacterDivineAscension,
+    draft: CharacterDivineAscension,
+): Boolean {
+    val patronSatisfied = draft.tier != DivineTier.AVATAR || draft.patronDeityId.isNotBlank()
+    return DivineRules.validAscensionPillars(ascension, draft) &&
+        draft.tier.playableOnCharacterSheet &&
+        patronSatisfied
+}
+
+@Composable
+private fun AscensionPillarsEditorSection(
+    ascension: CharacterDivineAscension,
+    draft: CharacterDivineAscension,
+    onDraftChange: (CharacterDivineAscension) -> Unit,
+) {
+    val maximum = if (draft.tier == DivineTier.LESSER_GOD) 4 else 5
+    Column {
+        Text(stringResource(R.string.character_divine_pillar_range, maximum))
+        Text(stringResource(R.string.character_divine_pillar_budget, draft.pillars.totalPoints))
+        if (draft.tier == ascension.tier) {
+            Text(stringResource(R.string.character_divine_pillar_milestones_only))
+        }
+        SdoResponsiveGrid(DivinePillarKind.entries, maxColumns = 2) { pillar, modifier ->
+            SdoField(
+                label = pillar.label,
+                value = draft.pillars.get(pillar).toString(),
+                onValueChange = { input ->
+                    val parsed = input.toIntOrNull()
+                    if (input.isEmpty() || (parsed != null && parsed in 0..maximum)) {
+                        onDraftChange(draft.copy(pillars = draft.pillars.with(pillar, parsed ?: 0)))
+                    }
+                },
+                modifier = modifier.testTag("character_divine_edit_pillar_${pillar.name}"),
+                enabled = draft.tier != ascension.tier,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+        DivineField(R.string.character_divine_sanctuary, draft.santuario) {
+            onDraftChange(draft.copy(santuario = it))
+        }
+    }
+}
+
+@Composable
+private fun AscensionIdentityFields(
+    draft: CharacterDivineAscension,
+    onDraftChange: (CharacterDivineAscension) -> Unit,
+) {
+    Column {
+        DivineField(R.string.character_divine_domain, draft.dominio) { onDraftChange(draft.copy(dominio = it)) }
+        DivineField(R.string.character_divine_posture, draft.postura) { onDraftChange(draft.copy(postura = it)) }
+        DivineField(R.string.character_divine_thought, draft.linhaDePensamento) {
+            onDraftChange(draft.copy(linhaDePensamento = it))
+        }
+        DivineField(R.string.character_divine_tabu, draft.tabu) { onDraftChange(draft.copy(tabu = it)) }
+    }
+}
+
+@Composable
+private fun AscensionPassivesEditorSection(
+    draft: CharacterDivineAscension,
+    onDraftChange: (CharacterDivineAscension) -> Unit,
+) {
+    Column {
+        Text(
+            stringResource(R.string.character_divine_powers_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(stringResource(R.string.character_divine_passives), style = MaterialTheme.typography.titleSmall)
+        draft.passiveCapabilities.forEach { passive ->
+            AscensionPassiveEditorItem(
+                passive = passive,
+                onUpdate = { next ->
+                    val updated = draft.passiveCapabilities.map { if (it.id == next.id) next else it }
+                    onDraftChange(draft.copy(passiveCapabilities = updated))
+                },
+                onRemove = {
+                    val remaining = draft.passiveCapabilities.filterNot { it.id == passive.id }
+                    onDraftChange(draft.copy(passiveCapabilities = remaining))
+                },
+            )
+        }
+        DivineAction(R.string.character_divine_add_passive, "add_passive") {
+            onDraftChange(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability()))
+        }
+    }
+}
+
+@Composable
+private fun AscensionPassiveEditorItem(
+    passive: DivinePassiveCapability,
+    onUpdate: (DivinePassiveCapability) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column {
+        DivineField(R.string.character_divine_passive_name, passive.name) { onUpdate(passive.copy(name = it)) }
+        DivineField(R.string.character_divine_effect, passive.description) {
+            onUpdate(passive.copy(description = it))
+        }
+        DivineAction(R.string.character_divine_remove_passive, "remove_passive_${passive.id}", onClick = onRemove)
     }
 }
 
@@ -173,17 +249,17 @@ internal fun CharacterDivineMarkEditor(
     val title = if (existing == null) R.string.character_divine_add_mark else R.string.character_divine_edit_mark
     if (removing && existing != null) {
         DivineEditorDialog(
-            R.string.character_divine_remove_mark,
+            title = R.string.character_divine_remove_mark,
             onDismiss = { removing = false },
             onApply = { onRemove(existing.id) },
         ) { Text(stringResource(R.string.character_divine_remove_mark_confirm)) }
         return
     }
     DivineEditorDialog(
-        title,
-        onDismiss,
-        canApply = draft.deityId.isNotBlank() || draft.deityName.isNotBlank(),
+        title = title,
+        onDismiss = onDismiss,
         onApply = { onSave(draft) },
+        canApply = draft.deityId.isNotBlank() || draft.deityName.isNotBlank(),
     ) {
         DivineDeityPicker(
             title = R.string.character_divine_mark_deity,
@@ -231,40 +307,80 @@ internal fun CharacterCorruptionEditor(
     val projected = character.applyDivineCorruption(sourceTier, sourceId, delta).corruption.current
     val valid = raw != null && raw in 1..100
     DivineEditorDialog(
-        R.string.character_divine_resolve_corruption,
-        onDismiss,
-        valid,
+        title = R.string.character_divine_resolve_corruption,
+        onDismiss = onDismiss,
         onApply = { onChange { it.applyDivineCorruption(sourceTier, sourceId, delta) } },
+        canApply = valid,
     ) {
-        DivineChoices(
-            listOf(false, true),
-            purify,
-            { if (it) stringResource(R.string.character_divine_purify) else stringResource(R.string.character_divine_gain) },
-        ) {
-            purify = it
-            amount = (if (it) -DivineRules.DEFAULT_CORRUPTION_PURIFICATION else DivineRules.DEFAULT_CORRUPTION_GAIN).toString()
-        }
+        CorruptionModeChoices(
+            purify = purify,
+            onModeChange = { nextPurify ->
+                purify = nextPurify
+                amount = defaultCorruptionAmount(nextPurify)
+            },
+        )
         if (!purify) {
-            DivineDeityPicker(
-                title = R.string.character_divine_source,
-                selectedId = sourceId,
-                fallbackName = sourceName,
+            CorruptionSourcePicker(
+                sourceId = sourceId,
+                sourceName = sourceName,
+                sourceTier = sourceTier,
                 deities = deities,
-            ) { deity ->
-                sourceId = deity?.id.orEmpty()
-                sourceName = deity?.name.orEmpty()
-                sourceTier = deity?.tier
-            }
-            if (sourceId.isBlank()) {
-                DivineChoices(
-                    listOf(null) + DivineTier.entries,
-                    sourceTier,
-                    { it?.label ?: stringResource(R.string.character_divine_unknown_source) },
-                ) { sourceTier = it }
-            }
+                onSelectDeity = { deity ->
+                    sourceId = deity?.id.orEmpty()
+                    sourceName = deity?.name.orEmpty()
+                    sourceTier = deity?.tier
+                },
+                onSelectTier = { sourceTier = it },
+            )
         }
         DivineNumberField(R.string.character_divine_amount, amount, maximum = 100) { amount = it }
-        if (valid) Text(stringResource(R.string.character_divine_corruption_preview, character.corruption.current, projected))
+        if (valid) {
+            Text(stringResource(R.string.character_divine_corruption_preview, character.corruption.current, projected))
+        }
+    }
+}
+
+private fun defaultCorruptionAmount(purify: Boolean): String =
+    (if (purify) -DivineRules.DEFAULT_CORRUPTION_PURIFICATION else DivineRules.DEFAULT_CORRUPTION_GAIN).toString()
+
+@Composable
+private fun CorruptionModeChoices(
+    purify: Boolean,
+    onModeChange: (Boolean) -> Unit,
+) {
+    DivineChoices(
+        values = listOf(false, true),
+        selected = purify,
+        label = { if (it) stringResource(R.string.character_divine_purify) else stringResource(R.string.character_divine_gain) },
+        onSelect = onModeChange,
+    )
+}
+
+@Composable
+private fun CorruptionSourcePicker(
+    sourceId: String,
+    sourceName: String,
+    sourceTier: DivineTier?,
+    deities: List<DeityOption>,
+    onSelectDeity: (DeityOption?) -> Unit,
+    onSelectTier: (DivineTier?) -> Unit,
+) {
+    Column {
+        DivineDeityPicker(
+            title = R.string.character_divine_source,
+            selectedId = sourceId,
+            fallbackName = sourceName,
+            deities = deities,
+            onSelect = onSelectDeity,
+        )
+        if (sourceId.isBlank()) {
+            DivineChoices(
+                values = listOf(null) + DivineTier.entries,
+                selected = sourceTier,
+                label = { it?.label ?: stringResource(R.string.character_divine_unknown_source) },
+                onSelect = onSelectTier,
+            )
+        }
     }
 }
 
@@ -277,7 +393,6 @@ private fun DivineDeityPicker(
     onSelect: (DeityOption?) -> Unit,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     val selected = deities.firstOrNull { it.id == selectedId }
     val currentLabel = selected?.name
         ?: fallbackName.takeIf(String::isNotBlank)
@@ -296,78 +411,128 @@ private fun DivineDeityPicker(
     }
 
     if (choosing) {
-        val trimmed = query.trim()
-        val filtered = deities.filter {
-            trimmed.isEmpty() ||
-                it.name.contains(trimmed, ignoreCase = true) ||
-                it.subtitle.contains(trimmed, ignoreCase = true)
-        }
-        AlertDialog(
-            onDismissRequest = { choosing = false; query = "" },
-            title = { Text(stringResource(title).uppercase()) },
-            text = {
-                Column {
-                    HudTextField(
-                        label = stringResource(R.string.race_picker_search),
-                        value = query,
-                        modifier = Modifier.fillMaxWidth(),
-                        onValue = { query = it },
-                    )
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(top = 8.dp),
-                    ) {
-                        item(key = "none") {
-                            SdoInsetCard(
-                                modifier = Modifier
-                                    .padding(vertical = 3.dp)
-                                    .heightIn(min = 48.dp)
-                                    .selectable(selected = selectedId.isBlank(), role = Role.RadioButton) {
-                                        onSelect(null)
-                                        choosing = false
-                                        query = ""
-                                    },
-                                accent = if (selectedId.isBlank()) DivinePinkAccent else MaterialTheme.colorScheme.outlineVariant,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(R.string.character_divine_no_deity), Modifier.weight(1f))
-                                    SdoRadioButton(selected = selectedId.isBlank(), onClick = null)
-                                }
-                            }
-                        }
-                        items(filtered, key = DeityOption::id) { option ->
-                            val isSelected = option.id == selectedId
-                            SdoInsetCard(
-                                modifier = Modifier
-                                    .padding(vertical = 3.dp)
-                                    .heightIn(min = 48.dp)
-                                    .selectable(selected = isSelected, role = Role.RadioButton) {
-                                        onSelect(option)
-                                        choosing = false
-                                        query = ""
-                                    },
-                                accent = if (isSelected) DivinePinkAccent else MaterialTheme.colorScheme.outlineVariant,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(option.name)
-                                        SdoMetadataText(
-                                            option.subtitle,
-                                            color = if (option.isCampaignCharacter) DivinePinkAccent else MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
-                                    SdoRadioButton(selected = isSelected, onClick = null)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                SdoTextButton(onClick = { choosing = false; query = "" }) {
-                    Text(stringResource(R.string.character_divine_cancel))
-                }
+        DivineDeityPickerDialog(
+            title = title,
+            selectedId = selectedId,
+            deities = deities,
+            onDismiss = { choosing = false },
+            onSelect = { option ->
+                onSelect(option)
+                choosing = false
             },
         )
+    }
+}
+
+@Composable
+private fun DivineDeityPickerDialog(
+    title: Int,
+    selectedId: String,
+    deities: List<DeityOption>,
+    onDismiss: () -> Unit,
+    onSelect: (DeityOption?) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = filterDeityOptions(deities, query)
+    val dismissDialog = {
+        query = ""
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = dismissDialog,
+        title = { Text(stringResource(title).uppercase()) },
+        text = {
+            Column {
+                HudTextField(
+                    label = stringResource(R.string.race_picker_search),
+                    value = query,
+                    modifier = Modifier.fillMaxWidth(),
+                    onValue = { query = it },
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(top = 8.dp),
+                ) {
+                    item(key = "none") {
+                        DeityPickerNoneRow(
+                            selected = selectedId.isBlank(),
+                            onClick = {
+                                query = ""
+                                onSelect(null)
+                            },
+                        )
+                    }
+                    items(filtered, key = DeityOption::id) { option ->
+                        DeityPickerOptionRow(
+                            option = option,
+                            selected = option.id == selectedId,
+                            onClick = {
+                                query = ""
+                                onSelect(option)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            SdoTextButton(onClick = dismissDialog) {
+                Text(stringResource(R.string.character_divine_cancel))
+            }
+        },
+    )
+}
+
+private fun filterDeityOptions(deities: List<DeityOption>, query: String): List<DeityOption> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return deities
+    return deities.filter {
+        it.name.contains(trimmed, ignoreCase = true) ||
+            it.subtitle.contains(trimmed, ignoreCase = true)
+    }
+}
+
+@Composable
+private fun DeityPickerNoneRow(
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    SdoInsetCard(
+        modifier = Modifier
+            .padding(vertical = 3.dp)
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        accent = if (selected) DivinePinkAccent else MaterialTheme.colorScheme.outlineVariant,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.character_divine_no_deity), Modifier.weight(1f))
+            SdoRadioButton(selected = selected, onClick = null)
+        }
+    }
+}
+
+@Composable
+private fun DeityPickerOptionRow(
+    option: DeityOption,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    SdoInsetCard(
+        modifier = Modifier
+            .padding(vertical = 3.dp)
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        accent = if (selected) DivinePinkAccent else MaterialTheme.colorScheme.outlineVariant,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(option.name)
+                SdoMetadataText(
+                    option.subtitle,
+                    color = if (option.isCampaignCharacter) DivinePinkAccent else MaterialTheme.colorScheme.secondary,
+                )
+            }
+            SdoRadioButton(selected = selected, onClick = null)
+        }
     }
 }
 

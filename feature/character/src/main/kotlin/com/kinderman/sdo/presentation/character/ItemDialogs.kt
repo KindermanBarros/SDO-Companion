@@ -57,15 +57,7 @@ internal fun EquipmentGlossaryDialog(
         EquipmentGlossary.entries.filter { it.section == section }.map { it.group }.distinct().sorted()
     }
     val filtered = remember(query, section, group) {
-        val needle = query.trim()
-        EquipmentGlossary.entries.filter { entry ->
-            entry.section == section &&
-                (group == "Todos" || entry.group == group) &&
-                (needle.isEmpty() ||
-                    entry.term.contains(needle, ignoreCase = true) ||
-                    entry.group.contains(needle, ignoreCase = true) ||
-                    entry.definition.contains(needle, ignoreCase = true))
-        }.sortedWith(compareBy({ it.group }, { it.term }))
+        filterGlossaryEntries(query, section, group)
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -98,68 +90,112 @@ internal fun EquipmentGlossaryDialog(
                     SdoTextButton(onClick = onDismiss) { Text("FECHAR") }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HudTextField("Buscar termo, item ou material", query) { query = it }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        sections.forEach { sec ->
-                            SdoFilterChip(
-                                label = sec,
-                                selected = section == sec,
-                                onClick = {
-                                    section = sec
-                                    group = "Todos"
-                                },
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SdoFilterChip(
-                            label = "Todos",
-                            selected = group == "Todos",
-                            onClick = { group = "Todos" },
-                        )
-                        groups.forEach { grp ->
-                            SdoFilterChip(
-                                label = grp,
-                                selected = group == grp,
-                                onClick = { group = if (group == grp) "Todos" else grp },
-                            )
-                        }
-                    }
-                    SdoMetadataText(
-                        text = "RESULTADOS // ${filtered.size}",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
+                GlossaryFilterHeader(
+                    query = query,
+                    section = section,
+                    group = group,
+                    sections = sections,
+                    groups = groups,
+                    resultCount = filtered.size,
+                    onQueryChange = { query = it },
+                    onSectionChange = { sec ->
+                        section = sec
+                        group = "Todos"
+                    },
+                    onGroupChange = { group = it },
+                )
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(filtered, key = { index, entry -> "${entry.section}:${entry.group}:${entry.referenceId}:${entry.term}:$index" }) { _, entry ->
-                        SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 4.dp) {
-                            Text(entry.term, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-                            SdoMetadataText(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                            Text(entry.definition, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            if (onUse != null && entry.referenceId.isNotBlank()) {
-                                SdoTextButton(onClick = { onUse(entry) }) { Text("USAR COMO BASE") }
-                            }
-                        }
+                        GlossaryEntryCard(entry = entry, onUse = onUse)
                     }
                 }
             }
+        }
+    }
+}
+
+private fun filterGlossaryEntries(query: String, section: String, group: String): List<GlossaryEntry> {
+    val needle = query.trim()
+    return EquipmentGlossary.entries.filter { entry ->
+        val matchesSection = entry.section == section
+        val matchesGroup = group == "Todos" || entry.group == group
+        val matchesQuery = needle.isEmpty() ||
+            listOf(entry.term, entry.group, entry.definition).any { it.contains(needle, ignoreCase = true) }
+        matchesSection && matchesGroup && matchesQuery
+    }.sortedWith(compareBy({ it.group }, { it.term }))
+}
+
+@Composable
+private fun GlossaryFilterHeader(
+    query: String,
+    section: String,
+    group: String,
+    sections: List<String>,
+    groups: List<String>,
+    resultCount: Int,
+    onQueryChange: (String) -> Unit,
+    onSectionChange: (String) -> Unit,
+    onGroupChange: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HudTextField("Buscar termo, item ou material", query, onValue = onQueryChange)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            sections.forEach { sec ->
+                SdoFilterChip(
+                    label = sec,
+                    selected = section == sec,
+                    onClick = { onSectionChange(sec) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SdoFilterChip(
+                label = "Todos",
+                selected = group == "Todos",
+                onClick = { onGroupChange("Todos") },
+            )
+            groups.forEach { grp ->
+                SdoFilterChip(
+                    label = grp,
+                    selected = group == grp,
+                    onClick = { onGroupChange(if (group == grp) "Todos" else grp) },
+                )
+            }
+        }
+        SdoMetadataText(
+            text = "RESULTADOS // $resultCount",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+@Composable
+private fun GlossaryEntryCard(
+    entry: GlossaryEntry,
+    onUse: ((GlossaryEntry) -> Unit)?,
+) {
+    SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 4.dp) {
+        Text(entry.term, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+        SdoMetadataText(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        Text(entry.definition, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (onUse != null && entry.referenceId.isNotBlank()) {
+            SdoTextButton(onClick = { onUse(entry) }) { Text("USAR COMO BASE") }
         }
     }
 }
@@ -181,34 +217,54 @@ internal fun EquipmentPickerDialog(
         title = { Text("EQUIPAR // ${regionName.uppercase()}") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                if (orderedInventory.isEmpty()) Text("Nenhum item equipável nesta região.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (orderedInventory.isEmpty()) {
+                    Text("Nenhum item equipável nesta região.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 orderedInventory.forEach { item ->
-                    val checked = item.id in selected
-                    val compatible = item.matchesRegion(regionName)
-                    Row(
-                        Modifier.fillMaxWidth().sdoClickable(enabled = compatible) {
-                            selected = toggleEquipment(selected, item, inventory)
-                        }.padding(vertical = 6.dp),
-                    ) {
-                        Checkbox(checked, enabled = compatible, onCheckedChange = { value ->
+                    EquipmentPickerRow(
+                        item = item,
+                        regionName = regionName,
+                        checked = item.id in selected,
+                        onToggle = { selected = toggleEquipment(selected, item, inventory) },
+                        onCheckChange = { value ->
                             selected = if (value) toggleEquipment(selected, item, inventory) else selected - item.id
-                        })
-                        Column(Modifier.padding(top = 8.dp)) {
-                            Text(item.name.ifBlank { "Item sem nome" }, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                "PG ${item.pg} // PL ${item.pl}${item.region.takeIf(String::isNotBlank)?.let { " // $it" }.orEmpty()}${if (compatible) " // COMPATÍVEL" else ""}",
-                                color = if (compatible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        },
+                    )
                 }
             }
         },
         confirmButton = { SdoTextButton(onClick = { onConfirm(selected) }) { Text("APLICAR") } },
         dismissButton = { SdoTextButton(onClick = onDismiss) { Text("CANCELAR") } },
     )
+}
+
+@Composable
+private fun EquipmentPickerRow(
+    item: InventoryItem,
+    regionName: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    onCheckChange: (Boolean) -> Unit,
+) {
+    val compatible = item.matchesRegion(regionName)
+    val regionSuffix = item.region.takeIf(String::isNotBlank)?.let { " // $it" }.orEmpty()
+    val compatibleSuffix = if (compatible) " // COMPATÍVEL" else ""
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().sdoClickable(enabled = compatible, onClick = onToggle).padding(vertical = 6.dp),
+        ) {
+            Checkbox(checked, enabled = compatible, onCheckedChange = onCheckChange)
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(item.name.ifBlank { "Item sem nome" }, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "PG ${item.pg} // PL ${item.pl}$regionSuffix$compatibleSuffix",
+                    color = if (compatible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
 }
 
 internal fun InventoryItem.matchesEquipmentRegion(bodyRegionName: String): Boolean {

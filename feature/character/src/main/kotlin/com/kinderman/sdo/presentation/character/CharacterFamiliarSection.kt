@@ -225,50 +225,16 @@ internal fun CharacterFamiliarSection(
             FamiliarCard(
                 familiar = familiar,
                 editable = editable,
-                onUpdate = { updated ->
-                    onChange(
-                        character.copy(
-                            familiars = character.familiars.mapIndexed { i, current ->
-                                if (i == index) updated else current
-                            },
-                        ),
-                    )
-                },
-                onDelete = {
-                    onChange(
-                        character.copy(
-                            familiars = character.familiars.filterIndexed { i, _ -> i != index },
-                        ),
-                    )
-                },
+                onUpdate = { updated -> onChange(character.withUpdatedFamiliar(index, updated)) },
+                onDelete = { onChange(character.withRemovedFamiliar(index)) },
             )
         }
 
         if (editable) {
-            SdoResponsiveGrid(
-                items = listOf("preset", "custom"),
-                minItemWidth = 156.dp,
-            ) { action, modifier ->
-                if (action == "preset") {
-                    SdoButton(
-                        onClick = { showPresetsDialog = true },
-                        modifier = modifier,
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Adicionar do catálogo")
-                    }
-                } else {
-                    SdoOutlinedButton(
-                        onClick = { showCustomDialog = true },
-                        modifier = modifier,
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Criar familiar")
-                    }
-                }
-            }
+            FamiliarActionButtons(
+                onOpenPresets = { showPresetsDialog = true },
+                onOpenCustom = { showCustomDialog = true },
+            )
         }
     }
 
@@ -297,7 +263,39 @@ internal fun CharacterFamiliarSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun Character.withUpdatedFamiliar(index: Int, updated: CharacterFamiliar): Character = copy(
+    familiars = familiars.mapIndexed { i, current -> if (i == index) updated else current },
+)
+
+private fun Character.withRemovedFamiliar(index: Int): Character = copy(
+    familiars = familiars.filterIndexed { i, _ -> i != index },
+)
+
+@Composable
+private fun FamiliarActionButtons(
+    onOpenPresets: () -> Unit,
+    onOpenCustom: () -> Unit,
+) {
+    SdoResponsiveGrid(
+        items = listOf("preset", "custom"),
+        minItemWidth = 156.dp,
+    ) { action, modifier ->
+        if (action == "preset") {
+            SdoButton(onClick = onOpenPresets, modifier = modifier) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Adicionar do catálogo")
+            }
+        } else {
+            SdoOutlinedButton(onClick = onOpenCustom, modifier = modifier) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Criar familiar")
+            }
+        }
+    }
+}
+
 @Composable
 private fun FamiliarCard(
     familiar: CharacterFamiliar,
@@ -308,83 +306,109 @@ private fun FamiliarCard(
     var editing by rememberSaveable(familiar.id) { mutableStateOf(false) }
 
     SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 10.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TelemetryTag(familiar.rarity.label.uppercase(), MaterialTheme.colorScheme.primary)
-                    if (familiar.size.isNotBlank()) {
-                        TelemetryTag(familiar.size.uppercase(), MaterialTheme.colorScheme.secondary)
-                    }
-                    if (familiar.species.isNotBlank()) {
-                        TelemetryTag(familiar.species.uppercase())
-                    }
-                }
-                SdoCardTitle(
-                    familiar.name.ifBlank { "Familiar sem nome" },
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (editable) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CompactEditToggleButton(editing = editing, enabled = editable, onClick = { editing = !editing })
-                    SdoIconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Remover familiar",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        }
+        FamiliarCardHeader(
+            familiar = familiar,
+            editable = editable,
+            editing = editing,
+            onToggleEdit = { editing = !editing },
+            onDelete = onDelete,
+        )
 
         if (!editing || !editable) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (familiar.movement.isNotBlank()) {
-                    TelemetryTag("MOV ${familiar.movement}")
-                }
-                TelemetryTag("PV ${familiar.hp}/${familiar.maxHp}", MaterialTheme.colorScheme.tertiary)
-                TelemetryTag("PG ${familiar.generalProtection}")
-            }
-            if (familiar.senses.isNotBlank()) {
-                SdoMetadataText("SENTIDOS: ${familiar.senses}", color = MaterialTheme.colorScheme.secondary)
-            }
-            if (familiar.specialTrait.isNotBlank()) {
-                Text(
-                    text = familiar.specialTrait,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (familiar.attack.isNotBlank() && familiar.attack != "—") {
-                SdoMetadataText("ATAQUE: ${familiar.attack}", color = MaterialTheme.colorScheme.primary)
-            }
-            if (familiar.notes.isNotBlank()) {
-                Text(
-                    text = familiar.notes,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            FamiliarSummaryContent(familiar = familiar)
         } else {
             FamiliarEditorFields(
                 familiar = familiar,
                 enabled = editable,
                 onUpdate = onUpdate,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FamiliarCardHeader(
+    familiar: CharacterFamiliar,
+    editable: Boolean,
+    editing: Boolean,
+    onToggleEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TelemetryTag(familiar.rarity.label.uppercase(), MaterialTheme.colorScheme.primary)
+                if (familiar.size.isNotBlank()) {
+                    TelemetryTag(familiar.size.uppercase(), MaterialTheme.colorScheme.secondary)
+                }
+                if (familiar.species.isNotBlank()) {
+                    TelemetryTag(familiar.species.uppercase())
+                }
+            }
+            SdoCardTitle(
+                familiar.name.ifBlank { "Familiar sem nome" },
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (editable) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompactEditToggleButton(editing = editing, enabled = editable, onClick = onToggleEdit)
+                SdoIconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Remover familiar",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FamiliarSummaryContent(familiar: CharacterFamiliar) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (familiar.movement.isNotBlank()) {
+                TelemetryTag("MOV ${familiar.movement}")
+            }
+            TelemetryTag("PV ${familiar.hp}/${familiar.maxHp}", MaterialTheme.colorScheme.tertiary)
+            TelemetryTag("PG ${familiar.generalProtection}")
+        }
+        if (familiar.senses.isNotBlank()) {
+            SdoMetadataText("SENTIDOS: ${familiar.senses}", color = MaterialTheme.colorScheme.secondary)
+        }
+        if (familiar.specialTrait.isNotBlank()) {
+            Text(
+                text = familiar.specialTrait,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (familiar.attack.isNotBlank() && familiar.attack != "—") {
+            SdoMetadataText("ATAQUE: ${familiar.attack}", color = MaterialTheme.colorScheme.primary)
+        }
+        if (familiar.notes.isNotBlank()) {
+            Text(
+                text = familiar.notes,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

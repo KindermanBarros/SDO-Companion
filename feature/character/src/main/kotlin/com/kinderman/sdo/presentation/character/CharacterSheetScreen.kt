@@ -85,12 +85,6 @@ fun CharacterSheetScreen(
     character: Character?,
     session: UserSession?,
     catalog: List<CatalogEntry>,
-    characters: List<Character> = emptyList(),
-    loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
-    readOnly: Boolean = false,
-    saveError: String? = null,
-    isCampaignHistorian: Boolean = false,
-    isCampaignResponsible: Boolean = false,
     snackbarHost: @Composable () -> Unit,
     onBack: () -> Unit,
     onClose: (Character) -> Unit,
@@ -100,18 +94,82 @@ fun CharacterSheetScreen(
     onPlayerLock: (Character, Boolean) -> Unit,
     onHistorianLock: (Character, Boolean) -> Unit,
     onDelete: (Character) -> Unit,
+    modifier: Modifier = Modifier,
+    characters: List<Character> = emptyList(),
+    loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
+    readOnly: Boolean = false,
+    saveError: String? = null,
+    isCampaignHistorian: Boolean = false,
+    isCampaignResponsible: Boolean = false,
     onOpenJournal: (() -> Unit)? = null,
     fieldPresence: Map<String, String> = emptyMap(),
     onFieldFocus: (String, Boolean) -> Unit = { _, _ -> },
     onImportAchievementIcon: (android.net.Uri, (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) -> Unit = { _, _ -> },
 ) {
     if (character == null || session == null) {
-        MissingCharacterState(sessionAvailable = session != null, snackbarHost = snackbarHost, onBack = onBack)
+        MissingCharacterState(
+            sessionAvailable = session != null,
+            snackbarHost = snackbarHost,
+            onBack = onBack,
+            modifier = modifier,
+        )
         return
     }
-    val draft = viewModel(key = "sheet-draft:${session.uid}:${character.id}") {
+    CharacterSheetContent(
+        character = character,
+        session = session,
+        catalog = catalog,
+        snackbarHost = snackbarHost,
+        onClose = onClose,
+        onOpenSession = onOpenSession,
+        onSave = onSave,
+        onAutosave = onAutosave,
+        onPlayerLock = onPlayerLock,
+        onHistorianLock = onHistorianLock,
+        onDelete = onDelete,
+        modifier = modifier,
+        characters = characters,
+        loadDeityDetail = loadDeityDetail,
+        readOnly = readOnly,
+        saveError = saveError,
+        isCampaignHistorian = isCampaignHistorian,
+        isCampaignResponsible = isCampaignResponsible,
+        onOpenJournal = onOpenJournal,
+        fieldPresence = fieldPresence,
+        onFieldFocus = onFieldFocus,
+        onImportAchievementIcon = onImportAchievementIcon,
+    )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CharacterSheetContent(
+    character: Character,
+    session: UserSession,
+    catalog: List<CatalogEntry>,
+    snackbarHost: @Composable () -> Unit,
+    onClose: (Character) -> Unit,
+    onOpenSession: (String) -> Unit,
+    onSave: (Character) -> Unit,
+    onAutosave: (Character) -> Unit,
+    onPlayerLock: (Character, Boolean) -> Unit,
+    onHistorianLock: (Character, Boolean) -> Unit,
+    onDelete: (Character) -> Unit,
+    modifier: Modifier = Modifier,
+    characters: List<Character> = emptyList(),
+    loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
+    readOnly: Boolean = false,
+    saveError: String? = null,
+    isCampaignHistorian: Boolean = false,
+    isCampaignResponsible: Boolean = false,
+    onOpenJournal: (() -> Unit)? = null,
+    fieldPresence: Map<String, String> = emptyMap(),
+    onFieldFocus: (String, Boolean) -> Unit = { _, _ -> },
+    onImportAchievementIcon: (android.net.Uri, (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) -> Unit = { _, _ -> },
+    draft: CharacterSheetDraftViewModel = viewModel(key = "sheet-draft:${session.uid}:${character.id}") {
         CharacterSheetDraftViewModel(character)
-    }
+    },
+) {
     var current by draft.current
     val patronPresenca = rememberPatronPresence(
         current = current,
@@ -125,9 +183,8 @@ fun CharacterSheetScreen(
     var showPhotoPicker by rememberSaveable(character.id) { mutableStateOf(false) }
     val undoSnackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(character) {
-        draft.accept(character)
-    }
+    LaunchedEffect(character) { draft.accept(character) }
+
     val editable = !readOnly && CharacterAccessPolicy.canEdit(session, current, isCampaignHistorian)
     // Ownership survives campaign archive/locks: the owner can always remove their own sheet.
     val canDelete = CharacterAccessPolicy.canDelete(session, current, isCampaignHistorian)
@@ -140,41 +197,19 @@ fun CharacterSheetScreen(
         focusManager.clearFocus()
     }
     val canLeaveCreation = !current.isInCreation || CharacterCreation.validateStep(1, current).isEmpty()
-    val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
-    BackHandler {
+    val closeIfAllowed: () -> Unit = {
         flushFocusedEdits()
-        if (!current.isInCreation || CharacterCreation.validateStep(1, current).isEmpty()) {
-            onClose(current)
-        }
+        if (canLeaveCreation) onClose(current)
     }
+    BackHandler(onBack = closeIfAllowed)
 
-    val changeCharacter: (Character) -> Unit = { changed ->
-        if (editable) {
-            val before = current
-            val removedItems = before.inventory.filter { previous -> changed.inventory.none { it.id == previous.id } }
-            val draftState = changed.copy(updatedAt = maxOf(System.currentTimeMillis(), before.updatedAt + 1), dirty = true)
-            draft.recordEdit(before, draftState)
-            onAutosave(draftState)
-            if (removedItems.isNotEmpty()) scope.launch {
-                val result = undoSnackbar.showSnackbar(
-                    message = if (removedItems.size == 1) "${removedItems.single().name.ifBlank { "Item" }} removido" else "Itens removidos",
-                    actionLabel = "DESFAZER",
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    val latest = current
-                    val restored = if (latest.updatedAt == draftState.updatedAt) {
-                        before
-                    } else {
-                        latest.copy(inventory = (latest.inventory + removedItems).distinctBy { it.id })
-                    }.copy(updatedAt = maxOf(System.currentTimeMillis(), latest.updatedAt + 1), dirty = true)
-                    current = restored
-                    onAutosave(restored)
-                }
-            }
-        }
-    }
+    val changeCharacter = createCharacterChangeHandler(
+        editable = editable,
+        draft = draft,
+        undoSnackbar = undoSnackbar,
+        scope = scope,
+        onAutosave = onAutosave,
+    )
 
     if (confirmDelete) {
         DeleteCharacterDialog(
@@ -186,19 +221,23 @@ fun CharacterSheetScreen(
             },
         )
     }
-
     if (confirmHeritageReset) {
         ReopenHeritageDialog(
             onDismiss = { confirmHeritageReset = false },
             onConfirm = {
                 confirmHeritageReset = false
-                val reopened = CharacterCreation.reopenHeritage(current).copy(
-                    updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
-                    dirty = true,
-                )
+                val reopened = CharacterCreation.reopenHeritage(current).withNextEditTimestamp(current.updatedAt)
                 current = reopened
                 onAutosave(reopened)
             },
+        )
+    }
+    if (showPhotoPicker && editable) {
+        CharacterPhotoPickerDialog(
+            character = current,
+            enabled = editable,
+            onPhotoChange = { changeCharacter(current.copy(photoUri = it)) },
+            onDismiss = { showPhotoPicker = false },
         )
     }
 
@@ -211,7 +250,7 @@ fun CharacterSheetScreen(
             commitOnBlur = !current.isInCreation,
         ),
     ) {
-        HudBackground {
+        HudBackground(modifier = modifier) {
             Scaffold(
                 containerColor = Color.Transparent,
                 snackbarHost = {
@@ -221,173 +260,51 @@ fun CharacterSheetScreen(
                     }
                 },
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                AdaptiveSingleLineText(
-                                    current.name.uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    minimumSize = 9.sp,
-                                )
-                                AdaptiveSingleLineText(
-                                    text = when {
-                                        readOnly -> "Campanha arquivada · somente leitura"
-                                        session.isAdmin -> "Acesso administrativo"
-                                        isCampaignHistorian -> "Acesso da Mestre"
-                                        current.lockType == CharacterLock.HISTORIAN -> "Ficha bloqueada pela Mestre"
-                                        current.lockType == CharacterLock.PLAYER -> "Ficha com bloqueio pessoal"
-                                        else -> "Ficha editável"
-                                    },
-                                    color = if (readOnly || current.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    minimumSize = 8.sp,
-                                )
+                    CharacterSheetTopBar(
+                        current = current,
+                        session = session,
+                        readOnly = readOnly,
+                        editable = editable,
+                        isCampaignHistorian = isCampaignHistorian,
+                        canDelete = canDelete,
+                        canChangePlayerLock = canChangePlayerLock,
+                        canLeaveCreation = canLeaveCreation,
+                        undoCount = draft.undoCount.value,
+                        onNavigateBack = closeIfAllowed,
+                        onOpenSession = {
+                            flushFocusedEdits()
+                            onOpenSession(current.id)
+                        },
+                        onOpenJournal = onOpenJournal?.let { open ->
+                            {
+                                flushFocusedEdits()
+                                open()
                             }
                         },
-                        navigationIcon = {
-                            SdoIconButton(
-                                onClick = {
-                                    flushFocusedEdits()
-                                    if (!current.isInCreation || CharacterCreation.validateStep(1, current).isEmpty()) {
-                                        onClose(current)
-                                    }
-                                },
-                                enabled = canLeaveCreation,
-                            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
+                        onUndo = {
+                            flushFocusedEdits()
+                            draft.undo()?.let(onAutosave)
                         },
-                        actions = {
-                            var overflowExpanded by remember { mutableStateOf(false) }
-                            val hasAdminReset = session.isAdmin && !readOnly && !current.isInCreation
-                            val hasHistorianLock = !readOnly && CharacterAccessPolicy.canChangeHistorianLock(session, isCampaignHistorian)
-                            val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock || canDelete
-
-                            SdoIconButton({
-                                flushFocusedEdits()
-                                onOpenSession(current.id)
-                            }) {
-                                Icon(Icons.Default.PlayCircle, "Abrir modo sessão", tint = MaterialTheme.colorScheme.secondary)
-                            }
-                            if (onOpenJournal != null) SdoIconButton({
-                                flushFocusedEdits()
-                                onOpenJournal()
-                            }) {
-                                Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
-                            }
-                            if (editable) SdoIconButton(
-                                onClick = {
-                                    flushFocusedEdits()
-                                    draft.undo()?.let(onAutosave)
-                                },
-                                enabled = draft.undoCount.value > 0,
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Undo,
-                                    "Desfazer (${draft.undoCount.value})",
-                                    tint = if (draft.undoCount.value > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
-                                )
-                            }
-                            if (editable) SdoIconButton({
-                                flushFocusedEdits()
-                                onSave(current)
-                            }) {
-                                Icon(Icons.Default.Save, "Salvar", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            if (hasOverflow) {
-                                Box {
-                                    SdoIconButton({ overflowExpanded = true }) {
-                                        Icon(Icons.Default.MoreVert, "Mais opções", tint = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                    DropdownMenu(
-                                        expanded = overflowExpanded,
-                                        onDismissRequest = { overflowExpanded = false },
-                                    ) {
-                                        if (hasAdminReset) {
-                                            DropdownMenuItem(
-                                                text = { Text("Reabrir escolha secreta de 30 PH") },
-                                                leadingIcon = { Icon(Icons.Default.Refresh, null, tint = MaterialTheme.colorScheme.secondary) },
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    confirmHeritageReset = true
-                                                },
-                                            )
-                                        }
-                                        if (hasHistorianLock) {
-                                            DropdownMenuItem(
-                                                text = { Text(if (current.lockType == CharacterLock.HISTORIAN) "Remover bloqueio do historiador" else "Aplicar bloqueio do historiador") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        if (current.lockType == CharacterLock.HISTORIAN) Icons.Default.LockOpen else Icons.Default.Lock,
-                                                        null,
-                                                        tint = if (current.lockType == CharacterLock.HISTORIAN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    onHistorianLock(current, current.lockType != CharacterLock.HISTORIAN)
-                                                },
-                                            )
-                                        } else if (canChangePlayerLock) {
-                                            DropdownMenuItem(
-                                                text = { Text(if (current.lockType == CharacterLock.PLAYER) "Remover meu bloqueio" else "Impedir que eu apague esta ficha") },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        if (current.lockType == CharacterLock.PLAYER) Icons.Default.LockOpen else Icons.Default.Lock,
-                                                        null,
-                                                        tint = if (current.lockType == CharacterLock.PLAYER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    onPlayerLock(current, current.lockType != CharacterLock.PLAYER)
-                                                },
-                                            )
-                                        }
-                                        if (canDelete) {
-                                            DropdownMenuItem(
-                                                text = { Text("Remover personagem", color = MaterialTheme.colorScheme.error) },
-                                                leadingIcon = { Icon(Icons.Default.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    confirmDelete = true
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        onSave = {
+                            flushFocusedEdits()
+                            onSave(current)
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                        ),
+                        onReopenHeritage = { confirmHeritageReset = true },
+                        onHistorianLock = { onHistorianLock(current, current.lockType != CharacterLock.HISTORIAN) },
+                        onPlayerLock = { onPlayerLock(current, current.lockType != CharacterLock.PLAYER) },
+                        onRequestDelete = { confirmDelete = true },
                     )
                 },
             ) { padding ->
-                if (current.isInCreation) CharacterCreationWizard(
-                    character = current,
-                    catalog = catalog,
-                    enabled = editable,
-                    onChange = changeCharacter,
-                    modifier = Modifier.padding(padding),
-                    onOpenPhotoPicker = { if (editable) showPhotoPicker = true },
-                ) else if (current.hasPendingDivinePromotion) DivineAscensionWizard(
-                    character = current,
-                    enabled = editable,
-                    canCancelPromotion = editable &&
-                        CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible),
-                    onChange = changeCharacter,
-                    modifier = Modifier.padding(padding).fillMaxSize(),
-                ) else CharacterSheetPager(
-                    patronPresenca = patronPresenca,
-                    character = current,
-                    characters = characters,
-                    saveError = saveError,
-                    canChangeAscension = editable &&
-                        CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible),
+                CharacterSheetBody(
+                    current = current,
                     session = session,
                     catalog = catalog,
+                    characters = characters,
+                    patronPresenca = patronPresenca,
+                    saveError = saveError,
                     editable = editable,
+                    isCampaignResponsible = isCampaignResponsible,
                     onChange = changeCharacter,
                     onOpenPhotoPicker = { if (editable) showPhotoPicker = true },
                     onImportAchievementIcon = onImportAchievementIcon,
@@ -396,23 +313,378 @@ fun CharacterSheetScreen(
             }
         }
     }
-    if (showPhotoPicker && editable) {
-        AlertDialog(
-            onDismissRequest = { showPhotoPicker = false },
-            title = { Text("IMAGEM DO PERSONAGEM") },
-            text = {
-                com.kinderman.sdo.ui.SdoCharacterPhotoPicker(
-                    photoUri = current.photoUri,
-                    name = current.name,
-                    enabled = editable,
-                    onPhotoChange = { changeCharacter(current.copy(photoUri = it)) },
+}
+
+private fun createCharacterChangeHandler(
+    editable: Boolean,
+    draft: CharacterSheetDraftViewModel,
+    undoSnackbar: SnackbarHostState,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onAutosave: (Character) -> Unit,
+): (Character) -> Unit = { changed ->
+    if (editable) {
+        val before = draft.current.value
+        val removedItems = findRemovedInventoryItems(before, changed)
+        val draftState = changed.withNextEditTimestamp(before.updatedAt)
+        draft.recordEdit(before, draftState)
+        onAutosave(draftState)
+        if (removedItems.isNotEmpty()) {
+            scope.launch {
+                val restored = promptUndoInventoryRemoval(
+                    snackbarHostState = undoSnackbar,
+                    removedItems = removedItems,
+                    before = before,
+                    draftState = draftState,
+                    latestCharacter = { draft.current.value },
                 )
-            },
-            confirmButton = {
-                SdoTextButton(onClick = { showPhotoPicker = false }) { Text("CONCLUIR") }
-            },
+                if (restored != null) {
+                    draft.current.value = restored
+                    onAutosave(restored)
+                }
+            }
+        }
+    }
+}
+
+private fun Character.withNextEditTimestamp(previousUpdatedAt: Long): Character =
+    copy(updatedAt = maxOf(System.currentTimeMillis(), previousUpdatedAt + 1), dirty = true)
+
+private fun findRemovedInventoryItems(
+    before: Character,
+    after: Character,
+): List<com.kinderman.sdo.domain.model.InventoryItem> =
+    before.inventory.filter { previous -> after.inventory.none { it.id == previous.id } }
+
+private suspend fun promptUndoInventoryRemoval(
+    snackbarHostState: SnackbarHostState,
+    removedItems: List<com.kinderman.sdo.domain.model.InventoryItem>,
+    before: Character,
+    draftState: Character,
+    latestCharacter: () -> Character,
+): Character? {
+    val message = if (removedItems.size == 1) {
+        "${removedItems.single().name.ifBlank { "Item" }} removido"
+    } else {
+        "Itens removidos"
+    }
+    val result = snackbarHostState.showSnackbar(
+        message = message,
+        actionLabel = "DESFAZER",
+        withDismissAction = true,
+        duration = SnackbarDuration.Long,
+    )
+    if (result != SnackbarResult.ActionPerformed) return null
+    val latest = latestCharacter()
+    val restored = if (latest.updatedAt == draftState.updatedAt) {
+        before
+    } else {
+        latest.copy(inventory = (latest.inventory + removedItems).distinctBy { it.id })
+    }
+    return restored.withNextEditTimestamp(latest.updatedAt)
+}
+
+private fun sheetAccessSubtitle(
+    current: Character,
+    session: UserSession,
+    readOnly: Boolean,
+    isCampaignHistorian: Boolean,
+): String = when {
+    readOnly -> "Campanha arquivada · somente leitura"
+    session.isAdmin -> "Acesso administrativo"
+    isCampaignHistorian -> "Acesso da Mestre"
+    current.lockType == CharacterLock.HISTORIAN -> "Ficha bloqueada pela Mestre"
+    current.lockType == CharacterLock.PLAYER -> "Ficha com bloqueio pessoal"
+    else -> "Ficha editável"
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CharacterSheetTopBar(
+    current: Character,
+    session: UserSession,
+    readOnly: Boolean,
+    editable: Boolean,
+    isCampaignHistorian: Boolean,
+    canDelete: Boolean,
+    canChangePlayerLock: Boolean,
+    canLeaveCreation: Boolean,
+    undoCount: Int,
+    onNavigateBack: () -> Unit,
+    onOpenSession: () -> Unit,
+    onOpenJournal: (() -> Unit)?,
+    onUndo: () -> Unit,
+    onSave: () -> Unit,
+    onReopenHeritage: () -> Unit,
+    onHistorianLock: () -> Unit,
+    onPlayerLock: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Column {
+                AdaptiveSingleLineText(
+                    current.name.uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    minimumSize = 9.sp,
+                )
+                AdaptiveSingleLineText(
+                    text = sheetAccessSubtitle(current, session, readOnly, isCampaignHistorian),
+                    color = if (readOnly || current.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    minimumSize = 8.sp,
+                )
+            }
+        },
+        navigationIcon = {
+            SdoIconButton(onClick = onNavigateBack, enabled = canLeaveCreation) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar")
+            }
+        },
+        actions = {
+            CharacterSheetTopBarActions(
+                current = current,
+                session = session,
+                readOnly = readOnly,
+                editable = editable,
+                isCampaignHistorian = isCampaignHistorian,
+                canDelete = canDelete,
+                canChangePlayerLock = canChangePlayerLock,
+                undoCount = undoCount,
+                onOpenSession = onOpenSession,
+                onOpenJournal = onOpenJournal,
+                onUndo = onUndo,
+                onSave = onSave,
+                onReopenHeritage = onReopenHeritage,
+                onHistorianLock = onHistorianLock,
+                onPlayerLock = onPlayerLock,
+                onRequestDelete = onRequestDelete,
+            )
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+        ),
+    )
+}
+
+@Composable
+private fun CharacterSheetTopBarActions(
+    current: Character,
+    session: UserSession,
+    readOnly: Boolean,
+    editable: Boolean,
+    isCampaignHistorian: Boolean,
+    canDelete: Boolean,
+    canChangePlayerLock: Boolean,
+    undoCount: Int,
+    onOpenSession: () -> Unit,
+    onOpenJournal: (() -> Unit)?,
+    onUndo: () -> Unit,
+    onSave: () -> Unit,
+    onReopenHeritage: () -> Unit,
+    onHistorianLock: () -> Unit,
+    onPlayerLock: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val hasAdminReset = session.isAdmin && !readOnly && !current.isInCreation
+    val hasHistorianLock = !readOnly && CharacterAccessPolicy.canChangeHistorianLock(session, isCampaignHistorian)
+    val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock || canDelete
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SdoIconButton(onOpenSession) {
+            Icon(Icons.Default.PlayCircle, "Abrir modo sessão", tint = MaterialTheme.colorScheme.secondary)
+        }
+        if (onOpenJournal != null) {
+            SdoIconButton(onOpenJournal) {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
+            }
+        }
+        if (editable) {
+            SdoIconButton(onClick = onUndo, enabled = undoCount > 0) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Undo,
+                    "Desfazer ($undoCount)",
+                    tint = if (undoCount > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+                )
+            }
+            SdoIconButton(onSave) {
+                Icon(Icons.Default.Save, "Salvar", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (hasOverflow) {
+            CharacterSheetOverflowMenu(
+                lockType = current.lockType,
+                hasAdminReset = hasAdminReset,
+                hasHistorianLock = hasHistorianLock,
+                canChangePlayerLock = canChangePlayerLock,
+                canDelete = canDelete,
+                onReopenHeritage = onReopenHeritage,
+                onHistorianLock = onHistorianLock,
+                onPlayerLock = onPlayerLock,
+                onRequestDelete = onRequestDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CharacterSheetOverflowMenu(
+    lockType: CharacterLock,
+    hasAdminReset: Boolean,
+    hasHistorianLock: Boolean,
+    canChangePlayerLock: Boolean,
+    canDelete: Boolean,
+    onReopenHeritage: () -> Unit,
+    onHistorianLock: () -> Unit,
+    onPlayerLock: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+    Box {
+        SdoIconButton({ overflowExpanded = true }) {
+            Icon(Icons.Default.MoreVert, "Mais opções", tint = MaterialTheme.colorScheme.onSurface)
+        }
+        DropdownMenu(
+            expanded = overflowExpanded,
+            onDismissRequest = { overflowExpanded = false },
+        ) {
+            if (hasAdminReset) {
+                DropdownMenuItem(
+                    text = { Text("Reabrir escolha secreta de 30 PH") },
+                    leadingIcon = { Icon(Icons.Default.Refresh, null, tint = MaterialTheme.colorScheme.secondary) },
+                    onClick = {
+                        overflowExpanded = false
+                        onReopenHeritage()
+                    },
+                )
+            }
+            if (hasHistorianLock) {
+                LockDropdownMenuItem(
+                    locked = lockType == CharacterLock.HISTORIAN,
+                    lockedLabel = "Remover bloqueio do historiador",
+                    unlockedLabel = "Aplicar bloqueio do historiador",
+                    onClick = {
+                        overflowExpanded = false
+                        onHistorianLock()
+                    },
+                )
+            } else if (canChangePlayerLock) {
+                LockDropdownMenuItem(
+                    locked = lockType == CharacterLock.PLAYER,
+                    lockedLabel = "Remover meu bloqueio",
+                    unlockedLabel = "Impedir que eu apague esta ficha",
+                    onClick = {
+                        overflowExpanded = false
+                        onPlayerLock()
+                    },
+                )
+            }
+            if (canDelete) {
+                DropdownMenuItem(
+                    text = { Text("Remover personagem", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Default.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        overflowExpanded = false
+                        onRequestDelete()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockDropdownMenuItem(
+    locked: Boolean,
+    lockedLabel: String,
+    unlockedLabel: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(if (locked) lockedLabel else unlockedLabel) },
+        leadingIcon = {
+            Icon(
+                if (locked) Icons.Default.LockOpen else Icons.Default.Lock,
+                null,
+                tint = if (locked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun CharacterSheetBody(
+    current: Character,
+    session: UserSession,
+    catalog: List<CatalogEntry>,
+    characters: List<Character>,
+    patronPresenca: Int?,
+    saveError: String?,
+    editable: Boolean,
+    isCampaignResponsible: Boolean,
+    onChange: (Character) -> Unit,
+    onOpenPhotoPicker: () -> Unit,
+    onImportAchievementIcon: (android.net.Uri, (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val canChangeAscension = editable && CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible)
+    when {
+        current.isInCreation -> CharacterCreationWizard(
+            character = current,
+            catalog = catalog,
+            enabled = editable,
+            onChange = onChange,
+            modifier = modifier,
+            onOpenPhotoPicker = onOpenPhotoPicker,
+        )
+        current.hasPendingDivinePromotion -> DivineAscensionWizard(
+            character = current,
+            enabled = editable,
+            canCancelPromotion = canChangeAscension,
+            onChange = onChange,
+            modifier = modifier,
+        )
+        else -> CharacterSheetPager(
+            patronPresenca = patronPresenca,
+            character = current,
+            characters = characters,
+            saveError = saveError,
+            canChangeAscension = canChangeAscension,
+            session = session,
+            catalog = catalog,
+            editable = editable,
+            onChange = onChange,
+            onOpenPhotoPicker = onOpenPhotoPicker,
+            onImportAchievementIcon = onImportAchievementIcon,
+            modifier = modifier,
         )
     }
+}
+
+@Composable
+private fun CharacterPhotoPickerDialog(
+    character: Character,
+    enabled: Boolean,
+    onPhotoChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("IMAGEM DO PERSONAGEM") },
+        text = {
+            com.kinderman.sdo.ui.SdoCharacterPhotoPicker(
+                photoUri = character.photoUri,
+                name = character.name,
+                enabled = enabled,
+                onPhotoChange = onPhotoChange,
+            )
+        },
+        confirmButton = {
+            SdoTextButton(onClick = onDismiss) { Text("CONCLUIR") }
+        },
+    )
 }
 
 internal fun shouldReplaceDraft(currentUpdatedAt: Long, incomingUpdatedAt: Long): Boolean =
@@ -424,8 +696,9 @@ private fun MissingCharacterState(
     sessionAvailable: Boolean,
     snackbarHost: @Composable () -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    HudBackground {
+    HudBackground(modifier = modifier) {
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = snackbarHost,
@@ -457,61 +730,92 @@ internal fun SheetHero(
     editable: Boolean = false,
     onOpenPhotoPicker: () -> Unit = {},
 ) {
+    val accent = if (character.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    TechPanel(accent = accent) {
+        SheetHeroStatusRow(character = character, session = session, accent = accent)
+        Text("ARQUIVO", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        SheetHeroIdentityRow(
+            character = character,
+            accent = accent,
+            editable = editable,
+            onOpenPhotoPicker = onOpenPhotoPicker,
+        )
+        Barcode("${character.id}-${character.name}")
+        SheetHeroFooterRow(character = character, saveError = saveError)
+    }
+}
+
+@Composable
+private fun SheetHeroStatusRow(character: Character, session: UserSession, accent: Color) {
+    val lockLabel = when (character.lockType) {
+        CharacterLock.HISTORIAN -> "LOCK.H"
+        CharacterLock.PLAYER -> "LOCK.P"
+        CharacterLock.NONE -> "LV.${character.level}"
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TelemetryTag(if (session.isAdmin) "OVERRIDE.ADMIN" else "ACCOUNT")
+        TelemetryTag(lockLabel, accent)
+    }
+}
+
+@Composable
+private fun SheetHeroIdentityRow(
+    character: Character,
+    accent: Color,
+    editable: Boolean,
+    onOpenPhotoPicker: () -> Unit,
+) {
     val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
     val heroNameStyle = MaterialTheme.typography.headlineLarge.let {
         if (cybergrunge) it.copy(fontFamily = CyberGrungeHeroFont) else it
     }
-    TechPanel(accent = if (character.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TelemetryTag(if (session.isAdmin) "OVERRIDE.ADMIN" else "ACCOUNT")
-            TelemetryTag(
-                when (character.lockType) {
-                    CharacterLock.HISTORIAN -> "LOCK.H"
-                    CharacterLock.PLAYER -> "LOCK.P"
-                    CharacterLock.NONE -> "LV.${character.level}"
-                },
-                if (character.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    val subtitle = listOf(character.race, character.occupation)
+        .filter(String::isNotBlank)
+        .joinToString(" // ")
+        .ifBlank { "SEM RAÇA // SEM OCUPAÇÃO" }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = if (editable) Modifier.sdoClickable(onClick = onOpenPhotoPicker) else Modifier) {
+            com.kinderman.sdo.ui.SdoCharacterAvatar(
+                photoUri = character.photoUri,
+                name = character.name,
+                size = 64.dp,
+                accent = accent,
             )
         }
-        Text("ARQUIVO", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = if (editable) Modifier.sdoClickable(onClick = onOpenPhotoPicker) else Modifier,
-            ) {
-                com.kinderman.sdo.ui.SdoCharacterAvatar(
-                    photoUri = character.photoUri,
-                    name = character.name,
-                    size = 64.dp,
-                    accent = if (character.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    character.name.ifBlank { "FICHA SEM NOME" }.uppercase(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = heroNameStyle,
-                )
-                Text(
-                    listOf(character.race, character.occupation).filter(String::isNotBlank).joinToString(" // ")
-                        .ifBlank { "SEM RAÇA // SEM OCUPAÇÃO" },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-        Barcode("${character.id}-${character.name}")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            ComplianceMark()
-            com.kinderman.sdo.ui.SdoRotatingSyncIcon(
-                syncing = character.dirty && saveError == null,
-                contentDescription = saveError ?: if (character.dirty) "Sincronizando alterações" else "Ficha sincronizada",
-                tint = if (saveError == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                character.name.ifBlank { "FICHA SEM NOME" }.uppercase(),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = heroNameStyle,
+            )
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
+    }
+}
+
+@Composable
+private fun SheetHeroFooterRow(character: Character, saveError: String?) {
+    val syncDescription = saveError ?: if (character.dirty) "Sincronizando alterações" else "Ficha sincronizada"
+    val syncTint = if (saveError == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ComplianceMark()
+        com.kinderman.sdo.ui.SdoRotatingSyncIcon(
+            syncing = character.dirty && saveError == null,
+            contentDescription = syncDescription,
+            tint = syncTint,
+        )
     }
 }
 

@@ -200,6 +200,7 @@ fun CharacterDivinePowerSection(
     editable: Boolean,
     canChangeAscension: Boolean,
     onChange: (Character) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (!character.derivedDivineEffects().usesConceptualPillars) return
     val canEdit = editable && canChangeAscension
@@ -221,90 +222,160 @@ fun CharacterDivinePowerSection(
         }
     }
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("character_divine_power_section"),
+        modifier = modifier.fillMaxWidth().testTag("character_divine_power_section"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.divine_power_title), style = MaterialTheme.typography.titleMedium)
         DivinePillarKind.entries.forEach { pillar ->
-            Text(stringResource(
-                R.string.divine_power_pillar, pillar.label,
-                current.get(pillar), character.divineAscension.pillars.get(pillar),
-            ))
+            Text(
+                stringResource(
+                    R.string.divine_power_pillar,
+                    pillar.label,
+                    current.get(pillar),
+                    character.divineAscension.pillars.get(pillar),
+                ),
+            )
         }
-        Text(stringResource(
-            R.string.divine_power_capacity, character.divineLinkLoad(), character.divineLinkCapacity(),
-        ), modifier = Modifier.testTag("divine_power_capacity"))
+        Text(
+            stringResource(R.string.divine_power_capacity, character.divineLinkLoad(), character.divineLinkCapacity()),
+            modifier = Modifier.testTag("divine_power_capacity"),
+        )
         Text(stringResource(R.string.divine_power_capacity_rule))
         Text(stringResource(R.string.divine_power_overload, character.divineLinkOverloadCost()))
         Text(stringResource(powerFateLabel(runtime.divineFate)))
         if (runtime.links.isEmpty()) Text(stringResource(R.string.divine_power_no_links))
         runtime.links.forEach { link ->
-            SdoCard(modifier = Modifier.fillMaxWidth().testTag("divine_power_link_${link.id}")) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(
-                        R.string.divine_power_link, link.id,
-                        stringResource(if (link.kind == DivineLinkKind.AVATAR)
-                            R.string.divine_power_avatar else R.string.divine_power_anchor),
-                        link.kind.capacityCost,
-                        stringResource(if (link.active)
-                            R.string.divine_power_active else R.string.divine_power_suspended),
-                    ))
-                    if (canEdit) {
-                        DivineAction(
-                            if (link.active) R.string.divine_power_suspend else R.string.divine_power_reactivate,
-                            "power_toggle_${link.id}", scene.isNotBlank(),
-                        ) { change { it.withDivineLink(link.copy(active = !link.active), scene.trim()) } }
-                        DivineAction(R.string.divine_power_release, "power_release_${link.id}") {
-                            change { it.withRemovedDivineLink(link.id) }
-                        }
-                    }
-                }
-            }
+            DivinePowerLinkCard(
+                link = link,
+                canEdit = canEdit,
+                sceneReady = scene.isNotBlank(),
+                onToggle = { change { it.withDivineLink(link.copy(active = !link.active), scene.trim()) } },
+                onRelease = { change { it.withRemovedDivineLink(link.id) } },
+            )
         }
         if (canEdit) {
-            PowerField(R.string.divine_power_scene, scene, "scene") { scene = it }
-            DivineAction(R.string.divine_power_start_scene, "power_settle", scene.isNotBlank()) {
-                change { it.settleDivineLinks(scene.trim()) }
-            }
-            DivineAction(R.string.divine_power_add_link, "power_add_link", scene.isNotBlank()) {
-                error = false; dialog = PowerDialog.LINK
-            }
-            DivineAction(R.string.divine_power_suppression, "power_suppress", scene.isNotBlank()) {
-                error = false; dialog = PowerDialog.SUPPRESSION
-            }
-            DivineAction(R.string.divine_power_recover, "power_restore",
-                DivinePillarKind.entries.any { runtime.pillarSuppression.get(it) > 0 },
-            ) { error = false; dialog = PowerDialog.RECOVERY }
-            DivineAction(R.string.divine_power_milestone, "power_milestone", scene.isNotBlank()) {
-                error = false; dialog = PowerDialog.MILESTONE
-            }
-            DivineAction(R.string.divine_power_fate_title, "power_fate") {
-                error = false; dialog = PowerDialog.SEAL
-            }
+            DivinePowerGmActions(
+                scene = scene,
+                hasSuppressedPillar = DivinePillarKind.entries.any { runtime.pillarSuppression.get(it) > 0 },
+                onSceneChange = { scene = it },
+                onSettle = { change { it.settleDivineLinks(scene.trim()) } },
+                onOpenDialog = { target ->
+                    error = false
+                    dialog = target
+                },
+            )
         }
         if (error && dialog == null) PowerError()
     }
-    if (!canEdit) return
-    // Keep rejected edits and their drafts visible rather than silently discarding input.
+    if (canEdit) {
+        // Keep rejected edits and their drafts visible rather than silently discarding input.
+        DivinePowerDialogHost(
+            dialog = dialog,
+            scene = scene,
+            session = session,
+            error = error,
+            onSessionChange = { session = it },
+            onDismiss = dismiss,
+            onChange = change,
+        )
+    }
+}
+
+@Composable
+private fun DivinePowerLinkCard(
+    link: DivineLink,
+    canEdit: Boolean,
+    sceneReady: Boolean,
+    onToggle: () -> Unit,
+    onRelease: () -> Unit,
+) {
+    val kindLabel = if (link.kind == DivineLinkKind.AVATAR) R.string.divine_power_avatar else R.string.divine_power_anchor
+    val statusLabel = if (link.active) R.string.divine_power_active else R.string.divine_power_suspended
+    SdoCard(modifier = Modifier.fillMaxWidth().testTag("divine_power_link_${link.id}")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(
+                    R.string.divine_power_link,
+                    link.id,
+                    stringResource(kindLabel),
+                    link.kind.capacityCost,
+                    stringResource(statusLabel),
+                ),
+            )
+            if (canEdit) {
+                DivineAction(
+                    label = if (link.active) R.string.divine_power_suspend else R.string.divine_power_reactivate,
+                    tag = "power_toggle_${link.id}",
+                    enabled = sceneReady,
+                    onClick = onToggle,
+                )
+                DivineAction(
+                    label = R.string.divine_power_release,
+                    tag = "power_release_${link.id}",
+                    onClick = onRelease,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DivinePowerGmActions(
+    scene: String,
+    hasSuppressedPillar: Boolean,
+    onSceneChange: (String) -> Unit,
+    onSettle: () -> Unit,
+    onOpenDialog: (PowerDialog) -> Unit,
+) {
+    val sceneReady = scene.isNotBlank()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PowerField(R.string.divine_power_scene, scene, "scene", onSceneChange)
+        DivineAction(R.string.divine_power_start_scene, "power_settle", sceneReady, onSettle)
+        DivineAction(R.string.divine_power_add_link, "power_add_link", sceneReady) { onOpenDialog(PowerDialog.LINK) }
+        DivineAction(R.string.divine_power_suppression, "power_suppress", sceneReady) {
+            onOpenDialog(PowerDialog.SUPPRESSION)
+        }
+        DivineAction(R.string.divine_power_recover, "power_restore", hasSuppressedPillar) {
+            onOpenDialog(PowerDialog.RECOVERY)
+        }
+        DivineAction(R.string.divine_power_milestone, "power_milestone", sceneReady) {
+            onOpenDialog(PowerDialog.MILESTONE)
+        }
+        DivineAction(R.string.divine_power_fate_title, "power_fate") { onOpenDialog(PowerDialog.SEAL) }
+    }
+}
+
+@Composable
+private fun DivinePowerDialogHost(
+    dialog: PowerDialog?,
+    scene: String,
+    session: String,
+    error: Boolean,
+    onSessionChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onChange: ((Character) -> Character) -> Unit,
+) {
     when (dialog) {
-        PowerDialog.LINK -> PowerLinkEditor(dismiss, error) { id, avatar ->
-            change { it.withDivineLink(
-                DivineLink(id, if (avatar) DivineLinkKind.AVATAR else DivineLinkKind.ANCHOR),
-                scene.trim(),
-            ) }
+        PowerDialog.LINK -> PowerLinkEditor(onDismiss, error) { id, avatar ->
+            onChange {
+                it.withDivineLink(
+                    DivineLink(id, if (avatar) DivineLinkKind.AVATAR else DivineLinkKind.ANCHOR),
+                    scene.trim(),
+                )
+            }
         }
-        PowerDialog.SUPPRESSION -> PowerSuppressionEditor(dismiss, error) { pillar, amount, cause, sceneOnly ->
-            change { it.suppressDivinePillar(pillar, amount, cause, scene.trim(), sceneOnly = sceneOnly) }
+        PowerDialog.SUPPRESSION -> PowerSuppressionEditor(onDismiss, error) { pillar, amount, cause, sceneOnly ->
+            onChange { it.suppressDivinePillar(pillar, amount, cause, scene.trim(), sceneOnly = sceneOnly) }
         }
-        PowerDialog.RECOVERY -> PowerRecoveryEditor(dismiss, session, { session = it }, error) {
+        PowerDialog.RECOVERY -> PowerRecoveryEditor(onDismiss, session, onSessionChange, error) {
             pillar, sessionId, restoration ->
-            change { it.restoreDivinePillar(pillar, restoration, sessionId, causeResolved = true) }
+            onChange { it.restoreDivinePillar(pillar, restoration, sessionId, causeResolved = true) }
         }
-        PowerDialog.MILESTONE -> PowerMilestoneEditor(dismiss, error) { pillar, delta, arc, reason ->
-            change { it.changePermanentDivinePillar(pillar, delta, arc, reason, scene.trim()) }
+        PowerDialog.MILESTONE -> PowerMilestoneEditor(onDismiss, error) { pillar, delta, arc, reason ->
+            onChange { it.changePermanentDivinePillar(pillar, delta, arc, reason, scene.trim()) }
         }
-        PowerDialog.SEAL -> PowerSealEditor(dismiss, error) { fate, cause, vulnerability ->
-            change { it.withDivineFate(fate, cause, vulnerability) }
+        PowerDialog.SEAL -> PowerSealEditor(onDismiss, error) { fate, cause, vulnerability ->
+            onChange { it.withDivineFate(fate, cause, vulnerability) }
         }
         null -> Unit
     }

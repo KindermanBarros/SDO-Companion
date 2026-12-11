@@ -84,62 +84,16 @@ internal fun DivineAscensionWizard(
     }
 
     Column(modifier.fillMaxSize().testTag("divine-ascension-wizard")) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "ASCENSÃO A ${targetTier.label.uppercase()} // ETAPA $step/${DivineAscensionCreation.STEP_COUNT}",
-                    color = DivinePinkAccent,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                if (canCancelPromotion && enabled) {
-                    SdoTextButton(
-                        onClick = { onChange(DivineAscensionCreation.cancelPromotion(character)) },
-                        modifier = Modifier.testTag("divine-ascension-cancel"),
-                    ) {
-                        Text("CANCELAR PROMOÇÃO", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-            Text(
-                ascensionSteps[step - 1].uppercase(),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            LinearProgressIndicator(
-                progress = { step / DivineAscensionCreation.STEP_COUNT.toFloat() },
-                modifier = Modifier.fillMaxWidth(),
-                color = DivinePinkAccent,
-            )
-            if (step == 2) {
-                val spent = draft.pillars.totalPoints
-                val remaining = expectedPillarTotal - spent
-                SdoMetadataText(
-                    "ORÇAMENTO DE PILARES // $spent / $expectedPillarTotal PONTOS (${if (remaining >= 0) "$remaining RESTANTES" else "${-remaining} ACIMA DO LIMITE"})",
-                    color = if (remaining == 0) DivinePinkAccent else MaterialTheme.colorScheme.error,
-                )
-                LinearProgressIndicator(
-                    progress = { (spent.toFloat() / expectedPillarTotal.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = DivinePinkAccent,
-                )
-            }
-            error?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("divine-ascension-error"),
-                )
-            }
-        }
+        AscensionWizardHeader(
+            targetTier = targetTier,
+            step = step,
+            spentPillars = draft.pillars.totalPoints,
+            expectedPillarTotal = expectedPillarTotal,
+            error = error,
+            canCancelPromotion = canCancelPromotion,
+            enabled = enabled,
+            onCancel = { onChange(DivineAscensionCreation.cancelPromotion(character)) },
+        )
 
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
@@ -162,51 +116,148 @@ internal fun DivineAscensionWizard(
             }
         }
 
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(14.dp)
-                .testTag("divine-ascension-navigation"),
+        AscensionWizardNavigation(
+            character = character,
+            targetTier = targetTier,
+            draft = draft,
+            step = step,
+            error = error,
+            enabled = enabled,
+            onStepChange = { nextStep -> saveDraft(draft.copy(step = nextStep)) },
+            onFinish = { onChange(DivineAscensionCreation.finish(DivineAscensionCreation.updateDraft(character, draft))) },
+        )
+    }
+}
+
+@Composable
+private fun AscensionWizardHeader(
+    targetTier: DivineTier,
+    step: Int,
+    spentPillars: Int,
+    expectedPillarTotal: Int,
+    error: String?,
+    canCancelPromotion: Boolean,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val narrow = maxWidth < 420.dp
-            val content: @Composable (Modifier, Modifier) -> Unit = { backMod, forwardMod ->
-                CharacterActionButton(
-                    label = "Voltar",
-                    enabled = enabled && step > 1,
-                    style = CharacterActionStyle.SECONDARY,
-                    modifier = backMod.testTag("divine-ascension-back"),
+            Text(
+                "ASCENSÃO A ${targetTier.label.uppercase()} // ETAPA $step/${DivineAscensionCreation.STEP_COUNT}",
+                color = DivinePinkAccent,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (canCancelPromotion && enabled) {
+                SdoTextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.testTag("divine-ascension-cancel"),
                 ) {
-                    saveDraft(draft.copy(step = step - 1))
-                }
-                if (step < DivineAscensionCreation.STEP_COUNT) {
-                    CharacterActionButton(
-                        label = "Continuar",
-                        enabled = enabled && error == null,
-                        style = CharacterActionStyle.PRIMARY,
-                        modifier = forwardMod.testTag("divine-ascension-forward"),
-                    ) {
-                        saveDraft(draft.copy(step = step + 1))
-                    }
-                } else {
-                    CharacterActionButton(
-                        label = "Despertar como ${targetTier.label}",
-                        enabled = enabled && DivineAscensionCreation.validateStep(4, character, draft) == null,
-                        style = CharacterActionStyle.PRIMARY,
-                        modifier = forwardMod.testTag("divine-ascension-finish"),
-                    ) {
-                        onChange(DivineAscensionCreation.finish(DivineAscensionCreation.updateDraft(character, draft)))
-                    }
+                    Text("CANCELAR PROMOÇÃO", color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (narrow) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    content(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-                }
+        }
+        Text(
+            ascensionSteps[step - 1].uppercase(),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        LinearProgressIndicator(
+            progress = { step / DivineAscensionCreation.STEP_COUNT.toFloat() },
+            modifier = Modifier.fillMaxWidth(),
+            color = DivinePinkAccent,
+        )
+        if (step == 2) {
+            AscensionPillarBudgetBar(spent = spentPillars, expectedTotal = expectedPillarTotal)
+        }
+        error?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("divine-ascension-error"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AscensionPillarBudgetBar(spent: Int, expectedTotal: Int) {
+    val remaining = expectedTotal - spent
+    val remainingLabel = if (remaining >= 0) "$remaining RESTANTES" else "${-remaining} ACIMA DO LIMITE"
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SdoMetadataText(
+            "ORÇAMENTO DE PILARES // $spent / $expectedTotal PONTOS ($remainingLabel)",
+            color = if (remaining == 0) DivinePinkAccent else MaterialTheme.colorScheme.error,
+        )
+        LinearProgressIndicator(
+            progress = { (spent.toFloat() / expectedTotal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+            color = DivinePinkAccent,
+        )
+    }
+}
+
+@Composable
+private fun AscensionWizardNavigation(
+    character: Character,
+    targetTier: DivineTier,
+    draft: DivineAscensionDraft,
+    step: Int,
+    error: String?,
+    enabled: Boolean,
+    onStepChange: (Int) -> Unit,
+    onFinish: () -> Unit,
+) {
+    val canFinish = enabled && DivineAscensionCreation.validateStep(4, character, draft) == null
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(14.dp)
+            .testTag("divine-ascension-navigation"),
+    ) {
+        val narrow = maxWidth < 420.dp
+        val content: @Composable (Modifier, Modifier) -> Unit = { backMod, forwardMod ->
+            CharacterActionButton(
+                label = "Voltar",
+                enabled = enabled && step > 1,
+                style = CharacterActionStyle.SECONDARY,
+                modifier = backMod.testTag("divine-ascension-back"),
+                onClick = { onStepChange(step - 1) },
+            )
+            if (step < DivineAscensionCreation.STEP_COUNT) {
+                CharacterActionButton(
+                    label = "Continuar",
+                    enabled = enabled && error == null,
+                    style = CharacterActionStyle.PRIMARY,
+                    modifier = forwardMod.testTag("divine-ascension-forward"),
+                    onClick = { onStepChange(step + 1) },
+                )
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    content(Modifier.weight(1f), Modifier.weight(1f))
-                }
+                CharacterActionButton(
+                    label = "Despertar como ${targetTier.label}",
+                    enabled = canFinish,
+                    style = CharacterActionStyle.PRIMARY,
+                    modifier = forwardMod.testTag("divine-ascension-finish"),
+                    onClick = onFinish,
+                )
+            }
+        }
+        if (narrow) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                content(Modifier.weight(1f), Modifier.weight(1f))
             }
         }
     }
@@ -381,191 +432,254 @@ private fun AscensionCapabilitiesStep(
     enabled: Boolean,
     onSave: (DivineAscensionDraft) -> Unit,
 ) {
-    val maxActCost = if (targetTier == DivineTier.GREATER_GOD) 7 else 5
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TechPanel(accent = DivinePinkAccent) {
-            SectionHeader("03A", "Capacidades Passivas (0 PD)")
-            Text(
-                if (targetTier == DivineTier.LESSER_GOD) {
-                    "Defina de 2 a 3 Capacidades Passivas permanentes ligadas ao seu Domínio ou natureza divina. Elas serão registradas na aba Poderes (Passiva · 0 PD)."
-                } else {
-                    "Revise ou expanda suas Capacidades Passivas permanentes (mínimo 2)."
+        AscensionPassivesPanel(targetTier, draft, enabled, onSave)
+        AscensionDomainActsPanel(targetTier, draft, enabled, onSave)
+        AscensionHeraldGiftPanel(draft, enabled, onSave)
+    }
+}
+
+@Composable
+private fun AscensionPassivesPanel(
+    targetTier: DivineTier,
+    draft: DivineAscensionDraft,
+    enabled: Boolean,
+    onSave: (DivineAscensionDraft) -> Unit,
+) {
+    val canAddPassive = enabled && (targetTier == DivineTier.GREATER_GOD || draft.passiveCapabilities.size < 3)
+    val hint = if (targetTier == DivineTier.LESSER_GOD) {
+        "Defina de 2 a 3 Capacidades Passivas permanentes ligadas ao seu Domínio ou natureza divina. Elas serão registradas na aba Poderes (Passiva · 0 PD)."
+    } else {
+        "Revise ou expanda suas Capacidades Passivas permanentes (mínimo 2)."
+    }
+    TechPanel(accent = DivinePinkAccent) {
+        SectionHeader("03A", "Capacidades Passivas (0 PD)")
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        draft.passiveCapabilities.forEachIndexed { index, passive ->
+            AscensionPassiveCard(
+                index = index,
+                passive = passive,
+                canRemove = draft.passiveCapabilities.size > 2 && enabled,
+                enabled = enabled,
+                onUpdate = { updated ->
+                    val next = draft.passiveCapabilities.mapIndexed { idx, p -> if (idx == index) updated else p }
+                    onSave(draft.copy(passiveCapabilities = next))
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                onRemove = {
+                    onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities.filterNot { it.id == passive.id }))
+                },
             )
-            draft.passiveCapabilities.forEachIndexed { index, passive ->
-                SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SdoMetadataText("PASSIVA ${(index + 1).toString().padStart(2, '0')}", color = DivinePinkAccent, modifier = Modifier.weight(1f))
-                        if (draft.passiveCapabilities.size > 2 && enabled) {
-                            RemoveButton(true, "Remover passiva") {
-                                onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities.filterNot { it.id == passive.id }))
-                            }
-                        }
-                    }
-                    HudTextField(
-                        label = "Nome da Capacidade Passiva",
-                        value = passive.name,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth().testTag("ascension-passive-name-$index"),
-                        onValue = { value ->
-                            onSave(
-                                draft.copy(
-                                    passiveCapabilities = draft.passiveCapabilities.mapIndexed { idx, p ->
-                                        if (idx == index) p.copy(name = value) else p
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                    HudTextField(
-                        label = "Efeito permanente",
-                        value = passive.description,
-                        enabled = enabled,
-                        multiline = true,
-                        modifier = Modifier.fillMaxWidth().testTag("ascension-passive-desc-$index"),
-                        onValue = { value ->
-                            onSave(
-                                draft.copy(
-                                    passiveCapabilities = draft.passiveCapabilities.mapIndexed { idx, p ->
-                                        if (idx == index) p.copy(description = value) else p
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-            if (enabled && (targetTier == DivineTier.GREATER_GOD || draft.passiveCapabilities.size < 3)) {
-                SdoOutlinedButton(
-                    onClick = { onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("+ ADICIONAR CAPACIDADE PASSIVA")
-                }
+        }
+        if (canAddPassive) {
+            SdoOutlinedButton(
+                onClick = { onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("+ ADICIONAR CAPACIDADE PASSIVA")
             }
         }
+    }
+}
 
-        TechPanel(accent = DivinePinkAccent) {
-            SectionHeader("03B", "Atos de Domínio Ativos (PD)")
-            Text(
-                "Cadastre seus milagres característicos (0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico${if (targetTier == DivineTier.GREATER_GOD) " · 7 PD Apagamento" else ""}). Todos serão adicionados como Poderes em PD.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+@Composable
+private fun AscensionPassiveCard(
+    index: Int,
+    passive: DivinePassiveCapability,
+    canRemove: Boolean,
+    enabled: Boolean,
+    onUpdate: (DivinePassiveCapability) -> Unit,
+    onRemove: () -> Unit,
+) {
+    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SdoMetadataText(
+                "PASSIVA ${(index + 1).toString().padStart(2, '0')}",
+                color = DivinePinkAccent,
+                modifier = Modifier.weight(1f),
             )
-            draft.domainActs.forEachIndexed { index, act ->
-                SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SdoMetadataText("ATO ${(index + 1).toString().padStart(2, '0')} // ${act.costPd} PD", color = DivinePinkAccent, modifier = Modifier.weight(1f))
-                        if (draft.domainActs.size > 1 && enabled) {
-                            RemoveButton(true, "Remover Ato de Domínio") {
-                                onSave(draft.copy(domainActs = draft.domainActs.filterNot { it.id == act.id }))
-                            }
-                        }
-                    }
-                    HudTextField(
-                        label = "Nome do Ato de Domínio",
-                        value = act.name,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth().testTag("ascension-act-name-$index"),
-                        onValue = { value ->
-                            onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(name = value) else a }))
-                        },
-                    )
-                    TwoFields(
-                        { mod ->
-                            ChoiceField("Custo em PD", act.costPd.coerceIn(0, maxActCost), (0..maxActCost).toList(), enabled, mod, display = { "$it PD" }) { cost ->
-                                onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(costPd = cost) else a }))
-                            }
-                        },
-                        { mod ->
-                            ChoiceField(
-                                "Execução",
-                                act.executionKind,
-                                listOf(ExecutionKind.Action, ExecutionKind.Free, ExecutionKind.Reaction, ExecutionKind.Turn),
-                                enabled,
-                                mod,
-                                display = ExecutionKind::label,
-                            ) { exec ->
-                                onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(executionKind = exec) else a }))
-                            }
-                        },
-                    )
-                    TwoFields(
-                        { mod ->
-                            ChoiceField("Alcance", act.rangeBand, RangeBand.entries, enabled, mod, display = RangeBand::label) { range ->
-                                onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(rangeBand = range) else a }))
-                            }
-                        },
-                        { mod ->
-                            ChoiceField("Duração", act.durationKind, DurationKind.entries, enabled, mod, display = DurationKind::label) { dur ->
-                                onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(durationKind = dur) else a }))
-                            }
-                        },
-                    )
-                    HudTextField(
-                        label = "Efeito do Milagre",
-                        value = act.description,
-                        enabled = enabled,
-                        multiline = true,
-                        modifier = Modifier.fillMaxWidth().testTag("ascension-act-desc-$index"),
-                        onValue = { value ->
-                            onSave(draft.copy(domainActs = draft.domainActs.mapIndexed { idx, a -> if (idx == index) a.copy(description = value) else a }))
-                        },
-                    )
-                }
-            }
-            if (enabled) {
-                SdoOutlinedButton(
-                    onClick = { onSave(draft.copy(domainActs = draft.domainActs + DivineAscensionActDraft(costPd = 1))) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("+ ADICIONAR ATO DE DOMÍNIO")
-                }
+            if (canRemove) {
+                RemoveButton(true, "Remover passiva", onClick = onRemove)
             }
         }
+        HudTextField(
+            label = "Nome da Capacidade Passiva",
+            value = passive.name,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("ascension-passive-name-$index"),
+            onValue = { onUpdate(passive.copy(name = it)) },
+        )
+        HudTextField(
+            label = "Efeito permanente",
+            value = passive.description,
+            enabled = enabled,
+            multiline = true,
+            modifier = Modifier.fillMaxWidth().testTag("ascension-passive-desc-$index"),
+            onValue = { onUpdate(passive.copy(description = it)) },
+        )
+    }
+}
 
-        TechPanel(accent = DivinePinkAccent) {
-            SectionHeader("03C", "Dádiva de Arauto (Opcional)")
-            Text(
-                "Se desejar marcar mortais ou companheiros da mesa como seus Arautos/Âncoras, defina a Dádiva concedida e sua contrapartida obrigatória.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val gift = draft.heraldGift
-            fun saveGift(updated: DivineHeraldGiftDraft) = onSave(draft.copy(heraldGift = updated))
-            HudTextField(
-                label = "Nome da Dádiva de Arauto",
-                value = gift.name,
+@Composable
+private fun AscensionDomainActsPanel(
+    targetTier: DivineTier,
+    draft: DivineAscensionDraft,
+    enabled: Boolean,
+    onSave: (DivineAscensionDraft) -> Unit,
+) {
+    val maxActCost = if (targetTier == DivineTier.GREATER_GOD) 7 else 5
+    val erasureHint = if (targetTier == DivineTier.GREATER_GOD) " · 7 PD Apagamento" else ""
+    TechPanel(accent = DivinePinkAccent) {
+        SectionHeader("03B", "Atos de Domínio Ativos (PD)")
+        Text(
+            "Cadastre seus milagres característicos (0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico$erasureHint). Todos serão adicionados como Poderes em PD.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        draft.domainActs.forEachIndexed { index, act ->
+            AscensionDomainActCard(
+                index = index,
+                act = act,
+                maxActCost = maxActCost,
+                canRemove = draft.domainActs.size > 1 && enabled,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-                onValue = { saveGift(gift.copy(name = it)) },
-            )
-            ChoiceField(
-                label = "Execução da Dádiva",
-                value = gift.executionKind,
-                options = listOf(ExecutionKind.Free, ExecutionKind.Reaction, ExecutionKind.Passive, ExecutionKind.Action),
-                enabled = enabled,
-                display = ExecutionKind::label,
-            ) { saveGift(gift.copy(executionKind = it)) }
-            HudTextField(
-                label = "Efeito concedido ao Arauto",
-                value = gift.effect,
-                enabled = enabled,
-                multiline = true,
-                modifier = Modifier.fillMaxWidth(),
-                onValue = { saveGift(gift.copy(effect = it)) },
-            )
-            HudTextField(
-                label = "Contrapartida negativa obrigatória",
-                value = gift.downside,
-                enabled = enabled,
-                multiline = true,
-                modifier = Modifier.fillMaxWidth(),
-                onValue = { saveGift(gift.copy(downside = it)) },
+                onUpdate = { updated ->
+                    val next = draft.domainActs.mapIndexed { idx, a -> if (idx == index) updated else a }
+                    onSave(draft.copy(domainActs = next))
+                },
+                onRemove = {
+                    onSave(draft.copy(domainActs = draft.domainActs.filterNot { it.id == act.id }))
+                },
             )
         }
+        if (enabled) {
+            SdoOutlinedButton(
+                onClick = { onSave(draft.copy(domainActs = draft.domainActs + DivineAscensionActDraft(costPd = 1))) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("+ ADICIONAR ATO DE DOMÍNIO")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AscensionDomainActCard(
+    index: Int,
+    act: DivineAscensionActDraft,
+    maxActCost: Int,
+    canRemove: Boolean,
+    enabled: Boolean,
+    onUpdate: (DivineAscensionActDraft) -> Unit,
+    onRemove: () -> Unit,
+) {
+    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SdoMetadataText(
+                "ATO ${(index + 1).toString().padStart(2, '0')} // ${act.costPd} PD",
+                color = DivinePinkAccent,
+                modifier = Modifier.weight(1f),
+            )
+            if (canRemove) {
+                RemoveButton(true, "Remover Ato de Domínio", onClick = onRemove)
+            }
+        }
+        HudTextField(
+            label = "Nome do Ato de Domínio",
+            value = act.name,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("ascension-act-name-$index"),
+            onValue = { onUpdate(act.copy(name = it)) },
+        )
+        TwoFields(
+            { mod ->
+                ChoiceField(
+                    "Custo em PD",
+                    act.costPd.coerceIn(0, maxActCost),
+                    (0..maxActCost).toList(),
+                    enabled,
+                    mod,
+                    display = { "$it PD" },
+                ) { onUpdate(act.copy(costPd = it)) }
+            },
+            { mod ->
+                ChoiceField(
+                    "Execução",
+                    act.executionKind,
+                    listOf(ExecutionKind.Action, ExecutionKind.Free, ExecutionKind.Reaction, ExecutionKind.Turn),
+                    enabled,
+                    mod,
+                    display = ExecutionKind::label,
+                ) { onUpdate(act.copy(executionKind = it)) }
+            },
+        )
+        TwoFields(
+            { mod ->
+                ChoiceField("Alcance", act.rangeBand, RangeBand.entries, enabled, mod, display = RangeBand::label) {
+                    onUpdate(act.copy(rangeBand = it))
+                }
+            },
+            { mod ->
+                ChoiceField("Duração", act.durationKind, DurationKind.entries, enabled, mod, display = DurationKind::label) {
+                    onUpdate(act.copy(durationKind = it))
+                }
+            },
+        )
+        HudTextField(
+            label = "Efeito do Milagre",
+            value = act.description,
+            enabled = enabled,
+            multiline = true,
+            modifier = Modifier.fillMaxWidth().testTag("ascension-act-desc-$index"),
+            onValue = { onUpdate(act.copy(description = it)) },
+        )
+    }
+}
+
+@Composable
+private fun AscensionHeraldGiftPanel(
+    draft: DivineAscensionDraft,
+    enabled: Boolean,
+    onSave: (DivineAscensionDraft) -> Unit,
+) {
+    val gift = draft.heraldGift
+    fun saveGift(updated: DivineHeraldGiftDraft) = onSave(draft.copy(heraldGift = updated))
+    TechPanel(accent = DivinePinkAccent) {
+        SectionHeader("03C", "Dádiva de Arauto (Opcional)")
+        Text(
+            "Se desejar marcar mortais ou companheiros da mesa como seus Arautos/Âncoras, defina a Dádiva concedida e sua contrapartida obrigatória.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HudTextField(
+            label = "Nome da Dádiva de Arauto",
+            value = gift.name,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            onValue = { saveGift(gift.copy(name = it)) },
+        )
+        ChoiceField(
+            label = "Execução da Dádiva",
+            value = gift.executionKind,
+            options = listOf(ExecutionKind.Free, ExecutionKind.Reaction, ExecutionKind.Passive, ExecutionKind.Action),
+            enabled = enabled,
+            display = ExecutionKind::label,
+        ) { saveGift(gift.copy(executionKind = it)) }
+        HudTextField(
+            label = "Efeito concedido ao Arauto",
+            value = gift.effect,
+            enabled = enabled,
+            multiline = true,
+            modifier = Modifier.fillMaxWidth(),
+            onValue = { saveGift(gift.copy(effect = it)) },
+        )
+        HudTextField(
+            label = "Contrapartida negativa obrigatória",
+            value = gift.downside,
+            enabled = enabled,
+            multiline = true,
+            modifier = Modifier.fillMaxWidth(),
+            onValue = { saveGift(gift.copy(downside = it)) },
+        )
     }
 }
 

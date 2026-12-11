@@ -28,8 +28,13 @@ import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
-fun NotesSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
-    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+fun NotesSection(
+    character: Character,
+    enabled: Boolean,
+    onChange: (Character) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.primary) {
         SectionHeader("14", "Registros pessoais")
         Text(
             "Crie registros separados para pistas, memórias e acontecimentos da campanha.",
@@ -117,24 +122,42 @@ private fun PersonalNoteCard(
                 RemoveButton(enabled, "Remover registro", onClick = onRemove)
             }
             if (showEditor) {
-                CollaborativeSheetField("personalNotes/${note.id}/title", "Título", note.title, enabled = enabled) {
-                    onValue(note.copy(title = it))
-                }
-                CollaborativeSheetField("personalNotes/${note.id}/text", "Anotação", note.text, multiline = true, enabled = enabled) {
-                    onValue(note.copy(text = it))
-                }
+                PersonalNoteEditor(note = note, enabled = enabled, onValue = onValue)
             } else {
-                Text(
-                    text = note.title.trim().ifBlank { "Registro sem título" },
-                    color = if (note.title.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = note.text.trim().ifBlank { "Nenhuma anotação registrada." },
-                    color = if (note.text.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                PersonalNoteReadOnly(note = note)
             }
         }
+    }
+}
+
+@Composable
+private fun PersonalNoteEditor(
+    note: PersonalNote,
+    enabled: Boolean,
+    onValue: (PersonalNote) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CollaborativeSheetField("personalNotes/${note.id}/title", "Título", note.title, enabled = enabled) {
+            onValue(note.copy(title = it))
+        }
+        CollaborativeSheetField("personalNotes/${note.id}/text", "Anotação", note.text, multiline = true, enabled = enabled) {
+            onValue(note.copy(text = it))
+        }
+    }
+}
+
+@Composable
+private fun PersonalNoteReadOnly(note: PersonalNote) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = note.title.trim().ifBlank { "Registro sem título" },
+            color = if (note.title.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = note.text.trim().ifBlank { "Nenhuma anotação registrada." },
+            color = if (note.text.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

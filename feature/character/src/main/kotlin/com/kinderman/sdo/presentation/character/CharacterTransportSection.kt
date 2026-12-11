@@ -250,59 +250,25 @@ internal fun CharacterTransportSection(
             TransportCard(
                 transport = transport,
                 editable = editable,
-                onUpdate = { updated ->
-                    onChange(
-                        character.copy(
-                            transports = character.transports.mapIndexed { i, current ->
-                                if (i == index) updated else current
-                            },
-                        ),
-                    )
-                },
-                onDelete = {
-                    onChange(
-                        character.copy(
-                            transports = character.transports.filterIndexed { i, _ -> i != index },
-                        ),
-                    )
-                },
+                onUpdate = { updated -> onChange(character.withUpdatedTransport(index, updated)) },
+                onDelete = { onChange(character.withRemovedTransport(index)) },
             )
         }
 
         if (editable) {
-            SdoResponsiveGrid(
-                items = listOf("preset", "custom"),
-                minItemWidth = 156.dp,
-            ) { action, modifier ->
-                if (action == "preset") {
-                    SdoButton(
-                        onClick = { showPresetsDialog = true },
-                        modifier = modifier,
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Adicionar do catálogo")
-                    }
-                } else {
-                    SdoOutlinedButton(
-                        onClick = {
-                            onChange(
-                                character.copy(
-                                    transports = character.transports + CharacterTransport(
-                                        id = UUID.randomUUID().toString(),
-                                        name = "Novo Transporte ${character.transports.size + 1}",
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = modifier,
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Novo transporte")
-                    }
-                }
-            }
+            TransportActionButtons(
+                onOpenPresets = { showPresetsDialog = true },
+                onCreateCustom = {
+                    onChange(
+                        character.copy(
+                            transports = character.transports + CharacterTransport(
+                                id = UUID.randomUUID().toString(),
+                                name = "Novo Transporte ${character.transports.size + 1}",
+                            ),
+                        ),
+                    )
+                },
+            )
         }
     }
 
@@ -321,7 +287,39 @@ internal fun CharacterTransportSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun Character.withUpdatedTransport(index: Int, updated: CharacterTransport): Character = copy(
+    transports = transports.mapIndexed { i, current -> if (i == index) updated else current },
+)
+
+private fun Character.withRemovedTransport(index: Int): Character = copy(
+    transports = transports.filterIndexed { i, _ -> i != index },
+)
+
+@Composable
+private fun TransportActionButtons(
+    onOpenPresets: () -> Unit,
+    onCreateCustom: () -> Unit,
+) {
+    SdoResponsiveGrid(
+        items = listOf("preset", "custom"),
+        minItemWidth = 156.dp,
+    ) { action, modifier ->
+        if (action == "preset") {
+            SdoButton(onClick = onOpenPresets, modifier = modifier) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Adicionar do catálogo")
+            }
+        } else {
+            SdoOutlinedButton(onClick = onCreateCustom, modifier = modifier) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Novo transporte")
+            }
+        }
+    }
+}
+
 @Composable
 private fun TransportCard(
     transport: CharacterTransport,
@@ -332,186 +330,227 @@ private fun TransportCard(
     var editing by rememberSaveable(transport.id) { mutableStateOf(false) }
 
     SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 10.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TelemetryTag(transport.category.label.uppercase(), MaterialTheme.colorScheme.primary)
-                    if (transport.size.isNotBlank()) {
-                        TelemetryTag(transport.size.uppercase(), MaterialTheme.colorScheme.secondary)
-                    }
-                }
-                SdoCardTitle(
-                    transport.name.ifBlank { "Transporte sem nome" },
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (editable) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CompactEditToggleButton(editing = editing, enabled = editable, onClick = { editing = !editing })
-                    SdoIconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Remover transporte",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        }
+        TransportCardHeader(
+            transport = transport,
+            editable = editable,
+            editing = editing,
+            onToggleEdit = { editing = !editing },
+            onDelete = onDelete,
+        )
 
         if (!editing || !editable) {
+            TransportSummaryContent(transport = transport)
+        } else {
+            TransportEditorFields(
+                transport = transport,
+                enabled = editable,
+                onUpdate = onUpdate,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TransportCardHeader(
+    transport: CharacterTransport,
+    editable: Boolean,
+    editing: Boolean,
+    onToggleEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (transport.movement.isNotBlank()) {
-                    TelemetryTag("MOV ${transport.movement}")
-                }
-                TelemetryTag("CARGA +${transport.loadCapacity}")
-                if (transport.maxHp > 0) {
-                    TelemetryTag("PV ${transport.hp}/${transport.maxHp}", MaterialTheme.colorScheme.tertiary)
-                }
-                if (transport.generalProtection > 0 || transport.localProtection > 0) {
-                    TelemetryTag("PG ${transport.generalProtection} / PL ${transport.localProtection}")
+                TelemetryTag(transport.category.label.uppercase(), MaterialTheme.colorScheme.primary)
+                if (transport.size.isNotBlank()) {
+                    TelemetryTag(transport.size.uppercase(), MaterialTheme.colorScheme.secondary)
                 }
             }
-            if (transport.attack.isNotBlank() && transport.attack != "—") {
-                SdoMetadataText("ATAQUE: ${transport.attack}", color = MaterialTheme.colorScheme.secondary)
-            }
-            if (transport.notes.isNotBlank()) {
-                Text(
-                    text = transport.notes,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        } else {
-            SheetTextField(
-                label = "Nome",
-                value = transport.name,
-                enabled = editable,
-                fieldKey = "transport/${transport.id}/name",
-            ) { onUpdate(transport.copy(name = it)) }
-
-            TwoFields(
-                first = { mod ->
-                    ChoiceField(
-                        label = "Tipo",
-                        value = transport.category.name,
-                        options = TransportCategory.entries.map { it.name },
-                        enabled = editable,
-                        modifier = mod,
-                        display = { name ->
-                            TransportCategory.entries.firstOrNull { it.name == name }?.label ?: name
-                        },
-                    ) { selected ->
-                        val cat = runCatching { TransportCategory.valueOf(selected) }
-                            .getOrDefault(TransportCategory.OTHER)
-                        onUpdate(transport.copy(category = cat))
-                    }
-                },
-                second = { mod ->
-                    ChoiceField(
-                        label = "Tamanho",
-                        value = transport.size,
-                        options = transportSizes,
-                        enabled = editable,
-                        modifier = mod,
-                    ) { onUpdate(transport.copy(size = it)) }
-                },
+            SdoCardTitle(
+                transport.name.ifBlank { "Transporte sem nome" },
+                color = MaterialTheme.colorScheme.onSurface,
             )
-
-            TwoFields(
-                first = { mod ->
-                    SheetTextField(
-                        label = "Movimento",
-                        value = transport.movement,
-                        placeholder = "Ex.: 16 m, voo 18 m",
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/movement",
-                    ) { onUpdate(transport.copy(movement = it)) }
-                },
-                second = { mod ->
-                    IntegerField(
-                        label = "Carga adicional",
-                        value = transport.loadCapacity,
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/loadCapacity",
-                    ) { onUpdate(transport.copy(loadCapacity = it)) }
-                },
-            )
-
-            TwoFields(
-                first = { mod ->
-                    IntegerField(
-                        label = "PV atual",
-                        value = transport.hp,
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/hp",
-                    ) { onUpdate(transport.copy(hp = it)) }
-                },
-                second = { mod ->
-                    IntegerField(
-                        label = "PV máximo",
-                        value = transport.maxHp,
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/maxHp",
-                    ) { onUpdate(transport.copy(maxHp = it)) }
-                },
-            )
-
-            TwoFields(
-                first = { mod ->
-                    IntegerField(
-                        label = "Proteção Geral (PG)",
-                        value = transport.generalProtection,
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/generalProtection",
-                    ) { onUpdate(transport.copy(generalProtection = it)) }
-                },
-                second = { mod ->
-                    IntegerField(
-                        label = "Proteção Local (PL)",
-                        value = transport.localProtection,
-                        enabled = editable,
-                        modifier = mod,
-                        fieldKey = "transport/${transport.id}/localProtection",
-                    ) { onUpdate(transport.copy(localProtection = it)) }
-                },
-            )
-
-            SheetTextField(
-                label = "Ataque / manobra",
-                value = transport.attack,
-                placeholder = "Ex.: coice, 1d8 + FOR",
-                enabled = editable,
-                fieldKey = "transport/${transport.id}/attack",
-            ) { onUpdate(transport.copy(attack = it)) }
-
-            SheetTextField(
-                label = "Observações",
-                value = transport.notes,
-                multiline = true,
-                enabled = editable,
-                fieldKey = "transport/${transport.id}/notes",
-            ) { onUpdate(transport.copy(notes = it)) }
         }
+        if (editable) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompactEditToggleButton(editing = editing, enabled = editable, onClick = onToggleEdit)
+                SdoIconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Remover transporte",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TransportSummaryContent(transport: CharacterTransport) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (transport.movement.isNotBlank()) {
+                TelemetryTag("MOV ${transport.movement}")
+            }
+            TelemetryTag("CARGA +${transport.loadCapacity}")
+            if (transport.maxHp > 0) {
+                TelemetryTag("PV ${transport.hp}/${transport.maxHp}", MaterialTheme.colorScheme.tertiary)
+            }
+            if (transport.generalProtection > 0 || transport.localProtection > 0) {
+                TelemetryTag("PG ${transport.generalProtection} / PL ${transport.localProtection}")
+            }
+        }
+        if (transport.attack.isNotBlank() && transport.attack != "—") {
+            SdoMetadataText("ATAQUE: ${transport.attack}", color = MaterialTheme.colorScheme.secondary)
+        }
+        if (transport.notes.isNotBlank()) {
+            Text(
+                text = transport.notes,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransportEditorFields(
+    transport: CharacterTransport,
+    enabled: Boolean,
+    onUpdate: (CharacterTransport) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetTextField(
+            label = "Nome",
+            value = transport.name,
+            enabled = enabled,
+            fieldKey = "transport/${transport.id}/name",
+        ) { onUpdate(transport.copy(name = it)) }
+
+        TwoFields(
+            first = { mod ->
+                ChoiceField(
+                    label = "Tipo",
+                    value = transport.category.name,
+                    options = TransportCategory.entries.map { it.name },
+                    enabled = enabled,
+                    modifier = mod,
+                    display = { name ->
+                        TransportCategory.entries.firstOrNull { it.name == name }?.label ?: name
+                    },
+                ) { selected ->
+                    val cat = runCatching { TransportCategory.valueOf(selected) }
+                        .getOrDefault(TransportCategory.OTHER)
+                    onUpdate(transport.copy(category = cat))
+                }
+            },
+            second = { mod ->
+                ChoiceField(
+                    label = "Tamanho",
+                    value = transport.size,
+                    options = transportSizes,
+                    enabled = enabled,
+                    modifier = mod,
+                ) { onUpdate(transport.copy(size = it)) }
+            },
+        )
+
+        TwoFields(
+            first = { mod ->
+                SheetTextField(
+                    label = "Movimento",
+                    value = transport.movement,
+                    placeholder = "Ex.: 16 m, voo 18 m",
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/movement",
+                ) { onUpdate(transport.copy(movement = it)) }
+            },
+            second = { mod ->
+                IntegerField(
+                    label = "Carga adicional",
+                    value = transport.loadCapacity,
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/loadCapacity",
+                ) { onUpdate(transport.copy(loadCapacity = it)) }
+            },
+        )
+
+        TwoFields(
+            first = { mod ->
+                IntegerField(
+                    label = "PV atual",
+                    value = transport.hp,
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/hp",
+                ) { onUpdate(transport.copy(hp = it)) }
+            },
+            second = { mod ->
+                IntegerField(
+                    label = "PV máximo",
+                    value = transport.maxHp,
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/maxHp",
+                ) { onUpdate(transport.copy(maxHp = it)) }
+            },
+        )
+
+        TwoFields(
+            first = { mod ->
+                IntegerField(
+                    label = "Proteção Geral (PG)",
+                    value = transport.generalProtection,
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/generalProtection",
+                ) { onUpdate(transport.copy(generalProtection = it)) }
+            },
+            second = { mod ->
+                IntegerField(
+                    label = "Proteção Local (PL)",
+                    value = transport.localProtection,
+                    enabled = enabled,
+                    modifier = mod,
+                    fieldKey = "transport/${transport.id}/localProtection",
+                ) { onUpdate(transport.copy(localProtection = it)) }
+            },
+        )
+
+        SheetTextField(
+            label = "Ataque / manobra",
+            value = transport.attack,
+            placeholder = "Ex.: coice, 1d8 + FOR",
+            enabled = enabled,
+            fieldKey = "transport/${transport.id}/attack",
+        ) { onUpdate(transport.copy(attack = it)) }
+
+        SheetTextField(
+            label = "Observações",
+            value = transport.notes,
+            multiline = true,
+            enabled = enabled,
+            fieldKey = "transport/${transport.id}/notes",
+        ) { onUpdate(transport.copy(notes = it)) }
     }
 }
 

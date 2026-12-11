@@ -344,10 +344,11 @@ fun AttributeSection(
     character: Character,
     enabled: Boolean,
     onChange: (Character) -> Unit,
+    modifier: Modifier = Modifier,
     showAttributes: Boolean = true,
     showBasicKnowledges: Boolean = true,
 ) {
-    TechPanel(accent = MaterialTheme.colorScheme.outlineVariant) {
+    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.outlineVariant) {
         SectionHeader("04", "Atributos e conhecimentos")
         if (character.isInCreation && showAttributes) Text(
             "Distribua exatamente 10 pontos-base. O bônus de Humanos ou Sangue-Vis é aplicado depois e não consome pontos.",
@@ -362,70 +363,191 @@ fun AttributeSection(
 }
 
 @Composable
-private fun AttributeEditor(character: Character, attribute: AttributeValue, enabled: Boolean, showAttributes: Boolean, showBasicKnowledges: Boolean, onValue: (AttributeValue) -> Unit) {
+private fun AttributeEditor(
+    character: Character,
+    attribute: AttributeValue,
+    enabled: Boolean,
+    showAttributes: Boolean,
+    showBasicKnowledges: Boolean,
+    onValue: (AttributeValue) -> Unit,
+) {
     val creationMode = character.isInCreation
     var expanded by rememberSaveable(attribute.acronym) { mutableStateOf(creationMode) }
     val calculation = character.attributeCalculation(attribute.acronym)
-    val bonuses = buildList {
-        if (calculation.adjustment != 0) add("Ajuste da ficha ${calculation.adjustment.signed()}")
-        addAll(calculation.modifiers.filter { it.value != 0 && !it.label.startsWith("LA —") }.map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" })
-    }
+    val bonuses = attributeBonusLabels(calculation)
     SdoInsetCard(contentPadding = 9.dp, verticalSpacing = 6.dp) {
-        Row(
-            Modifier.fillMaxWidth().sdoClickable { expanded = !expanded },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("${attribute.acronym} // ${attribute.name.uppercase()}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                Text("VALOR TOTAL // ${calculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            }
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Recolher atributo" else "Expandir atributo")
-        }
-        if (bonuses.isNotEmpty()) Text("BÔNUS APLICADOS: ${bonuses.joinToString(" // ")}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        else Text("BÔNUS APLICADOS: NENHUM", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        AttributeEditorHeader(
+            attribute = attribute,
+            total = calculation.total,
+            expanded = expanded,
+            onToggle = { expanded = !expanded },
+        )
+        AttributeBonusSummary(bonuses = bonuses)
         if (attribute.acronym.equals("AGI", true)) {
-            val limit = character.agilityLimitBreakdown()
-            Text(
-                "LA // ${limit.total ?: "SEM LIMITE"}" + limit.contributions.joinToString(prefix = if (limit.contributions.isEmpty()) "" else " // ") { "${it.label}: ${it.value}" },
-                color = if (limit.total != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-            )
-            calculation.modifiers.firstOrNull { it.label.startsWith("LA —") }?.let { penalty ->
-                Text("PENALIDADE APLICADA // ${penalty.label} ${penalty.value.signed()}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-            }
+            AgilityLimitDetails(character = character, calculation = calculation)
         }
         if (expanded) {
             if (showAttributes) {
-                val otherPoints = character.attributes.sumOf { if (it.acronym == attribute.acronym) 0 else it.value.coerceAtLeast(0) }
-                // A ficha limita o valor final a 5. Bônus raciais e permanentes não
-                // consomem o orçamento de criação, mas reduzem o teto selecionável da base.
-                val appliedBonus = calculation.total - attribute.value
-                val totalCapForBase = (5 - appliedBonus).coerceIn(0, 5)
-                val maximum = if (creationMode) {
-                    minOf(totalCapForBase, (10 - otherPoints).coerceAtLeast(0))
-                } else totalCapForBase
-                ChoiceField("Valor-base", attribute.value.coerceIn(0, maximum), (0..maximum).toList(), enabled) { onValue(attribute.copy(value = it)) }
+                AttributeBaseValueField(
+                    character = character,
+                    attribute = attribute,
+                    calculation = calculation,
+                    enabled = enabled,
+                    onValue = onValue,
+                )
             }
-            if (showBasicKnowledges) attribute.skills.forEachIndexed { index, skill ->
-                val skillCalculation = character.basicKnowledgeCalculation(attribute.acronym, skill.name)
-                val skillBonuses = buildList {
-                    if (skillCalculation.adjustment != 0) add("Ajuste ${skillCalculation.adjustment.signed()}")
-                    addAll(skillCalculation.modifiers.filter { it.value != 0 }.map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" })
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1.35f)) {
-                        Text(skill.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
-                        Text("TOTAL ${skillCalculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                    }
-                    val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
-                    val maximum = if (creationMode) minOf(5, skill.value + remaining) else 5
-                    ChoiceField("Base", skill.value.coerceIn(0, maximum), (0..maximum).toList(), enabled, Modifier.weight(1f)) { value ->
-                        onValue(attribute.copy(skills = attribute.skills.replace(index, skill.copy(value = value))))
-                    }
-                }
-                if (skillBonuses.isNotEmpty()) Text("Bônus aplicados: ${skillBonuses.joinToString(" // ")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            if (showBasicKnowledges) {
+                AttributeBasicKnowledgeList(
+                    character = character,
+                    attribute = attribute,
+                    enabled = enabled,
+                    onValue = onValue,
+                )
             }
+        }
+    }
+}
+
+private fun attributeBonusLabels(calculation: com.kinderman.sdo.domain.model.CalculatedValue): List<String> = buildList {
+    if (calculation.adjustment != 0) add("Ajuste da ficha ${calculation.adjustment.signed()}")
+    addAll(
+        calculation.modifiers
+            .filter { it.value != 0 && !it.label.startsWith("LA —") }
+            .map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" },
+    )
+}
+
+@Composable
+private fun AttributeEditorHeader(
+    attribute: AttributeValue,
+    total: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().sdoClickable(onClick = onToggle),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("${attribute.acronym} // ${attribute.name.uppercase()}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            Text("VALOR TOTAL // $total", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        Icon(
+            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            if (expanded) "Recolher atributo" else "Expandir atributo",
+        )
+    }
+}
+
+@Composable
+private fun AttributeBonusSummary(bonuses: List<String>) {
+    Text(
+        text = if (bonuses.isNotEmpty()) "BÔNUS APLICADOS: ${bonuses.joinToString(" // ")}" else "BÔNUS APLICADOS: NENHUM",
+        color = if (bonuses.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+@Composable
+private fun AgilityLimitDetails(
+    character: Character,
+    calculation: com.kinderman.sdo.domain.model.CalculatedValue,
+) {
+    val limit = character.agilityLimitBreakdown()
+    val contributions = limit.contributions.joinToString(
+        prefix = if (limit.contributions.isEmpty()) "" else " // ",
+    ) { "${it.label}: ${it.value}" }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "LA // ${limit.total ?: "SEM LIMITE"}$contributions",
+            color = if (limit.total != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        calculation.modifiers.firstOrNull { it.label.startsWith("LA —") }?.let { penalty ->
+            Text(
+                "PENALIDADE APLICADA // ${penalty.label} ${penalty.value.signed()}",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttributeBaseValueField(
+    character: Character,
+    attribute: AttributeValue,
+    calculation: com.kinderman.sdo.domain.model.CalculatedValue,
+    enabled: Boolean,
+    onValue: (AttributeValue) -> Unit,
+) {
+    val otherPoints = character.attributes.sumOf { if (it.acronym == attribute.acronym) 0 else it.value.coerceAtLeast(0) }
+    // A ficha limita o valor final a 5. Bônus raciais e permanentes não
+    // consomem o orçamento de criação, mas reduzem o teto selecionável da base.
+    val appliedBonus = calculation.total - attribute.value
+    val totalCapForBase = (5 - appliedBonus).coerceIn(0, 5)
+    val maximum = if (character.isInCreation) {
+        minOf(totalCapForBase, (10 - otherPoints).coerceAtLeast(0))
+    } else {
+        totalCapForBase
+    }
+    ChoiceField("Valor-base", attribute.value.coerceIn(0, maximum), (0..maximum).toList(), enabled) {
+        onValue(attribute.copy(value = it))
+    }
+}
+
+@Composable
+private fun AttributeBasicKnowledgeList(
+    character: Character,
+    attribute: AttributeValue,
+    enabled: Boolean,
+    onValue: (AttributeValue) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        attribute.skills.forEachIndexed { index, skill ->
+            AttributeBasicKnowledgeRow(
+                character = character,
+                attributeAcronym = attribute.acronym,
+                skill = skill,
+                enabled = enabled,
+                onSkillValue = { value ->
+                    onValue(attribute.copy(skills = attribute.skills.replace(index, skill.copy(value = value))))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttributeBasicKnowledgeRow(
+    character: Character,
+    attributeAcronym: String,
+    skill: com.kinderman.sdo.domain.model.SkillValue,
+    enabled: Boolean,
+    onSkillValue: (Int) -> Unit,
+) {
+    val skillCalculation = character.basicKnowledgeCalculation(attributeAcronym, skill.name)
+    val skillBonuses = buildList {
+        if (skillCalculation.adjustment != 0) add("Ajuste ${skillCalculation.adjustment.signed()}")
+        addAll(skillCalculation.modifiers.filter { it.value != 0 }.map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" })
+    }
+    val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
+    val maximum = if (character.isInCreation) minOf(5, skill.value + remaining) else 5
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1.35f)) {
+                Text(skill.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+                Text("TOTAL ${skillCalculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            ChoiceField("Base", skill.value.coerceIn(0, maximum), (0..maximum).toList(), enabled, Modifier.weight(1f), onValue = onSkillValue)
+        }
+        if (skillBonuses.isNotEmpty()) {
+            Text(
+                "Bônus aplicados: ${skillBonuses.joinToString(" // ")}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

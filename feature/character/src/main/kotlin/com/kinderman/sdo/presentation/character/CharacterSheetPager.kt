@@ -68,7 +68,13 @@ import com.kinderman.sdo.presentation.achievements.achievementsSheetItems
 import com.kinderman.sdo.presentation.achievements.rememberAchievementsUiState
 import java.util.UUID
 
-internal enum class SheetPage(val code: String, val label: String, val isVesselTab: Boolean = false) {
+private enum class SheetPageGroup { DIVINE, CORE, WORLD, CHRONICLE }
+
+internal enum class SheetPage(
+    val code: String,
+    val label: String,
+    val isVesselTab: Boolean = false,
+) {
     DIVINE_ESSENCE("01", "ESSÊNCIA DIVINA"),
     DIVINE_ACTS_LINKS("02", "ATOS E VÍNCULOS"),
     DIVINE_PASSIVES("03", "PASSIVAS DIVINAS"),
@@ -87,6 +93,29 @@ internal enum class SheetPage(val code: String, val label: String, val isVesselT
     ACHIEVEMENTS("18", "CONQUISTAS"),
 }
 
+private fun SheetPage.pageGroup(): SheetPageGroup = when (this) {
+    SheetPage.DIVINE_ESSENCE,
+    SheetPage.DIVINE_ACTS_LINKS,
+    SheetPage.DIVINE_PASSIVES,
+    -> SheetPageGroup.DIVINE
+    SheetPage.PROFILE,
+    SheetPage.APTITUDES,
+    SheetPage.PATH,
+    SheetPage.POWERS,
+    SheetPage.MYSTIC,
+    -> SheetPageGroup.CORE
+    SheetPage.INVENTORY,
+    SheetPage.BODY,
+    SheetPage.RECORD,
+    SheetPage.TRANSPORT,
+    SheetPage.FAMILIARS,
+    -> SheetPageGroup.WORLD
+    SheetPage.NOTES,
+    SheetPage.HISTORY,
+    SheetPage.ACHIEVEMENTS,
+    -> SheetPageGroup.CHRONICLE
+}
+
 @Composable
 fun CharacterSheetPager(
     character: Character,
@@ -94,9 +123,9 @@ fun CharacterSheetPager(
     catalog: List<CatalogEntry>,
     editable: Boolean,
     onChange: (Character) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenPhotoPicker: () -> Unit = {},
     onImportAchievementIcon: (Uri, (AchievementIcon) -> Unit) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier,
     saveError: String? = null,
     canChangeAscension: Boolean = false,
     patronPresenca: Int? = null,
@@ -106,8 +135,20 @@ fun CharacterSheetPager(
     val showVesselTabs = character.showsVesselTabs()
     key(character.id, conceptual, showVesselTabs) {
         CharacterSheetPages(
-            character, session, catalog, characters, editable, onChange, onOpenPhotoPicker,
-            onImportAchievementIcon, modifier, saveError, canChangeAscension, conceptual, showVesselTabs, patronPresenca,
+            character = character,
+            session = session,
+            catalog = catalog,
+            characters = characters,
+            editable = editable,
+            onChange = onChange,
+            onOpenPhotoPicker = onOpenPhotoPicker,
+            onImportAchievementIcon = onImportAchievementIcon,
+            saveError = saveError,
+            canChangeAscension = canChangeAscension,
+            conceptual = conceptual,
+            showVesselTabs = showVesselTabs,
+            patronPresenca = patronPresenca,
+            modifier = modifier,
         )
     }
 }
@@ -122,12 +163,12 @@ private fun CharacterSheetPages(
     onChange: (Character) -> Unit,
     onOpenPhotoPicker: () -> Unit,
     onImportAchievementIcon: (Uri, (AchievementIcon) -> Unit) -> Unit,
-    modifier: Modifier,
     saveError: String?,
     canChangeAscension: Boolean,
     conceptual: Boolean,
     showVesselTabs: Boolean,
     patronPresenca: Int?,
+    modifier: Modifier = Modifier,
 ) {
     val pages = if (conceptual) {
         buildList {
@@ -155,10 +196,10 @@ private fun CharacterSheetPages(
         SheetPageNavigator(
             pages = pages,
             currentPage = pagerState.currentPage,
-            conceptual = conceptual,
             menuExpanded = pageMenu,
             onMenuExpandedChange = { pageMenu = it },
             onNavigate = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+            conceptual = conceptual,
         )
         HorizontalPager(
             state = pagerState,
@@ -211,10 +252,10 @@ private fun CharacterSheetPages(
 private fun SheetPageNavigator(
     pages: List<SheetPage>,
     currentPage: Int,
-    conceptual: Boolean = false,
     menuExpanded: Boolean,
     onMenuExpandedChange: (Boolean) -> Unit,
     onNavigate: (Int) -> Unit,
+    conceptual: Boolean = false,
 ) {
     val page = pages[currentPage]
     fun displayLabel(option: SheetPage): String =
@@ -311,11 +352,13 @@ private fun SheetPageContent(
     patronPresenca: Int?,
 ) {
     val compactCards = com.kinderman.sdo.ui.LocalSdoPreferences.current.compactCards
-    val conceptual = character.derivedDivineEffects().usesConceptualPillars
-    val showDivineInProfile = !conceptual && canChangeAscension
+    val showDivineInProfile = !character.derivedDivineEffects().usesConceptualPillars && canChangeAscension
     val achievementsUi = rememberAchievementsUiState(character)
     val achievementSvgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAchievementIcon(uri, achievementsUi.onIconSelected)
+    }
+    val launchSvgPicker: () -> Unit = {
+        achievementSvgPicker.launch(arrayOf("image/svg+xml", "application/octet-stream"))
     }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -323,165 +366,300 @@ private fun SheetPageContent(
         contentPadding = PaddingValues(if (compactCards) 9.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 13.dp),
     ) {
-        when (page) {
-            SheetPage.DIVINE_ESSENCE -> item("divine_essence") {
-                CharacterDivineEssenceTab(
-                    character = character,
-                    catalog = catalog,
-                    characters = characters,
-                    editable = editable,
-                    canChangeAscension = canChangeAscension,
-                    onChange = onChange,
-                )
-            }
-
-            SheetPage.DIVINE_ACTS_LINKS -> item("divine_acts_links") {
-                CharacterDivineActsLinksTab(
-                    character = character,
-                    catalog = catalog,
-                    characters = characters,
-                    editable = editable,
-                    canChangeAscension = canChangeAscension,
-                    onChange = onChange,
-                )
-            }
-
-            SheetPage.DIVINE_PASSIVES -> item("divine_passives") {
-                CharacterDivinePassivesSection(
-                    character = character,
-                    editable = editable,
-                    onChange = onChange,
-                )
-            }
-
-            SheetPage.PROFILE -> {
-                item("hero") { SheetHero(character, session, saveError, editable = editable, onOpenPhotoPicker = onOpenPhotoPicker) }
-                item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", index = "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
-                item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", index = "02") { ResourceSection(character, editable, onChange) } }
-                item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", index = "03") { TraitSection(character, editable, onChange) } }
-                if (showDivineInProfile) {
-                    item("divine_profile") {
-                        CharacterDivineSection(
-                            character = character,
-                            catalog = catalog,
-                            editable = editable,
-                            canChangeAscension = canChangeAscension,
-                            onChange = onChange,
-                            patronPresenca = patronPresenca,
-                            characters = characters,
-                        )
-                    }
-                }
-            }
-
-            SheetPage.APTITUDES -> {
-                item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", index = "04") { AttributeSection(character, editable, onChange) } }
-                item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
-                item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", index = "06") { ProtectionSection(character, editable, onChange) } }
-            }
-
-            SheetPage.PATH -> item("path") {
-                com.kinderman.sdo.ui.CollapsibleSection("Caminho", index = "07") { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, editable, onChange) }
-            }
-
-            SheetPage.POWERS -> item("powers") {
-                com.kinderman.sdo.ui.CollapsibleSection("Poderes", index = "08") {
-                    AbilitySection(character, catalog.filter { it.kind == CatalogKind.POWER }, setOf(AbilityKind.POWER), editable, onChange)
-                }
-            }
-
-            SheetPage.MYSTIC -> item("mystic") {
-                com.kinderman.sdo.ui.CollapsibleSection("Magias // Runas // Cinzas", index = "09") {
-                    AbilitySection(
-                        character,
-                        catalog.filter { it.kind == CatalogKind.MAGIC || it.kind == CatalogKind.ASH || it.kind == CatalogKind.RUNE },
-                        setOf(AbilityKind.SPELL, AbilityKind.RUNE, AbilityKind.ASH),
-                        editable,
-                        onChange,
-                    )
-                }
-            }
-
-            SheetPage.INVENTORY -> item("inventory") {
-                com.kinderman.sdo.ui.CollapsibleSection("Inventário", index = "10") { PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange) }
-            }
-
-            SheetPage.BODY -> {
-                item("body") { BodySection(character, editable, onChange) }
-                item("organs") { com.kinderman.sdo.ui.CollapsibleSection("Órgãos", index = "12") { OrganSection(character, editable, onChange) } }
-            }
-
-            SheetPage.RECORD -> {
-                item("conditions") { com.kinderman.sdo.ui.CollapsibleSection("Condições", index = "13") { ConditionSection(character, editable, onChange) } }
-                item("divine_marks") {
-                    com.kinderman.sdo.ui.CollapsibleSection("Marcas divinas", index = "13B") {
-                        CharacterDivineMarksConditionPanel(
-                            character = character,
-                            catalog = catalog,
-                            characters = characters,
-                            enabled = editable,
-                            onChange = onChange,
-                        )
-                    }
-                }
-            }
-
-            SheetPage.TRANSPORT -> item("transport") {
-                com.kinderman.sdo.ui.CollapsibleSection("Transporte", index = "14") { CharacterTransportSection(character, editable, onChange) }
-            }
-
-            SheetPage.FAMILIARS -> item("familiars") {
-                com.kinderman.sdo.ui.CollapsibleSection("Familiares", index = "15") { CharacterFamiliarSection(character, editable, onChange) }
-            }
-
-            SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", index = "16") { NotesSection(character, editable, onChange) } }
-
-            SheetPage.HISTORY -> item("narrative") {
-                com.kinderman.sdo.ui.CollapsibleSection("História", index = "17") { NarrativeSection(character, editable, onChange) }
-            }
-
-            SheetPage.ACHIEVEMENTS -> achievementsSheetItems(
+        when (page.pageGroup()) {
+            SheetPageGroup.DIVINE -> divinePageItems(
+                page = page,
                 character = character,
+                catalog = catalog,
+                characters = characters,
                 editable = editable,
-                ui = achievementsUi,
-                onAward = { id ->
-                    if (editable && (AchievementCatalog.find(id) != null || character.achievements.custom.any { it.id == id })) {
-                        runCatching {
-                            val next = character.achievements.award(id, session.uid, System.currentTimeMillis())
-                            AchievementCodec.encode(next)
-                            next
-                        }.onSuccess { onChange(character.copy(achievements = it)) }
-                    }
-                },
-                onFeature = { id ->
-                    if (editable) {
-                        runCatching {
-                            val next = character.achievements.feature(id)
-                            AchievementCodec.encode(next)
-                            next
-                        }.onSuccess { onChange(character.copy(achievements = it)) }
-                    }
-                },
-                onCreate = { name, description, icon ->
-                    if (editable) {
-                        runCatching {
-                            val credit = AchievementCatalog.entries.firstOrNull { it.icon == icon }?.credit.orEmpty()
-                            val next = character.achievements.create(
-                                Achievement(
-                                    id = "custom-${UUID.randomUUID()}",
-                                    name = name.trim(),
-                                    description = description.trim(),
-                                    icon = icon,
-                                    credit = credit,
-                                ),
-                            )
-                            AchievementCodec.encode(next)
-                            next
-                        }.onSuccess { onChange(character.copy(achievements = it)) }
-                    }
-                },
-                onLaunchSvgPicker = { achievementSvgPicker.launch(arrayOf("image/svg+xml", "application/octet-stream")) },
+                canChangeAscension = canChangeAscension,
+                onChange = onChange,
+            )
+            SheetPageGroup.CORE -> corePageItems(
+                page = page,
+                character = character,
+                session = session,
+                catalog = catalog,
+                characters = characters,
+                editable = editable,
+                saveError = saveError,
+                showDivineInProfile = showDivineInProfile,
+                canChangeAscension = canChangeAscension,
+                patronPresenca = patronPresenca,
+                onOpenPhotoPicker = onOpenPhotoPicker,
+                onChange = onChange,
+            )
+            SheetPageGroup.WORLD -> worldPageItems(
+                page = page,
+                character = character,
+                catalog = catalog,
+                characters = characters,
+                editable = editable,
+                onChange = onChange,
+            )
+            SheetPageGroup.CHRONICLE -> chroniclePageItems(
+                page = page,
+                character = character,
+                session = session,
+                editable = editable,
+                achievementsUi = achievementsUi,
+                onLaunchSvgPicker = launchSvgPicker,
+                onChange = onChange,
             )
         }
     }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.divinePageItems(
+    page: SheetPage,
+    character: Character,
+    catalog: List<CatalogEntry>,
+    characters: List<Character>,
+    editable: Boolean,
+    canChangeAscension: Boolean,
+    onChange: (Character) -> Unit,
+) {
+    when (page) {
+        SheetPage.DIVINE_ESSENCE -> item("divine_essence") {
+            CharacterDivineEssenceTab(
+                character = character,
+                catalog = catalog,
+                characters = characters,
+                editable = editable,
+                canChangeAscension = canChangeAscension,
+                onChange = onChange,
+            )
+        }
+        SheetPage.DIVINE_ACTS_LINKS -> item("divine_acts_links") {
+            CharacterDivineActsLinksTab(
+                character = character,
+                catalog = catalog,
+                characters = characters,
+                editable = editable,
+                canChangeAscension = canChangeAscension,
+                onChange = onChange,
+            )
+        }
+        SheetPage.DIVINE_PASSIVES -> item("divine_passives") {
+            CharacterDivinePassivesSection(
+                character = character,
+                editable = editable,
+                onChange = onChange,
+            )
+        }
+        else -> Unit
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.corePageItems(
+    page: SheetPage,
+    character: Character,
+    session: UserSession,
+    catalog: List<CatalogEntry>,
+    characters: List<Character>,
+    editable: Boolean,
+    saveError: String?,
+    showDivineInProfile: Boolean,
+    canChangeAscension: Boolean,
+    patronPresenca: Int?,
+    onOpenPhotoPicker: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    when (page) {
+        SheetPage.PROFILE -> profilePageItems(
+            character = character,
+            session = session,
+            catalog = catalog,
+            characters = characters,
+            editable = editable,
+            saveError = saveError,
+            showDivineInProfile = showDivineInProfile,
+            canChangeAscension = canChangeAscension,
+            patronPresenca = patronPresenca,
+            onOpenPhotoPicker = onOpenPhotoPicker,
+            onChange = onChange,
+        )
+        SheetPage.APTITUDES -> {
+            item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", index = "04") { AttributeSection(character, editable, onChange) } }
+            item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
+            item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", index = "06") { ProtectionSection(character, editable, onChange) } }
+        }
+        SheetPage.PATH -> item("path") {
+            com.kinderman.sdo.ui.CollapsibleSection("Caminho", index = "07") { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, editable, onChange) }
+        }
+        SheetPage.POWERS -> item("powers") {
+            com.kinderman.sdo.ui.CollapsibleSection("Poderes", index = "08") {
+                AbilitySection(character, catalog.filter { it.kind == CatalogKind.POWER }, setOf(AbilityKind.POWER), editable, onChange)
+            }
+        }
+        SheetPage.MYSTIC -> item("mystic") {
+            com.kinderman.sdo.ui.CollapsibleSection("Magias // Runas // Cinzas", index = "09") {
+                AbilitySection(
+                    character,
+                    catalog.filter { it.kind == CatalogKind.MAGIC || it.kind == CatalogKind.ASH || it.kind == CatalogKind.RUNE },
+                    setOf(AbilityKind.SPELL, AbilityKind.RUNE, AbilityKind.ASH),
+                    editable,
+                    onChange,
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.profilePageItems(
+    character: Character,
+    session: UserSession,
+    catalog: List<CatalogEntry>,
+    characters: List<Character>,
+    editable: Boolean,
+    saveError: String?,
+    showDivineInProfile: Boolean,
+    canChangeAscension: Boolean,
+    patronPresenca: Int?,
+    onOpenPhotoPicker: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    item("hero") { SheetHero(character, session, saveError, editable = editable, onOpenPhotoPicker = onOpenPhotoPicker) }
+    item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", index = "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
+    item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", index = "02") { ResourceSection(character, editable, onChange) } }
+    item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", index = "03") { TraitSection(character, editable, onChange) } }
+    if (showDivineInProfile) {
+        item("divine_profile") {
+            CharacterDivineSection(
+                character = character,
+                catalog = catalog,
+                editable = editable,
+                canChangeAscension = canChangeAscension,
+                onChange = onChange,
+                patronPresenca = patronPresenca,
+                characters = characters,
+            )
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.worldPageItems(
+    page: SheetPage,
+    character: Character,
+    catalog: List<CatalogEntry>,
+    characters: List<Character>,
+    editable: Boolean,
+    onChange: (Character) -> Unit,
+) {
+    when (page) {
+        SheetPage.INVENTORY -> item("inventory") {
+            com.kinderman.sdo.ui.CollapsibleSection("Inventário", index = "10") {
+                PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange)
+            }
+        }
+        SheetPage.BODY -> {
+            item("body") { BodySection(character, editable, onChange) }
+            item("organs") { com.kinderman.sdo.ui.CollapsibleSection("Órgãos", index = "12") { OrganSection(character, editable, onChange) } }
+        }
+        SheetPage.RECORD -> {
+            item("conditions") { com.kinderman.sdo.ui.CollapsibleSection("Condições", index = "13") { ConditionSection(character, editable, onChange) } }
+            item("divine_marks") {
+                com.kinderman.sdo.ui.CollapsibleSection("Marcas divinas", index = "13B") {
+                    CharacterDivineMarksConditionPanel(
+                        character = character,
+                        catalog = catalog,
+                        characters = characters,
+                        enabled = editable,
+                        onChange = onChange,
+                    )
+                }
+            }
+        }
+        SheetPage.TRANSPORT -> item("transport") {
+            com.kinderman.sdo.ui.CollapsibleSection("Transporte", index = "14") { CharacterTransportSection(character, editable, onChange) }
+        }
+        SheetPage.FAMILIARS -> item("familiars") {
+            com.kinderman.sdo.ui.CollapsibleSection("Familiares", index = "15") { CharacterFamiliarSection(character, editable, onChange) }
+        }
+        else -> Unit
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.chroniclePageItems(
+    page: SheetPage,
+    character: Character,
+    session: UserSession,
+    editable: Boolean,
+    achievementsUi: com.kinderman.sdo.presentation.achievements.AchievementsUiState,
+    onLaunchSvgPicker: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    when (page) {
+        SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", index = "16") { NotesSection(character, editable, onChange) } }
+        SheetPage.HISTORY -> item("narrative") {
+            com.kinderman.sdo.ui.CollapsibleSection("História", index = "17") { NarrativeSection(character, editable, onChange) }
+        }
+        SheetPage.ACHIEVEMENTS -> achievementsSheetItems(
+            character = character,
+            editable = editable,
+            ui = achievementsUi,
+            onAward = { id -> awardCharacterAchievement(character, session, editable, id, onChange) },
+            onFeature = { id -> featureCharacterAchievement(character, editable, id, onChange) },
+            onCreate = { name, description, icon -> createCustomAchievement(character, editable, name, description, icon, onChange) },
+            onLaunchSvgPicker = onLaunchSvgPicker,
+        )
+        else -> Unit
+    }
+}
+
+private fun awardCharacterAchievement(
+    character: Character,
+    session: UserSession,
+    editable: Boolean,
+    id: String,
+    onChange: (Character) -> Unit,
+) {
+    val valid = editable && (AchievementCatalog.find(id) != null || character.achievements.custom.any { it.id == id })
+    if (!valid) return
+    runCatching {
+        val next = character.achievements.award(id, session.uid, System.currentTimeMillis())
+        AchievementCodec.encode(next)
+        next
+    }.onSuccess { onChange(character.copy(achievements = it)) }
+}
+
+private fun featureCharacterAchievement(
+    character: Character,
+    editable: Boolean,
+    id: String?,
+    onChange: (Character) -> Unit,
+) {
+    if (!editable) return
+    runCatching {
+        val next = character.achievements.feature(id)
+        AchievementCodec.encode(next)
+        next
+    }.onSuccess { onChange(character.copy(achievements = it)) }
+}
+
+private fun createCustomAchievement(
+    character: Character,
+    editable: Boolean,
+    name: String,
+    description: String,
+    icon: AchievementIcon,
+    onChange: (Character) -> Unit,
+) {
+    if (!editable) return
+    runCatching {
+        val credit = AchievementCatalog.entries.firstOrNull { it.icon == icon }?.credit.orEmpty()
+        val next = character.achievements.create(
+            Achievement(
+                id = "custom-${UUID.randomUUID()}",
+                name = name.trim(),
+                description = description.trim(),
+                icon = icon,
+                credit = credit,
+            ),
+        )
+        AchievementCodec.encode(next)
+        next
+    }.onSuccess { onChange(character.copy(achievements = it)) }
 }
