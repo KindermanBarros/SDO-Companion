@@ -44,7 +44,7 @@ import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
-internal fun AbilitySection(
+fun AbilitySection(
     character: Character,
     catalog: List<CatalogEntry>,
     kinds: Set<AbilityKind>,

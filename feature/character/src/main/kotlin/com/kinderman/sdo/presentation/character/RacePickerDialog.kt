@@ -51,7 +51,7 @@ import com.kinderman.sdo.ui.HudTextField
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 
 @Composable
-internal fun RacePickerDialog(
+fun RacePickerDialog(
     character: Character,
     onDismiss: () -> Unit,
     onConfirm: (RaceDefinition, SubRaceDefinition?, String, List<RacialPower>, RacialPower?) -> Unit,

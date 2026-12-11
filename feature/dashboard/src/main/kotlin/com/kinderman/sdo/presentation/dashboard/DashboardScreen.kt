@@ -302,10 +302,10 @@ fun DashboardScreen(
                 if (admin && section == DashboardSection.CHARACTERS) item("admin-filters") {
                     AdminCharacterFilters(
                         query = searchQuery,
-                        ownerLabel = ownerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: "Todos os owners",
+                        ownerLabel = ownerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL,
                         campaignLabel = when (campaignFilter) {
-                            null -> "Todas as campanhas"
-                            STANDALONE_FILTER -> "Sem campanha"
+                            null -> ALL_CAMPAIGNS_LABEL
+                            STANDALONE_FILTER -> NO_CAMPAIGN_LABEL
                             else -> campaigns.firstOrNull { it.id == campaignFilter }?.name ?: "Campanha"
                         },
                         statusLabel = statusFilter.label,
@@ -493,10 +493,10 @@ fun DashboardScreen(
             )
         }
         if (showingAdminFilters) {
-            val pendingOwnerLabel = pendingOwnerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: "Todos os owners"
+            val pendingOwnerLabel = pendingOwnerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL
             val pendingCampaignLabel = when (pendingCampaignFilter) {
-                null -> "Todas as campanhas"
-                STANDALONE_FILTER -> "Sem campanha"
+                null -> ALL_CAMPAIGNS_LABEL
+                STANDALONE_FILTER -> NO_CAMPAIGN_LABEL
                 else -> campaigns.firstOrNull { it.id == pendingCampaignFilter }?.name ?: "Campanha"
             }
             AdminFilterDialog(
@@ -528,7 +528,7 @@ fun DashboardScreen(
             }.sortedBy { it.second }
             FilterSelectionDialog(
                 title = "FILTRAR POR OWNER",
-                options = listOf(null to "Todos os owners") + ownerOptions,
+                options = listOf(null to ALL_OWNERS_LABEL) + ownerOptions,
                 selectedValue = pendingOwnerFilter,
                 onDismiss = { choosingOwner = false },
                 onSelect = { pendingOwnerFilter = it; choosingOwner = false },
@@ -537,8 +537,8 @@ fun DashboardScreen(
         if (showingAdminFilters && choosingCampaign) FilterSelectionDialog(
             title = "FILTRAR POR CAMPANHA",
             options = listOf(
-                null to "Todas as campanhas",
-                STANDALONE_FILTER to "Sem campanha",
+                null to ALL_CAMPAIGNS_LABEL,
+                STANDALONE_FILTER to NO_CAMPAIGN_LABEL,
             ) + campaigns.sortedBy(Campaign::name).map { it.id to it.name },
             selectedValue = pendingCampaignFilter,
             onDismiss = { choosingCampaign = false },
@@ -585,6 +585,9 @@ fun DashboardScreen(
 }
 
 private const val STANDALONE_FILTER = "__standalone__"
+private const val ALL_OWNERS_LABEL = "Todos os owners"
+private const val ALL_CAMPAIGNS_LABEL = "Todas as campanhas"
+private const val NO_CAMPAIGN_LABEL = "Sem campanha"
 
 private enum class DashboardSection(val label: String) {
     CHARACTERS("FICHAS"),
@@ -1243,7 +1246,7 @@ private fun CharacterAccessCard(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        campaignName?.uppercase() ?: "Sem campanha",
+                        campaignName?.uppercase() ?: NO_CAMPAIGN_LABEL,
                         color = if (campaignName != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                     )

@@ -340,7 +340,7 @@ private fun TraitList(title: String, values: List<String>, enabled: Boolean, onV
 }
 
 @Composable
-internal fun AttributeSection(
+fun AttributeSection(
     character: Character,
     enabled: Boolean,
     onChange: (Character) -> Unit,

@@ -31,7 +31,7 @@ private val creationSteps = listOf(
 )
 
 @Composable
-internal fun CharacterCreationWizard(
+fun CharacterCreationWizard(
     character: Character,
     catalog: List<CatalogEntry>,
     enabled: Boolean,

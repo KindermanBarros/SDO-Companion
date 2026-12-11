@@ -195,7 +195,7 @@ private fun PowerRecoveryEditor(
 
 
 @Composable
-internal fun CharacterDivinePowerSection(
+fun CharacterDivinePowerSection(
     character: Character,
     editable: Boolean,
     canChangeAscension: Boolean,

@@ -88,7 +88,7 @@ internal enum class SheetPage(val code: String, val label: String, val isVesselT
 }
 
 @Composable
-internal fun CharacterSheetPager(
+fun CharacterSheetPager(
     character: Character,
     session: UserSession,
     catalog: List<CatalogEntry>,

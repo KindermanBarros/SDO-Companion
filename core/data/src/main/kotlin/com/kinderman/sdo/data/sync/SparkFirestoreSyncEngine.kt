@@ -1541,6 +1541,73 @@ class SparkFirestoreSyncEngine(
         }
     }
 
+    private data class TransactionReadState(
+        val remoteRoot: Map<String, Any?>?,
+        val remoteFields: Map<String, Map<String, Any?>?>,
+        val remoteItems: Map<String, Map<String, Any?>?>,
+        val remoteItemFields: Map<Pair<String, String>, Map<String, Any?>?>,
+        val deliveryId: String,
+        val remoteDelivery: Map<String, Any?>?,
+    )
+
+    private fun readTransactionInputs(
+        ctx: SparkTransactionContext,
+        intent: SheetIntent,
+        effectiveTargets: List<SparkTargetSpec>,
+    ): TransactionReadState {
+        val remoteRoot = ctx.getRoot(intent.sheetId)
+        val remoteFields = mutableMapOf<String, Map<String, Any?>?>()
+        val remoteItems = mutableMapOf<String, Map<String, Any?>?>()
+        val remoteItemFields = mutableMapOf<Pair<String, String>, Map<String, Any?>?>()
+
+        // A new root has no readable children yet; Rules deny those pre-creation reads.
+        val readableTargets = if (remoteRoot == null && intent.type == OperationType.CREATE_SHEET) {
+            emptyList()
+        } else {
+            effectiveTargets
+        }
+        val createdItemIds = readableTargets
+            .filter { it.kind == TargetKind.ITEM && it.op == TargetOp.CREATE }
+            .mapTo(mutableSetOf()) { it.itemId }
+        readableTargets.forEach { target ->
+            when (target.kind) {
+                TargetKind.SHEET -> Unit
+                TargetKind.FIELD -> remoteFields[target.key] = ctx.getField(intent.sheetId, target.key)
+                TargetKind.ITEM -> remoteItems[target.itemId] = ctx.getItem(intent.sheetId, target.itemId)
+                TargetKind.ITEM_FIELD -> {
+                    if (target.itemId !in remoteItems) {
+                        remoteItems[target.itemId] = ctx.getItem(intent.sheetId, target.itemId)
+                    }
+                    // Skip reading child fields of a brand-new item being created in this same transaction.
+                    remoteItemFields[target.itemId to target.key] =
+                        if (target.itemId in createdItemIds && remoteItems[target.itemId] == null) {
+                            null
+                        } else {
+                            ctx.getItemField(intent.sheetId, target.itemId, target.key)
+                        }
+                }
+            }
+        }
+
+        val deliveryId = if (intent.type == OperationType.ACCEPT_DELIVERY) {
+            intent.baseValueJson.ifBlank {
+                val sheetTarget = effectiveTargets.firstOrNull { it.kind == TargetKind.SHEET }
+                (jsonToPlainValue(sheetTarget?.valueJson.orEmpty()) as? Map<*, *>)?.get("deliveryId")?.toString().orEmpty()
+            }
+        } else {
+            ""
+        }
+        val remoteDelivery = if (deliveryId.isNotBlank()) ctx.getDelivery(deliveryId) else null
+        return TransactionReadState(
+            remoteRoot = remoteRoot,
+            remoteFields = remoteFields,
+            remoteItems = remoteItems,
+            remoteItemFields = remoteItemFields,
+            deliveryId = deliveryId,
+            remoteDelivery = remoteDelivery,
+        )
+    }
+
     private suspend fun executeIntentTransaction(uid: String, intent: SheetIntent): DrainTxOutcome {
         if (!isAccountCurrent(uid)) return DrainTxOutcome.Rejected("A conta ativa mudou.")
         val effectiveTargets = intent.effectiveTargets()
@@ -1554,49 +1621,8 @@ class SparkFirestoreSyncEngine(
             }
 
             // 2. Read all required target docs BEFORE any writes (Firestore transaction requirement).
-            val remoteRoot = ctx.getRoot(intent.sheetId)
-            val remoteFields = mutableMapOf<String, Map<String, Any?>?>()
-            val remoteItems = mutableMapOf<String, Map<String, Any?>?>()
-            val remoteItemFields = mutableMapOf<Pair<String, String>, Map<String, Any?>?>()
-
-            // A new root has no readable children yet; Rules deny those pre-creation reads.
-            val readableTargets = if (remoteRoot == null && intent.type == OperationType.CREATE_SHEET) {
-                emptyList()
-            } else {
-                effectiveTargets
-            }
-            val createdItemIds = readableTargets
-                .filter { it.kind == TargetKind.ITEM && it.op == TargetOp.CREATE }
-                .mapTo(mutableSetOf()) { it.itemId }
-            readableTargets.forEach { target ->
-                when (target.kind) {
-                    TargetKind.SHEET -> Unit
-                    TargetKind.FIELD -> remoteFields[target.key] = ctx.getField(intent.sheetId, target.key)
-                    TargetKind.ITEM -> remoteItems[target.itemId] = ctx.getItem(intent.sheetId, target.itemId)
-                    TargetKind.ITEM_FIELD -> {
-                        if (target.itemId !in remoteItems) {
-                            remoteItems[target.itemId] = ctx.getItem(intent.sheetId, target.itemId)
-                        }
-                        // Skip reading child fields of a brand-new item being created in this same transaction.
-                        if (target.itemId in createdItemIds && remoteItems[target.itemId] == null) {
-                            remoteItemFields[target.itemId to target.key] = null
-                        } else {
-                            remoteItemFields[target.itemId to target.key] =
-                                ctx.getItemField(intent.sheetId, target.itemId, target.key)
-                        }
-                    }
-                }
-            }
-
-            val deliveryId = if (intent.type == OperationType.ACCEPT_DELIVERY) {
-                intent.baseValueJson.ifBlank {
-                    val sheetTarget = effectiveTargets.firstOrNull { it.kind == TargetKind.SHEET }
-                    (jsonToPlainValue(sheetTarget?.valueJson.orEmpty()) as? Map<*, *>)?.get("deliveryId")?.toString().orEmpty()
-                }
-            } else {
-                ""
-            }
-            val remoteDelivery = if (deliveryId.isNotBlank()) ctx.getDelivery(deliveryId) else null
+            val (remoteRoot, remoteFields, remoteItems, remoteItemFields, deliveryId, remoteDelivery) =
+                readTransactionInputs(ctx, intent, effectiveTargets)
 
             // 3. Validate tombstones, revisions, and DELTA bounds!
             val isSheetDeleted = (remoteRoot?.get("deleted") as? Boolean) == true

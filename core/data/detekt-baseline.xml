@@ -16,6 +16,7 @@
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun observeOpenSheet: Flow&lt;Unit&gt;</ID>
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun schedule</ID>
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun readTransactionInputs: TransactionReadState</ID>
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
     <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebindDependentsLocked</ID>
@@ -78,6 +79,7 @@
     <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
     <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
     <ID>CyclomaticComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$val (remoteRoot, remoteFields, remoteItems, remoteItemFields, deliveryId, remoteDelivery) = readTransactionInputs(ctx, intent, effectiveTargets)</ID>
     <ID>LargeClass:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
     <ID>LargeClass:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest</ID>
     <ID>LargeClass:SparkWireCodec.kt:SparkWireCodec</ID>

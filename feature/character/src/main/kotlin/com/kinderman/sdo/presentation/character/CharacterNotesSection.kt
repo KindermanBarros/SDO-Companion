@@ -28,7 +28,7 @@ import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
-internal fun NotesSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
+fun NotesSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
     TechPanel(accent = MaterialTheme.colorScheme.primary) {
         SectionHeader("14", "Registros pessoais")
         Text(

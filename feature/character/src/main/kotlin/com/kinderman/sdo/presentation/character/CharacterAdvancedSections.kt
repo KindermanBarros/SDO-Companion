@@ -101,7 +101,7 @@ import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
-internal fun PathSection(character: Character, catalog: List<CatalogEntry>, enabled: Boolean, onChange: (Character) -> Unit) {
+fun PathSection(character: Character, catalog: List<CatalogEntry>, enabled: Boolean, onChange: (Character) -> Unit) {
     var selecting by remember { mutableStateOf(false) }
     TechPanel(accent = MaterialTheme.colorScheme.error) {
         SectionHeader("07", "Caminho")
@@ -185,7 +185,7 @@ private fun InventoryEditor(index: Int, item: InventoryItem, enabled: Boolean, o
 }
 
 @Composable
-internal fun BodySection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
+fun BodySection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
     var equipmentRegionIndex by rememberSaveable(character.id) { mutableStateOf<Int?>(null) }
     val regions = character.canonicalBodyState().regions
     com.kinderman.sdo.ui.CollapsibleSection("Corpo e armadura", index = "11") {
@@ -217,7 +217,7 @@ internal fun BodySection(character: Character, enabled: Boolean, onChange: (Char
 }
 
 @Composable
-internal fun BodyRegionSection(
+fun BodyRegionSection(
     character: Character,
     index: Int,
     enabled: Boolean,
@@ -517,7 +517,7 @@ private fun MysticEditor(
 }
 
 @Composable
-internal fun ConditionSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
+fun ConditionSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
     var newlyAddedId by remember(character.id) { mutableStateOf<String?>(null) }
     val instances = character.conditionInstances.ifEmpty {
         character.conditions.mapNotNull { runCatching { it.toCanonicalInstance() }.getOrNull() }
@@ -707,7 +707,7 @@ internal fun AbilityAvailabilityEditor(
 }
 
 @Composable
-internal fun NarrativeSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
+fun NarrativeSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
     var editing by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmClear by rememberSaveable(character.id) { mutableStateOf(false) }
     val showEditor = enabled && editing

@@ -62,7 +62,7 @@ import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.sdoClickable
 
 @Composable
-internal fun PhaseOneStrictInventorySection(
+fun PhaseOneStrictInventorySection(
     character: Character,
     catalog: List<CatalogEntry>,
     enabled: Boolean,
