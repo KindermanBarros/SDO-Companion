@@ -229,7 +229,6 @@
     <ID>TooManyFunctions:JournalViewModel.kt:JournalViewModel : ViewModel</ID>
     <ID>TooManyFunctions:SessionModeScreen.kt:com.kinderman.sdo.presentation.session.SessionModeScreen.kt</ID>
     <ID>UnusedParameter:AppViewModel.kt:AppViewModel$notify: Boolean</ID>
-    <ID>UnusedParameter:CharacterDivineHubTabs.kt:onOpenPhotoPicker: () -&gt; Unit</ID>
     <ID>UnusedParameter:DashboardScreen.kt:onOpenHistorian: () -&gt; Unit</ID>
     <ID>UnusedParameter:DashboardScreen.kt:onOpenSession: () -&gt; Unit</ID>
     <ID>UnusedParameter:DashboardScreen.kt:onSync: () -&gt; Unit</ID>

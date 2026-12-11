@@ -1340,154 +1340,26 @@ class SparkFirestoreSyncEngine(
                     when (outcome) {
                         is DrainTxOutcome.Committed -> {
                             madeProgress = true
-                            localStore.withTransaction {
-                                localStore.upsertIntent(
-                                    intent.copy(
-                                        status = SheetIntentStatus.CONFIRMED,
-                                        error = "",
-                                        updatedAt = outcome.serverTimestamp,
-                                    ).toRecord(),
-                                )
-                                applyCommittedTargetsToAccountSheetLocked(
-                                    accountId = uid,
-                                    intent = intent,
-                                    resolvedTargets = outcome.resolvedTargets,
-                                    serverTimestamp = outcome.serverTimestamp,
-                                )
-                                rebindDependentsLocked(intent, outcome.resolvedTargets)
-                                reprojectSheetLocked(uid, intent.sheetId)
-                            }
-                            if (intent.type == OperationType.CREATE_SHEET) {
-                                localStore.getAccountSheet(uid, intent.sheetId)?.let { createdSnap ->
-                                    if (createdSnap.localPhotoUri.isNotBlank()) {
-                                        val docs = SparkWireCodec.toSparkDocuments(
-                                            record = createdSnap.toSnapshot().confirmedCharacter.toRecord()
-                                                .copy(photoUri = createdSnap.localPhotoUri),
-                                            updatedBy = uid,
-                                            updatedAt = outcome.serverTimestamp,
-                                        )
-                                        docs.mediaAvatar?.let { uploadAvatarIfChanged(intent.sheetId, it) }
-                                    }
-                                }
-                            }
+                            handleCommittedOutcome(uid, intent, outcome)
                         }
                         is DrainTxOutcome.AlreadyCommitted -> {
-                            when (outcome.receipt.verifyAgainst(intent)) {
-                                IdempotencyMatchResult.MATCHED_COMMITTED -> {
-                                    val fetched = try {
-                                        fetchRemoteSnapshot(uid, intent.sheetId)
-                                    } catch (error: Exception) {
-                                        if (error is CancellationException) throw error
-                                        null
-                                    }
-                                    if (fetched == null) {
-                                        allTransientSucceeded = false
-                                        localStore.upsertIntent(
-                                            intent.copy(
-                                                status = SheetIntentStatus.PENDING,
-                                                updatedAt = clock.nowMillis(),
-                                            ).toRecord(),
-                                        )
-                                    } else {
-                                        madeProgress = true
-                                        localStore.withTransaction {
-                                            localStore.upsertAccountSheet(fetched.toRecord())
-                                            localStore.upsertIntent(
-                                                intent.copy(
-                                                    status = SheetIntentStatus.CONFIRMED,
-                                                    error = "",
-                                                    updatedAt = clock.nowMillis(),
-                                                ).toRecord(),
-                                            )
-                                            rebindDependentsLocked(intent, outcome.receipt.targets)
-                                            reprojectSheetLocked(uid, intent.sheetId)
-                                        }
-                                    }
-                                }
-                                IdempotencyMatchResult.HASH_MISMATCH,
-                                IdempotencyMatchResult.OUTCOME_NOT_COMMITTED -> {
-                                    blockedOps += intent.operationId
-                                    localStore.withTransaction {
-                                        localStore.upsertIntent(
-                                            intent.copy(
-                                                status = SheetIntentStatus.REJECTED,
-                                                error = "Idempotency mismatch: operationId reused with different payload.",
-                                                updatedAt = clock.nowMillis(),
-                                            ).toRecord(),
-                                        )
-                                        pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
-                                        reprojectSheetLocked(uid, intent.sheetId)
-                                    }
-                                }
-                            }
+                            val (progressed, transientFailure) =
+                                handleAlreadyCommittedOutcome(uid, intent, outcome, blockedOps)
+                            if (progressed) madeProgress = true
+                            if (transientFailure) allTransientSucceeded = false
                         }
                         is DrainTxOutcome.IdempotencyMismatch,
                         is DrainTxOutcome.Rejected,
                         -> {
-                            val reason = if (outcome is DrainTxOutcome.IdempotencyMismatch) {
-                                outcome.reason
-                            } else {
-                                (outcome as DrainTxOutcome.Rejected).reason
-                            }
-                            blockedOps += intent.operationId
-                            localStore.withTransaction {
-                                localStore.upsertIntent(
-                                    intent.copy(
-                                        status = SheetIntentStatus.REJECTED,
-                                        error = reason,
-                                        updatedAt = clock.nowMillis(),
-                                    ).toRecord(),
-                                )
-                                pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
-                                reprojectSheetLocked(uid, intent.sheetId)
-                            }
+                            val reason = (outcome as? DrainTxOutcome.IdempotencyMismatch)?.reason
+                                ?: (outcome as DrainTxOutcome.Rejected).reason
+                            markIntentRejectedLocked(uid, intent, reason, blockedOps)
                         }
                         is DrainTxOutcome.Tombstoned -> {
-                            blockedOps += intent.operationId
-                            localStore.withTransaction {
-                                localStore.upsertIntent(
-                                    intent.copy(
-                                        status = SheetIntentStatus.REJECTED,
-                                        error = outcome.reason,
-                                        updatedAt = clock.nowMillis(),
-                                    ).toRecord(),
-                                )
-                                val snap = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()
-                                if (snap != null) {
-                                    val updatedSnap = if (outcome.isSheet) {
-                                        snap.copy(
-                                            sheetDeleted = true,
-                                            confirmedCharacter = snap.confirmedCharacter.copy(deleted = true),
-                                            updatedAt = clock.nowMillis(),
-                                        )
-                                    } else {
-                                        snap.copy(
-                                            tombstonedItemIds = snap.tombstonedItemIds + outcome.itemId,
-                                            updatedAt = clock.nowMillis(),
-                                        )
-                                    }
-                                    localStore.upsertAccountSheet(updatedSnap.toRecord())
-                                }
-                                pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
-                                reprojectSheetLocked(uid, intent.sheetId)
-                            }
+                            handleTombstonedOutcome(uid, intent, outcome, blockedOps)
                         }
                         is DrainTxOutcome.RevisionConflict -> {
-                            blockedOps += intent.operationId
-                            localStore.withTransaction {
-                                localStore.upsertConflicts(outcome.conflicts.map(SheetConflictItem::toRecord))
-                                localStore.upsertIntent(
-                                    intent.copy(
-                                        status = SheetIntentStatus.CONFLICT,
-                                        error = outcome.conflicts.firstOrNull()?.let {
-                                            "Conflito de revisÃ£o em ${it.targetKey} (base ${it.baseRevision}, remota ${it.remoteRevision})."
-                                        } ?: "Conflito de revisÃ£o.",
-                                        updatedAt = clock.nowMillis(),
-                                    ).toRecord(),
-                                )
-                                pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
-                                reprojectSheetLocked(uid, intent.sheetId)
-                            }
+                            handleRevisionConflictOutcome(uid, intent, outcome, blockedOps)
                             sheetsToRefreshAfterWave += intent.sheetId
                         }
                     }
@@ -1503,6 +1375,169 @@ class SparkFirestoreSyncEngine(
             allTransientSucceeded
         } finally {
             syncing.value = false
+        }
+    }
+
+    private suspend fun handleCommittedOutcome(
+        uid: String,
+        intent: SheetIntent,
+        outcome: DrainTxOutcome.Committed,
+    ) {
+        localStore.withTransaction {
+            localStore.upsertIntent(
+                intent.copy(
+                    status = SheetIntentStatus.CONFIRMED,
+                    error = "",
+                    updatedAt = outcome.serverTimestamp,
+                ).toRecord(),
+            )
+            applyCommittedTargetsToAccountSheetLocked(
+                accountId = uid,
+                intent = intent,
+                resolvedTargets = outcome.resolvedTargets,
+                serverTimestamp = outcome.serverTimestamp,
+            )
+            rebindDependentsLocked(intent, outcome.resolvedTargets)
+            reprojectSheetLocked(uid, intent.sheetId)
+        }
+        if (intent.type != OperationType.CREATE_SHEET) return
+        val createdSnap = localStore.getAccountSheet(uid, intent.sheetId) ?: return
+        if (createdSnap.localPhotoUri.isBlank()) return
+        val docs = SparkWireCodec.toSparkDocuments(
+            record = createdSnap.toSnapshot().confirmedCharacter.toRecord()
+                .copy(photoUri = createdSnap.localPhotoUri),
+            updatedBy = uid,
+            updatedAt = outcome.serverTimestamp,
+        )
+        docs.mediaAvatar?.let { uploadAvatarIfChanged(intent.sheetId, it) }
+    }
+
+    private suspend fun handleAlreadyCommittedOutcome(
+        uid: String,
+        intent: SheetIntent,
+        outcome: DrainTxOutcome.AlreadyCommitted,
+        blockedOps: MutableSet<String>,
+    ): Pair<Boolean, Boolean> = when (outcome.receipt.verifyAgainst(intent)) {
+        IdempotencyMatchResult.MATCHED_COMMITTED -> {
+            val fetched = try {
+                fetchRemoteSnapshot(uid, intent.sheetId)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            if (fetched == null) {
+                localStore.upsertIntent(
+                    intent.copy(
+                        status = SheetIntentStatus.PENDING,
+                        updatedAt = clock.nowMillis(),
+                    ).toRecord(),
+                )
+                false to true
+            } else {
+                localStore.withTransaction {
+                    localStore.upsertAccountSheet(fetched.toRecord())
+                    localStore.upsertIntent(
+                        intent.copy(
+                            status = SheetIntentStatus.CONFIRMED,
+                            error = "",
+                            updatedAt = clock.nowMillis(),
+                        ).toRecord(),
+                    )
+                    rebindDependentsLocked(intent, outcome.receipt.targets)
+                    reprojectSheetLocked(uid, intent.sheetId)
+                }
+                true to false
+            }
+        }
+        IdempotencyMatchResult.HASH_MISMATCH,
+        IdempotencyMatchResult.OUTCOME_NOT_COMMITTED,
+        -> {
+            markIntentRejectedLocked(
+                uid = uid,
+                intent = intent,
+                reason = "Idempotency mismatch: operationId reused with different payload.",
+                blockedOps = blockedOps,
+            )
+            false to false
+        }
+    }
+
+    private suspend fun markIntentRejectedLocked(
+        uid: String,
+        intent: SheetIntent,
+        reason: String,
+        blockedOps: MutableSet<String>,
+    ) {
+        blockedOps += intent.operationId
+        localStore.withTransaction {
+            localStore.upsertIntent(
+                intent.copy(
+                    status = SheetIntentStatus.REJECTED,
+                    error = reason,
+                    updatedAt = clock.nowMillis(),
+                ).toRecord(),
+            )
+            pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
+            reprojectSheetLocked(uid, intent.sheetId)
+        }
+    }
+
+    private suspend fun handleTombstonedOutcome(
+        uid: String,
+        intent: SheetIntent,
+        outcome: DrainTxOutcome.Tombstoned,
+        blockedOps: MutableSet<String>,
+    ) {
+        blockedOps += intent.operationId
+        localStore.withTransaction {
+            localStore.upsertIntent(
+                intent.copy(
+                    status = SheetIntentStatus.REJECTED,
+                    error = outcome.reason,
+                    updatedAt = clock.nowMillis(),
+                ).toRecord(),
+            )
+            val snap = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()
+            if (snap != null) {
+                val updatedSnap = if (outcome.isSheet) {
+                    snap.copy(
+                        sheetDeleted = true,
+                        confirmedCharacter = snap.confirmedCharacter.copy(deleted = true),
+                        updatedAt = clock.nowMillis(),
+                    )
+                } else {
+                    snap.copy(
+                        tombstonedItemIds = snap.tombstonedItemIds + outcome.itemId,
+                        updatedAt = clock.nowMillis(),
+                    )
+                }
+                localStore.upsertAccountSheet(updatedSnap.toRecord())
+            }
+            pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
+            reprojectSheetLocked(uid, intent.sheetId)
+        }
+    }
+
+    private suspend fun handleRevisionConflictOutcome(
+        uid: String,
+        intent: SheetIntent,
+        outcome: DrainTxOutcome.RevisionConflict,
+        blockedOps: MutableSet<String>,
+    ) {
+        blockedOps += intent.operationId
+        localStore.withTransaction {
+            localStore.upsertConflicts(outcome.conflicts.map(SheetConflictItem::toRecord))
+            localStore.upsertIntent(
+                intent.copy(
+                    status = SheetIntentStatus.CONFLICT,
+                    error = outcome.conflicts.firstOrNull()?.let {
+                        "Conflito de revisão em ${it.targetKey} (base ${it.baseRevision}, remota ${it.remoteRevision})."
+                    } ?: "Conflito de revisão.",
+                    updatedAt = clock.nowMillis(),
+                ).toRecord(),
+            )
+            pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
+            reprojectSheetLocked(uid, intent.sheetId)
         }
     }
 

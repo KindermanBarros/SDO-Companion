@@ -69,7 +69,6 @@ internal fun CharacterDivineEssenceTab(
     editable: Boolean,
     canChangeAscension: Boolean,
     onChange: (Character) -> Unit,
-    onOpenPhotoPicker: () -> Unit,
 ) {
     val ascension = character.divineAscension
     val runtime = character.divineRuntime

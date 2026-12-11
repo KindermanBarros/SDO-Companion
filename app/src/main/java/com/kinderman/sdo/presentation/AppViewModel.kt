@@ -675,7 +675,6 @@ class AppViewModel(
         scope.launch {
             persistLocally(
                 character = character,
-                notify = notify,
                 capturedSession = session,
                 scheduleRemote = true,
                 immediateRemote = immediateRemote,
@@ -685,7 +684,6 @@ class AppViewModel(
 
     private suspend fun persistLocally(
         character: Character,
-        notify: Boolean,
         capturedSession: UserSession? = currentSession.value,
         scheduleRemote: Boolean = true,
         immediateRemote: Boolean = false,
@@ -718,7 +716,6 @@ class AppViewModel(
         }
         persistLocally(
             character = character,
-            notify = false,
             scheduleRemote = scheduleRemote,
             immediateRemote = false,
         )
@@ -734,7 +731,6 @@ class AppViewModel(
         pending.forEach {
             persistLocally(
                 character = it,
-                notify = false,
                 scheduleRemote = false,
                 immediateRemote = false,
             )

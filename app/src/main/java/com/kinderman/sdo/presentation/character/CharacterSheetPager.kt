@@ -332,7 +332,6 @@ private fun SheetPageContent(
                     editable = editable,
                     canChangeAscension = canChangeAscension,
                     onChange = onChange,
-                    onOpenPhotoPicker = onOpenPhotoPicker,
                 )
             }
 

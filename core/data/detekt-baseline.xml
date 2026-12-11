@@ -153,6 +153,7 @@
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSingleDeltaTarget: SparkTargetSpec?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun handleCommittedOutcome</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun isCampaignHistorian: Boolean</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun uploadAvatarIfChanged</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun refreshSheetFromRemote: Boolean</ID>

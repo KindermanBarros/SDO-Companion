@@ -5,10 +5,10 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 ## Active & Recent Deliveries (`InDevReview`)
 
 ### Core multi-module architecture migration (`BACKLOG-029`, `InDevReview`)
-Updated: 2026-12-10 22:32 America/La_Paz.
+Updated: 2026-12-10 22:38 America/La_Paz.
 - Extracted `:core:designsystem` (25 pure UI files, fonts, design-system strings, `ui` tests — zero domain/data deps; fixed all 25 `InvalidPackageDeclaration` folder/package mismatches), `:core:ui` (`AchievementEmblem`, `AchievementSvgParser`, `AchievementSvgParserTest`), and `:core:data` (Room `AppDatabase` + `core/data/schemas/`, DAOs, migrations, Spark Firestore v2 sync engine, repositories, `FirebaseAuthRepository` with injected `@IsDevEnvironment`, Hilt DI modules, and 13 data unit test suites).
-- Broke `:core:data` → `SdoApplication` coupling via `SparkSyncEngineProvider`, moved `AchievementSvgParser` out of `:core:data` into `:core:ui`, and updated PR CI (`.github/workflows/sdo-companion-android.yml`) to run unit tests and Detekt across all 5 modules.
-- **Evidence**: `:core:domain:test`, `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:core:domain:detekt`, `:core:designsystem:detekt`, `:core:ui:detekt`, `:core:data:detekt`, `:app:detekt`, `:app:testDevDebugUnitTest` (incl. 7/7 Konsist tests), `:app:testProdDebugUnitTest`, and `:app:lintProdDebug` all passed.
+- Broke `:core:data` → `SdoApplication` coupling via `SparkSyncEngineProvider`, moved `AchievementSvgParser` out of `:core:data` into `:core:ui`, updated PR CI (`.github/workflows/sdo-companion-android.yml`) to run unit tests and Detekt across all 5 modules, decomposed `SparkFirestoreSyncEngine.drain()` into 5 outcome handlers (`handleCommittedOutcome`, `handleAlreadyCommittedOutcome`, `markIntentRejectedLocked`, `handleTombstonedOutcome`, `handleRevisionConflictOutcome`), and removed unused `notify` / `onOpenPhotoPicker` parameters.
+- **Evidence**: `:core:domain:test`, `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:core:domain:detekt`, `:core:designsystem:detekt`, `:core:ui:detekt`, `:core:data:detekt`, `:app:detekt`, `:app:testDevDebugUnitTest` (incl. 7/7 Konsist tests), `:app:testProdDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 hints), and `.agents/gates/validate-harness.ps1` (111/111) all passed.
 
 ### Static analysis CI gates, Konsist architecture checks & Sonar/Detekt/Lint fixes (`InDevReview`)
 Updated: 2026-12-10 22:13 America/La_Paz.
