@@ -88,24 +88,26 @@ internal fun RacialPower.toStructuredPower(origin: String, raceId: RaceId): Powe
     durationType = durationType,
 )
 
-internal fun RaceDefinition.canonicalId(): RaceId = when (name) {
-    "Skayra" -> RaceId.Skayra
-    "Humanos" -> RaceId.Humano
-    "Elfos" -> RaceId.Elfo
-    "Ascendidos" -> RaceId.Ascendido
-    "Golms" -> RaceId.Golm
-    "Ciuvati" -> RaceId.Ciuvati
-    "Crias da Neblina" -> RaceId.CriaDaNeblina
-    "Kaltoch" -> RaceId.Kaltoch
-    "Anões" -> RaceId.Anao
-    "Sonaris" -> RaceId.Sonaris
-    "Goblins" -> RaceId.Goblin
-    "Ovaryn" -> RaceId.Ovaryn
-    "Orcs" -> RaceId.Orc
-    "Tritões" -> RaceId.Tritao
-    "Fadas" -> RaceId.Fada
-    "Sangue-Vil" -> RaceId.SangueVil
-    "Avianos" -> RaceId.Aviano
-    "Lúmens" -> RaceId.Lumen
-    else -> error("Raça canônica sem RaceId: $name")
-}
+private val canonicalRaceIds: Map<String, RaceId> = mapOf(
+    "Skayra" to RaceId.Skayra,
+    "Humanos" to RaceId.Humano,
+    "Elfos" to RaceId.Elfo,
+    "Ascendidos" to RaceId.Ascendido,
+    "Golms" to RaceId.Golm,
+    "Ciuvati" to RaceId.Ciuvati,
+    "Crias da Neblina" to RaceId.CriaDaNeblina,
+    "Kaltoch" to RaceId.Kaltoch,
+    "Anões" to RaceId.Anao,
+    "Sonaris" to RaceId.Sonaris,
+    "Goblins" to RaceId.Goblin,
+    "Ovaryn" to RaceId.Ovaryn,
+    "Orcs" to RaceId.Orc,
+    "Tritões" to RaceId.Tritao,
+    "Fadas" to RaceId.Fada,
+    "Sangue-Vil" to RaceId.SangueVil,
+    "Avianos" to RaceId.Aviano,
+    "Lúmens" to RaceId.Lumen,
+)
+
+internal fun RaceDefinition.canonicalId(): RaceId =
+    canonicalRaceIds[name] ?: error("Raça canônica sem RaceId: $name")

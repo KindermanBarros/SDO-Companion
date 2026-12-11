@@ -12,12 +12,18 @@ naming:
 complexity:
   CognitiveComplexMethod:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
+  CyclomaticComplexMethod:
+    excludes: ['**/test/**', '**/androidTest/**']
+  LargeClass:
+    excludes: ['**/test/**', '**/androidTest/**']
   LongParameterList:
     ignoreAnnotated:
       - 'Composable'
   LongMethod:
     ignoreAnnotated:
       - 'Composable'
+    excludes: ['**/test/**', '**/androidTest/**']
   TooManyFunctions:
     ignorePrivate: true
     allowedFunctionsPerFile: 25

@@ -18,9 +18,20 @@ fun Character.withNormalizedInventory(): Character {
 }
 
 internal fun InventoryItem.normalized(): InventoryItem? {
-    val knownMaterialIds = (ItemCreationRules.weaponMaterials + ItemCreationRules.armorMaterials).mapTo(hashSetOf(), ItemPart::id)
-    val normalizedSecondaryMaterialId = secondaryMaterialId.takeIf { it != materialId && it in knownMaterialIds }.orEmpty()
     val durabilityWasNotDefined = durabilityMax <= 0
+    val cleaned = normalizeBaseFields(durabilityWasNotDefined)
+    val resolved = ItemCreationRules.inventoryTemplate(catalogEntryId, name)
+    return if (dataVersion >= CURRENT_ITEM_DATA_VERSION) {
+        cleaned.normalizeCurrentVersion(resolved)
+    } else {
+        cleaned.normalizeLegacyVersion(original = this, resolved = resolved, durabilityWasNotDefined = durabilityWasNotDefined)
+    }
+}
+
+private fun InventoryItem.normalizeBaseFields(durabilityWasNotDefined: Boolean): InventoryItem {
+    val knownMaterialIds = (ItemCreationRules.weaponMaterials + ItemCreationRules.armorMaterials)
+        .mapTo(hashSetOf(), ItemPart::id)
+    val normalizedSecondaryMaterialId = secondaryMaterialId.takeIf { it != materialId && it in knownMaterialIds }.orEmpty()
     val validEnhancementIds = BundledItemCatalog.enhancements.mapTo(hashSetOf()) { it.part.id }
     val cleanedEnhancements = installedEnhancements.filter {
         it.catalogEntryId in validEnhancementIds && it.durabilityMax > 0 && it.durabilityCurrent > 0
@@ -29,69 +40,89 @@ internal fun InventoryItem.normalized(): InventoryItem? {
         effect.id.startsWith("gema_") || effect.id.startsWith("tech_") ||
             effect.id in gemIds || effect.id in technologyIds
     }
-    val durabilityNormalized = if (durabilityWasNotDefined) {
-        copy(durabilityCurrent = 1, durabilityMax = 1, secondaryMaterialId = normalizedSecondaryMaterialId)
-    } else copy(durabilityCurrent = durabilityCurrent.coerceIn(0, durabilityMax), secondaryMaterialId = normalizedSecondaryMaterialId)
-    val cleaned = durabilityNormalized.copy(
-        gemIds = emptyList(), technologyIds = emptyList(), gemSlots = 0, technologySlots = 0,
+    val finalDurabilityMax = if (durabilityWasNotDefined) 1 else durabilityMax
+    val finalDurabilityCurrent = if (durabilityWasNotDefined) 1 else durabilityCurrent.coerceIn(0, durabilityMax)
+    return copy(
+        durabilityCurrent = finalDurabilityCurrent,
+        durabilityMax = finalDurabilityMax,
+        secondaryMaterialId = normalizedSecondaryMaterialId,
+        gemIds = emptyList(),
+        technologyIds = emptyList(),
+        gemSlots = 0,
+        technologySlots = 0,
         installedEnhancements = cleanedEnhancements,
         enhancementSlots = enhancementSlots.coerceAtLeast(cleanedEnhancements.size),
         mechanicalEffects = (cleanedEffects + ItemCreationRules.enhancementEffects(cleanedEnhancements)).distinctBy(ItemEffect::id),
     )
-    val resolved = ItemCreationRules.inventoryTemplate(catalogEntryId, name)
-    if (dataVersion >= CURRENT_ITEM_DATA_VERSION) {
-        if (resolved == null) {
-            val mapped = cleaned.resolvedCategory()
-            val normalizedCategory = when (mapped.canonical) {
-                CanonicalItemCategory.UNKNOWN, CanonicalItemCategory.UNCATEGORIZED -> cleaned.category
-                CanonicalItemCategory.LEGACY_NARRATIVE -> "LEGACY_NARRATIVE"
-                else -> mapped.displayLabel
-            }
-            return cleaned.copy(category = normalizedCategory)
-        }
-        val (entry, template) = resolved
-        return cleaned.copy(
-            category = cleaned.category.takeUnless { it.isBlank() || it.equals("LEGACY_NARRATIVE", true) }
-                ?.let { cleaned.copy(category = it).resolvedCategory().displayLabel }
-                ?: template.category,
-            catalogEntryId = catalogEntryId.ifBlank { entry.id },
-            catalogVersion = maxOf(catalogVersion, entry.version),
-            canonical = true,
-            backpackCapacity = backpackCapacity.takeIf { it > 0 } ?: template.backpackCapacity,
-        )
-    }
+}
 
-    val normalizedState = durabilityNormalized.inventoryState.storageCode
-    val retainedEffects = (
-        ItemCreationRules.componentEffects(modificationIds, emptyList(), emptyList()) + cleaned.mechanicalEffects
-    ).distinctBy(ItemEffect::id)
+private fun InventoryItem.normalizeCurrentVersion(
+    resolved: Pair<com.kinderman.sdo.domain.model.CatalogEntry, com.kinderman.sdo.domain.model.BuiltItem>?,
+): InventoryItem {
     if (resolved == null) {
-        return cleaned.copy(
+        val mapped = resolvedCategory()
+        val normalizedCategory = when (mapped.canonical) {
+            CanonicalItemCategory.UNKNOWN, CanonicalItemCategory.UNCATEGORIZED -> category
+            CanonicalItemCategory.LEGACY_NARRATIVE -> "LEGACY_NARRATIVE"
+            else -> mapped.displayLabel
+        }
+        return copy(category = normalizedCategory)
+    }
+    val (entry, template) = resolved
+    val resolvedCategoryLabel = category
+        .takeUnless { it.isBlank() || it.equals("LEGACY_NARRATIVE", true) }
+        ?.let { copy(category = it).resolvedCategory().displayLabel }
+        ?: template.category
+    return copy(
+        category = resolvedCategoryLabel,
+        catalogEntryId = catalogEntryId.ifBlank { entry.id },
+        catalogVersion = maxOf(catalogVersion, entry.version),
+        canonical = true,
+        backpackCapacity = backpackCapacity.takeIf { it > 0 } ?: template.backpackCapacity,
+    )
+}
+
+private fun InventoryItem.normalizeLegacyVersion(
+    original: InventoryItem,
+    resolved: Pair<com.kinderman.sdo.domain.model.CatalogEntry, com.kinderman.sdo.domain.model.BuiltItem>?,
+    durabilityWasNotDefined: Boolean,
+): InventoryItem {
+    val normalizedState = inventoryState.storageCode
+    val retainedEffects = (
+        ItemCreationRules.componentEffects(original.modificationIds, emptyList(), emptyList()) + mechanicalEffects
+        ).distinctBy(ItemEffect::id)
+    if (resolved == null) {
+        return copy(
             state = normalizedState,
-            category = "LEGACY_NARRATIVE".takeIf { catalogEntryId.isBlank() && baseId.isBlank() } ?: category,
+            category = "LEGACY_NARRATIVE".takeIf { original.catalogEntryId.isBlank() && original.baseId.isBlank() } ?: original.category,
             mechanicalEffects = retainedEffects,
             dataVersion = CURRENT_ITEM_DATA_VERSION,
         )
     }
-
     val (entry, template) = resolved
-    val canonical = template.toInventoryItem(acquisitionSource == com.kinderman.sdo.domain.model.ItemAcquisitionSource.HERITAGE)
-    val finalDurabilityMax = if (durabilityWasNotDefined) canonical.durabilityMax else maxOf(durabilityNormalized.durabilityMax, canonical.durabilityMax)
-    val finalDurabilityCurrent = if (durabilityWasNotDefined) canonical.durabilityCurrent else durabilityNormalized.durabilityCurrent.coerceIn(0, finalDurabilityMax)
+    val canonical = template.toInventoryItem(
+        original.acquisitionSource == com.kinderman.sdo.domain.model.ItemAcquisitionSource.HERITAGE,
+    )
+    val finalDurabilityMax = if (durabilityWasNotDefined) canonical.durabilityMax else maxOf(durabilityMax, canonical.durabilityMax)
+    val finalDurabilityCurrent = if (durabilityWasNotDefined) {
+        canonical.durabilityCurrent
+    } else {
+        durabilityCurrent.coerceIn(0, finalDurabilityMax)
+    }
     return canonical.copy(
-        id = id,
+        id = original.id,
         state = normalizedState,
-        quantity = quantity,
-        linkedAshId = linkedAshId,
-        ashPurity = ashPurity,
-        acquisitionSource = acquisitionSource,
-        heritageCost = heritageCost ?: canonical.heritageCost,
-        purchasePrice = purchasePrice ?: canonical.purchasePrice,
+        quantity = original.quantity,
+        linkedAshId = original.linkedAshId,
+        ashPurity = original.ashPurity,
+        acquisitionSource = original.acquisitionSource,
+        heritageCost = original.heritageCost ?: canonical.heritageCost,
+        purchasePrice = original.purchasePrice ?: canonical.purchasePrice,
         catalogEntryId = entry.id,
         catalogVersion = entry.version,
         canonical = true,
-        acquiredAt = acquiredAt,
-        secondaryMaterialId = normalizedSecondaryMaterialId,
+        acquiredAt = original.acquiredAt,
+        secondaryMaterialId = secondaryMaterialId,
         durabilityCurrent = finalDurabilityCurrent,
         durabilityMax = finalDurabilityMax,
         mechanicalEffects = (canonical.mechanicalEffects + retainedEffects).distinctBy(ItemEffect::id),

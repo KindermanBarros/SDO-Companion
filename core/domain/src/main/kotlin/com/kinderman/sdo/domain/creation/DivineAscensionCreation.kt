@@ -134,71 +134,79 @@ object DivineAscensionCreation {
     fun validateStep(step: Int, character: Character, draft: DivineAscensionDraft = currentDraft(character)): String? {
         val target = targetTier(character) ?: return "Nenhuma promoção divina pendente."
         return when (step) {
-            1 -> when {
-                draft.dominio.isBlank() -> "Defina o Domínio governado pela divindade."
-                draft.santuario.isBlank() -> "Defina o Santuário, território ou âncora planar."
-                draft.postura.isBlank() -> "Defina a Postura diante do Domínio (ex.: Preservação, Cobrança, Barganha)."
-                draft.linhaDePensamento.isBlank() -> "Defina a Linha de Pensamento da divindade."
-                draft.tabu.isBlank() -> "Defina o Tabu mecânico (violar custa 2 PD e bloqueia Atos na cena)."
-                target == DivineTier.GREATER_GOD && draft.materialRestrictionNote.isBlank() ->
-                    "Confirme a Restrição Material do Deus Maior."
-                else -> null
-            }
-
-            2 -> {
-                val cap = maxPerPillar(target)
-                val expectedTotal = requiredTotalPillars(character, target)
-                val belowPrevious = target == DivineTier.GREATER_GOD && DivinePillarKind.entries.any {
-                    draft.pillars.get(it) < character.divineAscension.pillars.get(it)
-                }
-                val aboveCap = DivinePillarKind.entries.any { draft.pillars.get(it) !in 0..cap }
-                when {
-                    aboveCap -> "Cada Pilar deve permanecer entre 0 e $cap para ${target.label}."
-                    belowPrevious -> "Na ascensão a Deus Maior, nenhum Pilar anterior pode ser reduzido."
-                    draft.pillars.totalPoints != expectedTotal ->
-                        if (target == DivineTier.LESSER_GOD) {
-                            "Distribua exatamente 8 pontos entre os 4 Pilares Divinos (atual: ${draft.pillars.totalPoints}/8)."
-                        } else {
-                            "Distribua exatamente +4 pontos adicionais nos Pilares Divinos (total esperado: $expectedTotal, atual: ${draft.pillars.totalPoints})."
-                        }
-                    else -> null
-                }
-            }
-
-            3 -> {
-                val validPassives = draft.passiveCapabilities.filter { it.name.isNotBlank() && it.description.isNotBlank() }
-                val minMaxOk = if (target == DivineTier.LESSER_GOD) validPassives.size in 2..3 else validPassives.size >= 2
-                val incompletePassive = draft.passiveCapabilities.any {
-                    (it.name.isBlank() && it.description.isNotBlank()) || (it.name.isNotBlank() && it.description.isBlank())
-                }
-                val validActs = draft.domainActs.filter { it.name.isNotBlank() && it.description.isNotBlank() }
-                val incompleteAct = draft.domainActs.any {
-                    (it.name.isBlank() && it.description.isNotBlank()) || (it.name.isNotBlank() && it.description.isBlank())
-                }
-                val maxActCost = if (target == DivineTier.GREATER_GOD) 7 else 5
-                val invalidActCost = validActs.any { it.costPd !in 0..maxActCost }
-                val incompleteGift = draft.heraldGift.let { g ->
-                    val anyFilled = g.name.isNotBlank() || g.effect.isNotBlank() || g.downside.isNotBlank()
-                    anyFilled && (g.name.isBlank() || g.effect.isBlank() || g.downside.isBlank())
-                }
-                when {
-                    incompletePassive -> "Preencha nome e efeito de todas as Capacidades Passivas adicionadas."
-                    !minMaxOk -> if (target == DivineTier.LESSER_GOD) {
-                        "Defina de 2 a 3 Capacidades Passivas completas para o Deus Menor."
-                    } else {
-                        "Mantenha pelo menos 2 Capacidades Passivas completas."
-                    }
-                    incompleteAct -> "Preencha nome e efeito de todos os Atos de Domínio adicionados."
-                    validActs.isEmpty() -> "Defina pelo menos 1 Ato de Domínio ativo em PD."
-                    invalidActCost -> "O custo de cada Ato de Domínio deve ficar entre 0 e $maxActCost PD."
-                    incompleteGift -> "Complete nome, efeito e contrapartida da Dádiva de Arauto (ou deixe os três em branco)."
-                    else -> null
-                }
-            }
-
+            1 -> validateIdentityStep(target, draft)
+            2 -> validatePillarsStep(character, target, draft)
+            3 -> validateCapabilitiesStep(target, draft)
             4 -> (1..3).firstNotNullOfOrNull { validateStep(it, character, draft) }
             else -> null
         }
+    }
+
+    private fun validateIdentityStep(target: DivineTier, draft: DivineAscensionDraft): String? = when {
+        draft.dominio.isBlank() -> "Defina o Domínio governado pela divindade."
+        draft.santuario.isBlank() -> "Defina o Santuário, território ou âncora planar."
+        draft.postura.isBlank() -> "Defina a Postura diante do Domínio (ex.: Preservação, Cobrança, Barganha)."
+        draft.linhaDePensamento.isBlank() -> "Defina a Linha de Pensamento da divindade."
+        draft.tabu.isBlank() -> "Defina o Tabu mecânico (violar custa 2 PD e bloqueia Atos na cena)."
+        target == DivineTier.GREATER_GOD && draft.materialRestrictionNote.isBlank() ->
+            "Confirme a Restrição Material do Deus Maior."
+        else -> null
+    }
+
+    private fun validatePillarsStep(
+        character: Character,
+        target: DivineTier,
+        draft: DivineAscensionDraft,
+    ): String? {
+        val cap = maxPerPillar(target)
+        val expectedTotal = requiredTotalPillars(character, target)
+        val belowPrevious = target == DivineTier.GREATER_GOD && DivinePillarKind.entries.any {
+            draft.pillars.get(it) < character.divineAscension.pillars.get(it)
+        }
+        val aboveCap = DivinePillarKind.entries.any { draft.pillars.get(it) !in 0..cap }
+        return when {
+            aboveCap -> "Cada Pilar deve permanecer entre 0 e $cap para ${target.label}."
+            belowPrevious -> "Na ascensão a Deus Maior, nenhum Pilar anterior pode ser reduzido."
+            draft.pillars.totalPoints != expectedTotal -> mismatchedPillarTotalMessage(target, draft.pillars.totalPoints, expectedTotal)
+            else -> null
+        }
+    }
+
+    private fun mismatchedPillarTotalMessage(target: DivineTier, actual: Int, expected: Int): String =
+        if (target == DivineTier.LESSER_GOD) {
+            "Distribua exatamente 8 pontos entre os 4 Pilares Divinos (atual: $actual/8)."
+        } else {
+            "Distribua exatamente +4 pontos adicionais nos Pilares Divinos (total esperado: $expected, atual: $actual)."
+        }
+
+    private fun validateCapabilitiesStep(target: DivineTier, draft: DivineAscensionDraft): String? {
+        val validPassives = draft.passiveCapabilities.filter { it.name.isNotBlank() && it.description.isNotBlank() }
+        val minMaxOk = if (target == DivineTier.LESSER_GOD) validPassives.size in 2..3 else validPassives.size >= 2
+        val incompletePassive = draft.passiveCapabilities.any { it.name.isBlank() != it.description.isBlank() }
+        val validActs = draft.domainActs.filter { it.name.isNotBlank() && it.description.isNotBlank() }
+        val incompleteAct = draft.domainActs.any { it.name.isBlank() != it.description.isBlank() }
+        val maxActCost = if (target == DivineTier.GREATER_GOD) 7 else 5
+        val invalidActCost = validActs.any { it.costPd !in 0..maxActCost }
+        return when {
+            incompletePassive -> "Preencha nome e efeito de todas as Capacidades Passivas adicionadas."
+            !minMaxOk -> invalidPassiveCountMessage(target)
+            incompleteAct -> "Preencha nome e efeito de todos os Atos de Domínio adicionados."
+            validActs.isEmpty() -> "Defina pelo menos 1 Ato de Domínio ativo em PD."
+            invalidActCost -> "O custo de cada Ato de Domínio deve ficar entre 0 e $maxActCost PD."
+            draft.heraldGift.isPartiallyFilled() -> "Complete nome, efeito e contrapartida da Dádiva de Arauto (ou deixe os três em branco)."
+            else -> null
+        }
+    }
+
+    private fun invalidPassiveCountMessage(target: DivineTier): String = if (target == DivineTier.LESSER_GOD) {
+        "Defina de 2 a 3 Capacidades Passivas completas para o Deus Menor."
+    } else {
+        "Mantenha pelo menos 2 Capacidades Passivas completas."
+    }
+
+    private fun DivineHeraldGiftDraft.isPartiallyFilled(): Boolean {
+        val fields = listOf(name, effect, downside)
+        return fields.any(String::isNotBlank) && fields.any(String::isBlank)
     }
 
     /** Validates whether a non-GM sheet owner's `divineAscension` mutation is an authorized completion of `pendingPromotionTier`. */
@@ -209,14 +217,13 @@ object DivineAscensionCreation {
         val pending = before.pendingPromotionTier ?: return false
         if (pending != DivineTier.LESSER_GOD && pending != DivineTier.GREATER_GOD) return false
         if (after.pendingPromotionTier != null || after.tier != pending) return false
-        if (after.dominio.isBlank() || after.santuario.isBlank() || after.postura.isBlank() ||
-            after.linhaDePensamento.isBlank() || after.tabu.isBlank()
-        ) {
-            return false
-        }
+        if (!after.hasCompleteCoreIdentity()) return false
         val cleanBefore = before.copy(pendingPromotionTier = null)
         return DivineRules.validAscensionPillars(cleanBefore, after)
     }
+
+    private fun CharacterDivineAscension.hasCompleteCoreIdentity(): Boolean =
+        listOf(dominio, santuario, postura, linhaDePensamento, tabu).all(String::isNotBlank)
 
     /** Completes the guided ascension wizard, promoting the sheet, syncing PD powers, and granting the new tier's session PD. */
     fun finish(character: Character): Character {
@@ -225,23 +232,27 @@ object DivineAscensionCreation {
         val validationError = validateStep(STEP_COUNT, character, draft)
         require(validationError == null) { validationError ?: "Dados de ascensão incompletos." }
 
+        val nextAscension = buildCompletedAscension(target, draft)
+        val ascended = character
+            .copy(divineAscension = character.divineAscension.copy(pendingPromotionTier = null))
+            .withDivineAscension(nextAscension)
+
+        val actAbilities = buildDomainActAbilities(draft)
+        val mergedAbilities = mergeDomainActAbilities(ascended.allCanonicalAbilitiesSafely(), actAbilities)
+        val minGrantedPd = maxOf(ascended.destiny.current, target.pdPerSession).coerceIn(0, ascended.destinyMaximum)
+        return ascended.copy(
+            abilities = mergedAbilities,
+            destiny = ascended.destiny.copy(current = minGrantedPd, maximum = ascended.destinyMaximum),
+            divineRuntime = ascended.divineRuntime.copy(ascensionDraft = null),
+        )
+    }
+
+    private fun buildCompletedAscension(target: DivineTier, draft: DivineAscensionDraft): CharacterDivineAscension {
         val cleanedPassives = draft.passiveCapabilities
             .filter { it.name.isNotBlank() && it.description.isNotBlank() }
             .map { it.copy(name = it.name.trim(), description = it.description.trim()) }
-        val cleanedGift = draft.heraldGift.let { g ->
-            if (g.name.isNotBlank() && g.effect.isNotBlank() && g.downside.isNotBlank()) {
-                DivineHeraldGiftDraft(
-                    name = g.name.trim(),
-                    executionKind = g.executionKind,
-                    effect = g.effect.trim(),
-                    downside = g.downside.trim(),
-                )
-            } else {
-                DivineHeraldGiftDraft()
-            }
-        }
-
-        val nextAscension = CharacterDivineAscension(
+        val cleanedGift = draft.heraldGift.cleaned()
+        return CharacterDivineAscension(
             tier = target,
             dominio = draft.dominio.trim(),
             santuario = draft.santuario.trim(),
@@ -254,41 +265,43 @@ object DivineAscensionCreation {
             heraldGift = cleanedGift,
             pendingPromotionTier = null,
         )
+    }
 
-        val ascended = character
-            .copy(divineAscension = character.divineAscension.copy(pendingPromotionTier = null))
-            .withDivineAscension(nextAscension)
+    private fun DivineHeraldGiftDraft.cleaned(): DivineHeraldGiftDraft =
+        if (name.isNotBlank() && effect.isNotBlank() && downside.isNotBlank()) {
+            DivineHeraldGiftDraft(
+                name = name.trim(),
+                executionKind = executionKind,
+                effect = effect.trim(),
+                downside = downside.trim(),
+            )
+        } else {
+            DivineHeraldGiftDraft()
+        }
 
-        val actAbilities = draft.domainActs
-            .filter { it.name.isNotBlank() && it.description.isNotBlank() }
-            .map { act ->
-                Ability(
-                    id = "divine-act:${act.id}",
-                    name = act.name.trim(),
-                    kind = AbilityKind.POWER,
-                    source = Source.narrative(NarrativeSourceId("divine-ascension")),
-                    execution = Execution(act.executionKind),
-                    range = RangeSpec(act.rangeBand),
-                    duration = Duration(act.durationKind),
-                    cost = AbilityCost.PowerCost(
-                        amount = act.costPd.coerceAtLeast(0),
-                        resource = SpendableResource.PD,
-                        isDivineOrLuckBased = true,
-                    ),
-                    effect = act.description.trim(),
-                )
-            }
+    private fun buildDomainActAbilities(draft: DivineAscensionDraft): List<Ability> = draft.domainActs
+        .filter { it.name.isNotBlank() && it.description.isNotBlank() }
+        .map { act ->
+            Ability(
+                id = "divine-act:${act.id}",
+                name = act.name.trim(),
+                kind = AbilityKind.POWER,
+                source = Source.narrative(NarrativeSourceId("divine-ascension")),
+                execution = Execution(act.executionKind),
+                range = RangeSpec(act.rangeBand),
+                duration = Duration(act.durationKind),
+                cost = AbilityCost.PowerCost(
+                    amount = act.costPd.coerceAtLeast(0),
+                    resource = SpendableResource.PD,
+                    isDivineOrLuckBased = true,
+                ),
+                effect = act.description.trim(),
+            )
+        }
 
+    private fun mergeDomainActAbilities(existing: List<Ability>, actAbilities: List<Ability>): List<Ability> {
         val existingIds = actAbilities.mapTo(hashSetOf(), Ability::id)
         val existingNames = actAbilities.mapTo(hashSetOf()) { it.name.lowercase() }
-        val mergedAbilities = ascended.allCanonicalAbilitiesSafely()
-            .filterNot { it.id in existingIds || it.name.lowercase() in existingNames } + actAbilities
-
-        val minGrantedPd = maxOf(ascended.destiny.current, target.pdPerSession).coerceIn(0, ascended.destinyMaximum)
-        return ascended.copy(
-            abilities = mergedAbilities,
-            destiny = ascended.destiny.copy(current = minGrantedPd, maximum = ascended.destinyMaximum),
-            divineRuntime = ascended.divineRuntime.copy(ascensionDraft = null),
-        )
+        return existing.filterNot { it.id in existingIds || it.name.lowercase() in existingNames } + actAbilities
     }
 }

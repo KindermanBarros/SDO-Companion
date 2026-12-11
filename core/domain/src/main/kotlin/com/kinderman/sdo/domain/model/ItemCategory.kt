@@ -90,6 +90,70 @@ object ItemCategoryMapper {
             ?.trim()
             .orEmpty()
 
+    private val exactCategoryByKey: Map<String, CanonicalItemCategory> = listOf(
+        categoryAliases(CanonicalItemCategory.LEGACY_NARRATIVE, "legacy_narrative", "legado", "narrativo", "item narrativo", "narrativo (legado)"),
+        categoryAliases(CanonicalItemCategory.UNCATEGORIZED, "sem categoria", "indefinido", "indefinida", "none", "null", "unknown"),
+        categoryAliases(CanonicalItemCategory.SHORT_WEAPON, "arma curta", "armas curtas"),
+        categoryAliases(CanonicalItemCategory.MEDIUM_WEAPON, "arma media", "armas medias"),
+        categoryAliases(CanonicalItemCategory.LARGE_WEAPON, "arma grande", "armas grandes"),
+        categoryAliases(CanonicalItemCategory.POLEARM, "arma de haste", "armas de haste", "haste"),
+        categoryAliases(
+            CanonicalItemCategory.BOW_OR_CROSSBOW,
+            "arco ou besta", "arcos ou bestas", "arco e besta", "arcos e bestas",
+            "arco", "besta", "arma a distancia", "arma de disparo",
+        ),
+        categoryAliases(CanonicalItemCategory.STEAM_WEAPON, "arma de vapor", "armas de vapor", "vapor"),
+        categoryAliases(CanonicalItemCategory.TESLA_WEAPON, "arma de tesla", "armas de tesla", "tesla"),
+        categoryAliases(CanonicalItemCategory.SPECIAL_WEAPON, "arma especial", "armas especiais"),
+        categoryAliases(CanonicalItemCategory.GENERIC_WEAPON, "arma", "armas", "arma branca", "arma marcial", "arma simples"),
+        categoryAliases(
+            CanonicalItemCategory.ARMOR,
+            "armadura", "armaduras", "armadura leve", "armadura media", "armadura pesada", "protecao", "vestimenta blindada",
+        ),
+        categoryAliases(CanonicalItemCategory.SHIELD, "escudo", "escudos", "broquel"),
+        categoryAliases(
+            CanonicalItemCategory.ACCESSORY,
+            "acessorio", "acessorios", "acessorio de protecao", "vestuario", "amuleto", "anel", "capa",
+        ),
+        categoryAliases(CanonicalItemCategory.AMMUNITION, "municao", "municoes", "projeteis", "flechas", "virotes", "cartuchos"),
+        categoryAliases(CanonicalItemCategory.CONSUMABLE, "consumivel", "consumiveis", "pocao", "alquimia", "suprimento", "kit medico"),
+        categoryAliases(CanonicalItemCategory.ARCANE_CONSUMABLE, "consumivel arcano", "consumiveis arcanos", "pergaminho", "elixir arcano"),
+        categoryAliases(CanonicalItemCategory.TOOL, "ferramenta", "ferramentas", "instrumento", "oficio", "kit de ferramenta", "kit de ferramentas"),
+        categoryAliases(
+            CanonicalItemCategory.CONTAINER,
+            "recipiente de carga", "recipientes de carga", "recipiente", "mochila", "bolsa", "alforge", "bau",
+        ),
+        categoryAliases(CanonicalItemCategory.ARCANE_COMPONENT, "componente arcano", "componentes arcanos", "catalisador", "foco arcano"),
+        categoryAliases(CanonicalItemCategory.GEM, "gema", "gemas", "gema arcana"),
+        categoryAliases(CanonicalItemCategory.TECHNOLOGY, "tecnologia", "tecnologias", "implante", "protese", "dispositivo"),
+        categoryAliases(CanonicalItemCategory.RELIC, "reliquia do antes-veu", "reliquias do antes-veu", "reliquia", "artefato"),
+        categoryAliases(CanonicalItemCategory.MATERIAL, "material", "materiais", "materia-prima", "minerio", "liga"),
+        categoryAliases(
+            CanonicalItemCategory.ENHANCEMENT,
+            "aprimoramento", "aprimoramentos", "modificacao", "modificacao de arma", "modificacao de armadura",
+        ),
+        categoryAliases(CanonicalItemCategory.ASH, "cinza", "cinzas", "cinza bruta", "cinza refinada", "cinza pura"),
+        categoryAliases(
+            CanonicalItemCategory.GENERAL_ITEM,
+            "item", "itens", "item geral", "equipamento", "equipamento geral", "utilitario", "outros",
+        ),
+    ).flatten().toMap()
+
+    private val prefixCategoryEntries: List<Pair<String, CanonicalItemCategory>> = listOf(
+        "armadura" to CanonicalItemCategory.ARMOR,
+        "arma" to CanonicalItemCategory.GENERIC_WEAPON,
+        "arco " to CanonicalItemCategory.BOW_OR_CROSSBOW,
+        "besta " to CanonicalItemCategory.BOW_OR_CROSSBOW,
+        "escudo" to CanonicalItemCategory.SHIELD,
+        "acessorio" to CanonicalItemCategory.ACCESSORY,
+        "munic" to CanonicalItemCategory.AMMUNITION,
+    )
+
+    private fun categoryAliases(
+        category: CanonicalItemCategory,
+        vararg keys: String,
+    ): List<Pair<String, CanonicalItemCategory>> = keys.map { it to category }
+
     fun resolve(
         rawCategory: String,
         effect: String = "",
@@ -99,102 +163,75 @@ object ItemCategoryMapper {
         backpackCapacity: Int = 0,
     ): ResolvedItemCategory {
         if (linkedAshId.isNotBlank() || catalogEntryId.startsWith("ash.", ignoreCase = true)) {
-            return ResolvedItemCategory(CanonicalItemCategory.ASH, CanonicalItemCategory.ASH.canonicalLabel, "ASH")
+            return fromCanonical(CanonicalItemCategory.ASH)
         }
 
-        val trimmedRaw = rawCategory.trim()
-        val hintFromEffect = if (trimmedRaw.isEmpty() || trimmedRaw.equals("LEGACY_NARRATIVE", ignoreCase = true) || trimmedRaw.equals("Item", ignoreCase = true)) {
-            extractEffectCategoryHint(effect)
+        val candidate = resolveCandidate(rawCategory, effect)
+        val fallback = if (isGenericCandidate(candidate)) {
+            fallbackCategoryByBase(baseId, backpackCapacity)
         } else {
-            ""
+            null
         }
-
-        val candidate = when {
-            trimmedRaw.isNotEmpty() &&
-                !trimmedRaw.equals("LEGACY_NARRATIVE", ignoreCase = true) &&
-                !(trimmedRaw.equals("Item", ignoreCase = true) && hintFromEffect.isNotEmpty()) -> trimmedRaw
-            hintFromEffect.isNotEmpty() -> hintFromEffect
-            else -> trimmedRaw
+        return when {
+            fallback != null -> fromCanonical(fallback)
+            candidate.isEmpty() -> fromCanonical(CanonicalItemCategory.UNCATEGORIZED)
+            else -> resolveNonEmptyCandidate(candidate, backpackCapacity)
         }
+    }
 
+    private fun isGenericCandidate(value: String): Boolean =
+        value.isEmpty() ||
+            value.equals("Item", ignoreCase = true) ||
+            value.equals("LEGACY_NARRATIVE", ignoreCase = true)
+
+    private fun resolveCandidate(rawCategory: String, effect: String): String {
+        val trimmedRaw = rawCategory.trim()
+        if (!isGenericCandidate(trimmedRaw)) return trimmedRaw
+        val hintFromEffect = extractEffectCategoryHint(effect)
+        return hintFromEffect.ifEmpty { trimmedRaw }
+    }
+
+    private fun fallbackCategoryByBase(baseId: String, backpackCapacity: Int): CanonicalItemCategory? {
         val cleanBase = baseId.trim().lowercase(Locale.ROOT)
-        if (candidate.isEmpty() || candidate.equals("Item", ignoreCase = true) || candidate.equals("LEGACY_NARRATIVE", ignoreCase = true)) {
-            when {
-                cleanBase in knownWeaponBaseIds -> return fromCanonical(CanonicalItemCategory.GENERIC_WEAPON)
-                cleanBase in knownShieldBaseIds -> return fromCanonical(CanonicalItemCategory.SHIELD)
-                cleanBase in knownArmorBaseIds -> return fromCanonical(CanonicalItemCategory.ARMOR)
-                backpackCapacity > 0 -> return fromCanonical(CanonicalItemCategory.CONTAINER)
-            }
+        return when {
+            cleanBase in knownWeaponBaseIds -> CanonicalItemCategory.GENERIC_WEAPON
+            cleanBase in knownShieldBaseIds -> CanonicalItemCategory.SHIELD
+            cleanBase in knownArmorBaseIds -> CanonicalItemCategory.ARMOR
+            backpackCapacity > 0 -> CanonicalItemCategory.CONTAINER
+            else -> null
         }
+    }
 
-        if (candidate.isEmpty()) {
-            return fromCanonical(CanonicalItemCategory.UNCATEGORIZED)
-        }
-
+    private fun resolveNonEmptyCandidate(candidate: String, backpackCapacity: Int): ResolvedItemCategory {
         val key = normalizeKey(candidate)
-        val matched = when (key) {
-            "legacy_narrative", "legado", "narrativo", "item narrativo", "narrativo (legado)" ->
-                CanonicalItemCategory.LEGACY_NARRATIVE
-            "sem categoria", "indefinido", "indefinida", "none", "null", "unknown" ->
-                CanonicalItemCategory.UNCATEGORIZED
-            "arma curta", "armas curtas" -> CanonicalItemCategory.SHORT_WEAPON
-            "arma media", "armas medias" -> CanonicalItemCategory.MEDIUM_WEAPON
-            "arma grande", "armas grandes" -> CanonicalItemCategory.LARGE_WEAPON
-            "arma de haste", "armas de haste", "haste" -> CanonicalItemCategory.POLEARM
-            "arco ou besta", "arcos ou bestas", "arco e besta", "arcos e bestas", "arco", "besta", "arma a distancia", "arma de disparo" ->
-                CanonicalItemCategory.BOW_OR_CROSSBOW
-            "arma de vapor", "armas de vapor", "vapor" -> CanonicalItemCategory.STEAM_WEAPON
-            "arma de tesla", "armas de tesla", "tesla" -> CanonicalItemCategory.TESLA_WEAPON
-            "arma especial", "armas especiais" -> CanonicalItemCategory.SPECIAL_WEAPON
-            "arma", "armas", "arma branca", "arma marcial", "arma simples" -> CanonicalItemCategory.GENERIC_WEAPON
-            "armadura", "armaduras", "armadura leve", "armadura media", "armadura pesada", "protecao", "vestimenta blindada" ->
-                CanonicalItemCategory.ARMOR
-            "escudo", "escudos", "broquel" -> CanonicalItemCategory.SHIELD
-            "acessorio", "acessorios", "acessorio de protecao", "vestuario", "amuleto", "anel", "capa" ->
-                CanonicalItemCategory.ACCESSORY
-            "municao", "municoes", "projeteis", "flechas", "virotes", "cartuchos" ->
-                CanonicalItemCategory.AMMUNITION
-            "consumivel", "consumiveis", "pocao", "alquimia", "suprimento", "kit medico" ->
-                CanonicalItemCategory.CONSUMABLE
-            "consumivel arcano", "consumiveis arcanos", "pergaminho", "elixir arcano" ->
-                CanonicalItemCategory.ARCANE_CONSUMABLE
-            "ferramenta", "ferramentas", "instrumento", "oficio", "kit de ferramenta", "kit de ferramentas" ->
-                CanonicalItemCategory.TOOL
-            "recipiente de carga", "recipientes de carga", "recipiente", "mochila", "bolsa", "alforge", "bau" ->
+        val matched = matchCategoryByKey(key, backpackCapacity)
+        return if (matched != null) {
+            fromCanonical(matched)
+        } else {
+            ResolvedItemCategory(
+                canonical = CanonicalItemCategory.UNKNOWN,
+                displayLabel = candidate,
+                filterKey = "UNKNOWN:$key",
+            )
+        }
+    }
+
+    private fun matchCategoryByKey(key: String, backpackCapacity: Int): CanonicalItemCategory? {
+        exactCategoryByKey[key]?.let { matched ->
+            return if (matched == CanonicalItemCategory.GENERAL_ITEM && backpackCapacity > 0) {
                 CanonicalItemCategory.CONTAINER
-            "componente arcano", "componentes arcanos", "catalisador", "foco arcano" ->
-                CanonicalItemCategory.ARCANE_COMPONENT
-            "gema", "gemas", "gema arcana" -> CanonicalItemCategory.GEM
-            "tecnologia", "tecnologias", "implante", "protese", "dispositivo" -> CanonicalItemCategory.TECHNOLOGY
-            "reliquia do antes-veu", "reliquias do antes-veu", "reliquia", "artefato" ->
-                CanonicalItemCategory.RELIC
-            "material", "materiais", "materia-prima", "minerio", "liga" -> CanonicalItemCategory.MATERIAL
-            "aprimoramento", "aprimoramentos", "modificacao", "modificacao de arma", "modificacao de armadura" ->
-                CanonicalItemCategory.ENHANCEMENT
-            "cinza", "cinzas", "cinza bruta", "cinza refinada", "cinza pura" -> CanonicalItemCategory.ASH
-            "item", "itens", "item geral", "equipamento", "equipamento geral", "utilitario", "outros" ->
-                if (backpackCapacity > 0) CanonicalItemCategory.CONTAINER else CanonicalItemCategory.GENERAL_ITEM
-            else -> when {
-                key.startsWith("arma") && !key.startsWith("armadura") -> CanonicalItemCategory.GENERIC_WEAPON
-                key.startsWith("arco ") || key.startsWith("besta ") -> CanonicalItemCategory.BOW_OR_CROSSBOW
-                key.startsWith("escudo") -> CanonicalItemCategory.SHIELD
-                key.startsWith("armadura") -> CanonicalItemCategory.ARMOR
-                key.startsWith("acessorio") -> CanonicalItemCategory.ACCESSORY
-                key.startsWith("munic") -> CanonicalItemCategory.AMMUNITION
-                key.contains("consumivel") && key.contains("arcano") -> CanonicalItemCategory.ARCANE_CONSUMABLE
-                key.startsWith("consumiv") -> CanonicalItemCategory.CONSUMABLE
-                key.startsWith("ferrament") -> CanonicalItemCategory.TOOL
-                key.contains("recipiente") || backpackCapacity > 0 -> CanonicalItemCategory.CONTAINER
-                else -> null
+            } else {
+                matched
             }
         }
-
-        if (matched != null) return fromCanonical(matched)
-        return ResolvedItemCategory(
-            canonical = CanonicalItemCategory.UNKNOWN,
-            displayLabel = candidate,
-            filterKey = "UNKNOWN:$key",
-        )
+        prefixCategoryEntries.firstOrNull { (prefix, _) -> key.startsWith(prefix) }?.let { return it.second }
+        return when {
+            key.contains("consumivel") && key.contains("arcano") -> CanonicalItemCategory.ARCANE_CONSUMABLE
+            key.startsWith("consumiv") -> CanonicalItemCategory.CONSUMABLE
+            key.startsWith("ferrament") -> CanonicalItemCategory.TOOL
+            key.contains("recipiente") || backpackCapacity > 0 -> CanonicalItemCategory.CONTAINER
+            else -> null
+        }
     }
 
     private fun fromCanonical(category: CanonicalItemCategory): ResolvedItemCategory =

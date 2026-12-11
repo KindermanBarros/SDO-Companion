@@ -462,25 +462,14 @@ object DivineRules {
         sourceTier: DivineTier? = null,
         sourceDeityId: String = "",
         rawAmount: Int = DEFAULT_CORRUPTION_GAIN,
-    ): Int {
-        if (rawAmount <= 0) return rawAmount
-        if (targetTier == DivineTier.PRIMORDIAL) return 0
-
-        if (targetTier == DivineTier.LESSER_GOD || targetTier == DivineTier.GREATER_GOD) {
-            if (sourceTier != null && sourceTier.rankOrder <= targetTier.rankOrder) {
-                return 0
-            }
-            return rawAmount
-        }
-
-        if (targetTier == DivineTier.AVATAR) {
-            if (targetPatronDeityId.isNotBlank() && targetPatronDeityId == sourceDeityId) {
-                return 0
-            }
-            return (rawAmount + 1) / 2
-        }
-
-        return rawAmount
+    ): Int = when {
+        rawAmount <= 0 -> rawAmount
+        targetTier == DivineTier.PRIMORDIAL -> 0
+        targetTier == DivineTier.LESSER_GOD || targetTier == DivineTier.GREATER_GOD ->
+            if (sourceTier != null && sourceTier.rankOrder <= targetTier.rankOrder) 0 else rawAmount
+        targetTier == DivineTier.AVATAR ->
+            if (targetPatronDeityId.isNotBlank() && targetPatronDeityId == sourceDeityId) 0 else (rawAmount + 1) / 2
+        else -> rawAmount
     }
 
     /** Qualitative relationship between Presença (0–5) and sustained Anchors/Avatars (`Deidades e Avatares.md:32`). */
@@ -495,40 +484,21 @@ object DivineRules {
 
     /** Single authoritative calculation for all tier- and mark-dependent properties. */
     fun deriveEffects(character: Character, patronPresenca: Int? = null): DerivedDivineEffects {
-        val ascension = character.divineAscension
         val runtime = character.divineRuntime
-        val tier = ascension.tier.takeIf { it.playableOnCharacterSheet } ?: DivineTier.MORTAL
+        val tier = character.divineAscension.tier.takeIf { it.playableOnCharacterSheet } ?: DivineTier.MORTAL
         val activeMarks = runtime.marks.filter { it.active }
         val usesPillars = tier.scale == DivineScale.CONCEPTUAL_PILLARS
-        val basePdCeiling = if (tier == DivineTier.GREATER_GOD) 10 else 5
-        val immuneMental = tier == DivineTier.LESSER_GOD || tier == DivineTier.GREATER_GOD
         val instantDarno = tier == DivineTier.DEMIGOD
-        val readsDarno = instantDarno || usesPillars || activeMarks.any {
-            it.deityId == "deity.kaelith" || it.giftName.contains("Leitura das Margens", ignoreCase = true)
-        }
-        val distressedConditions = character.canonicalConditions().any {
-            it.payload.kind == ConditionKind.Abalado ||
-                it.payload.kind.label.equals("Amedrontado", ignoreCase = true) ||
-                it.name.equals("Abalado", ignoreCase = true) ||
-                it.name.equals("Amedrontado", ignoreCase = true)
-        }
-        val sanityRupture = !usesPillars && character.sanityMaximum > 0 && character.sanity.current <= 0
-        val darnoEcho = instantDarno && (character.corruption.current >= 50 || sanityRupture || distressedConditions)
-        val autonomyDc = if (tier == DivineTier.AVATAR && (runtime.pdSpentInCurrentScene >= 2 || runtime.tabuViolatedInScene) && patronPresenca != null) {
-            15 + patronPresenca.coerceIn(0, 5)
-        } else {
-            null
-        }
         return DerivedDivineEffects(
             tier = tier,
             mechanicalScale = tier.scale,
             usesConceptualPillars = usesPillars,
             pdPerSession = tier.pdPerSession,
-            destinyBaseCeiling = basePdCeiling,
-            immuneToMortalMentalEffects = immuneMental,
+            destinyBaseCeiling = if (tier == DivineTier.GREATER_GOD) 10 else 5,
+            immuneToMortalMentalEffects = usesPillars,
             hasInstantDarnoRunes = instantDarno,
-            canReadDarnoScript = readsDarno,
-            darnoEmotionalEchoActive = darnoEcho,
+            canReadDarnoScript = canReadDarnoScript(instantDarno, usesPillars, activeMarks),
+            darnoEmotionalEchoActive = isDarnoEmotionalEchoActive(character, instantDarno, usesPillars),
             hasMaterialRestriction = tier == DivineTier.GREATER_GOD,
             canConvertSanityOrAnchorToPd = tier != DivineTier.MORTAL,
             activeMarks = activeMarks,
@@ -536,8 +506,44 @@ object DivineRules {
             domainActsBlockedByTabu = runtime.tabuViolatedInScene,
             corruptionStage = DivineCorruptionStage.fromPercentage(character.corruption.current),
             presencaQualitativeSummary = presencaQualitativeDescription(character.currentDivinePillars().presenca),
-            avatarAutonomyCheckDc = autonomyDc,
+            avatarAutonomyCheckDc = calculateAvatarAutonomyDc(tier, runtime, patronPresenca),
         )
+    }
+
+    private fun canReadDarnoScript(
+        instantDarno: Boolean,
+        usesPillars: Boolean,
+        activeMarks: List<DivineMark>,
+    ): Boolean = instantDarno || usesPillars || activeMarks.any {
+        it.deityId == "deity.kaelith" || it.giftName.contains("Leitura das Margens", ignoreCase = true)
+    }
+
+    private fun isDarnoEmotionalEchoActive(
+        character: Character,
+        instantDarno: Boolean,
+        usesPillars: Boolean,
+    ): Boolean {
+        if (!instantDarno) return false
+        val sanityRupture = !usesPillars && character.sanityMaximum > 0 && character.sanity.current <= 0
+        return character.corruption.current >= 50 || sanityRupture || character.hasDistressedCondition()
+    }
+
+    private fun Character.hasDistressedCondition(): Boolean = canonicalConditions().any { condition ->
+        condition.payload.kind == ConditionKind.Abalado ||
+            condition.payload.kind.label.lowercase() in DISTRESSED_CONDITION_NAMES ||
+            condition.name.lowercase() in DISTRESSED_CONDITION_NAMES
+    }
+
+    private val DISTRESSED_CONDITION_NAMES = setOf("abalado", "amedrontado")
+
+    private fun calculateAvatarAutonomyDc(
+        tier: DivineTier,
+        runtime: CharacterDivineRuntime,
+        patronPresenca: Int?,
+    ): Int? {
+        val triggeredByStrain = runtime.pdSpentInCurrentScene >= 2 || runtime.tabuViolatedInScene
+        if (tier != DivineTier.AVATAR || !triggeredByStrain || patronPresenca == null) return null
+        return 15 + patronPresenca.coerceIn(0, 5)
     }
 }
 
@@ -652,8 +658,19 @@ fun Character.withDivineAscension(next: CharacterDivineAscension): Character {
     require(DivineRules.validAscensionPillars(divineAscension, next)) {
         "Distribuição de Pilares inválida para esta ascensão."
     }
+    val sanitized = sanitizeDivineAscension(next)
+    val updated = copy(divineAscension = sanitized)
+    val newCeiling = updated.destinyMaximum
+    val grantedPd = destiny.current.coerceIn(0, newCeiling)
+    return updated.copy(
+        abilities = syncDivinePassiveAbilities(updated.allCanonicalAbilitiesSafely(), sanitized),
+        destiny = destiny.copy(current = grantedPd, maximum = newCeiling),
+    )
+}
+
+private fun sanitizeDivineAscension(next: CharacterDivineAscension): CharacterDivineAscension {
     val pillarCap = if (next.tier == DivineTier.LESSER_GOD) 4 else 5
-    val sanitized = when (next.tier) {
+    return when (next.tier) {
         DivineTier.MORTAL -> CharacterDivineAscension(tier = DivineTier.MORTAL)
         DivineTier.AVATAR -> CharacterDivineAscension(
             tier = DivineTier.AVATAR,
@@ -688,36 +705,35 @@ fun Character.withDivineAscension(next: CharacterDivineAscension): Character {
         )
         DivineTier.PRIMORDIAL -> error("Unreachable")
     }
-    val updated = copy(divineAscension = sanitized)
-    val newCeiling = updated.destinyMaximum
-    val grantedPd = destiny.current.coerceIn(0, newCeiling)
-    val syncedAbilities = buildList {
-        addAll(updated.allCanonicalAbilitiesSafely())
-        if (sanitized.tier.scale == DivineScale.CONCEPTUAL_PILLARS) {
-            sanitized.passiveCapabilities.forEach { passive ->
-                val trimmedName = passive.name.trim()
-                if (trimmedName.isNotBlank() && none { it.id == "divine-passive:${passive.id}" || it.name.equals(trimmedName, ignoreCase = true) }) {
-                    add(
-                        Ability(
-                            id = "divine-passive:${passive.id}",
-                            name = trimmedName,
-                            kind = AbilityKind.POWER,
-                            source = Source.narrative(NarrativeSourceId("divine-ascension")),
-                            execution = Execution(ExecutionKind.Passive),
-                            duration = null,
-                            cost = AbilityCost.PowerCost(0, SpendableResource.PD, isDivineOrLuckBased = true),
-                            effect = passive.description.trim(),
-                            powerData = PowerData(passiveState = PassiveState.ManualToggle(active = true)),
-                        ),
-                    )
-                }
-            }
+}
+
+private fun syncDivinePassiveAbilities(
+    existingAbilities: List<Ability>,
+    sanitized: CharacterDivineAscension,
+): List<Ability> = buildList {
+    addAll(existingAbilities)
+    if (sanitized.tier.scale != DivineScale.CONCEPTUAL_PILLARS) return@buildList
+    sanitized.passiveCapabilities.forEach { passive ->
+        val trimmedName = passive.name.trim()
+        val alreadyExists = any {
+            it.id == "divine-passive:${passive.id}" || it.name.equals(trimmedName, ignoreCase = true)
+        }
+        if (trimmedName.isNotBlank() && !alreadyExists) {
+            add(
+                Ability(
+                    id = "divine-passive:${passive.id}",
+                    name = trimmedName,
+                    kind = AbilityKind.POWER,
+                    source = Source.narrative(NarrativeSourceId("divine-ascension")),
+                    execution = Execution(ExecutionKind.Passive),
+                    duration = null,
+                    cost = AbilityCost.PowerCost(0, SpendableResource.PD, isDivineOrLuckBased = true),
+                    effect = passive.description.trim(),
+                    powerData = PowerData(passiveState = PassiveState.ManualToggle(active = true)),
+                ),
+            )
         }
     }
-    return updated.copy(
-        abilities = syncedAbilities,
-        destiny = destiny.copy(current = grantedPd, maximum = newCeiling),
-    )
 }
 
 /** Spend PD on a Domain Act (base cost + optional extra PD investment). Blocked when Tabu was violated in scene. */

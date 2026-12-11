@@ -156,6 +156,17 @@ object ItemCreationRules {
         )
     }
 
+    private val armorGroups = setOf("Armadura", "Escudo", "Acessório")
+    private val protectiveGroups = setOf("Armadura", "Escudo")
+    private val standardPrices = intArrayOf(
+        5, 20, 45, 90, 150, 250,
+        400, 600, 850, 1_250, 1_700,
+        2_200, 2_800, 3_500, 4_200, 5_000,
+        6_000, 7_000, 8_200, 9_500, 11_000,
+        13_000, 15_500, 18_000, 21_500, 25_000,
+        30_000, 36_000, 43_000, 51_000, 60_000,
+    )
+
     fun build(
         base: ItemPart,
         material: ItemPart,
@@ -172,101 +183,164 @@ object ItemCreationRules {
     ): BuiltItem {
         val effectiveMaterial = mixMaterials(material, secondaryMaterial)
         val installedComponents = if (quality == ItemQuality.MUNDANE) emptyList() else components
-        val catalogSlots = base.enhancementSlots + modifications.sumOf(ItemPart::enhancementSlots).coerceAtMost(5)
-        val requestedSlots = enhancementSlots ?: (gemSlots + technologySlots).takeIf { it > 0 } ?: catalogSlots
-        val effectiveEnhancementSlots = if (quality == ItemQuality.MUNDANE) 0 else requestedSlots.coerceAtMost(base.enhancementSlots + 5)
-        require(installedComponents.size + technologies.size <= effectiveEnhancementSlots) {
+        val effectiveSlots = resolveEnhancementSlots(
+            base, modifications, enhancementSlots, gemSlots + technologySlots, quality,
+        )
+        require(installedComponents.size + technologies.size <= effectiveSlots) {
             "Cada Gema ou Tecnologia precisa de um Espaço de Aprimoramento."
         }
-        val numericCosts = listOf(base.creationCost, effectiveMaterial.creationCost) +
-            modifications.map { it.creationCost } + installedComponents.map { it.creationCost } + technologies.map { it.creationCost }
-        val componentCost = if (numericCosts.any { it == null }) null else
-            numericCosts.filterNotNull().sum()
-        val creationCost = componentCost?.let { (it + quality.creationAdjustment).coerceAtLeast(1) }
-        val armor = base.group == "Armadura" || base.group == "Escudo" || base.group == "Acessório"
-        val protective = base.group == "Armadura" || base.group == "Escudo"
-        val qualityPg = if (protective) when (quality) {
-            ItemQuality.IMPROVED, ItemQuality.ICONIC -> 1
-            ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
-            else -> 0
-        } else 0
-        val qualityPl = if (armor) when (quality) {
-            ItemQuality.ICONIC -> 1
-            ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
-            else -> 0
-        } else 0
-        val rawPg = base.pg + (if (protective) effectiveMaterial.pg else 0) + modifications.sumOf { it.pg } + qualityPg
-        val rawPl = if (quality == ItemQuality.MUNDANE) 0 else base.pl + effectiveMaterial.pl + modifications.sumOf { it.pl } + qualityPl
-        val pg = if (armor && effectiveMaterial.id == "sucata") rawPg / 2 else rawPg
-        val pl = if (armor && effectiveMaterial.id == "sucata") rawPl / 2 else rawPl
-        val baseAgilityLimit = if (base.id in setOf("jaqueta_revestida", "sapatilhas")) base.agilityLimit else
-            listOfNotNull(base.agilityLimit, effectiveMaterial.agilityLimit).minOrNull()
-        val agilityAdjustment = modifications.sumOf { modification -> when (modification.id) {
-            "robusta" -> -1
-            "ajustada" -> 1
-            "sob_medida" -> 2
-            else -> 0
-        } }
-        val details = buildList {
-            add(base.effect)
-            if (effectiveMaterial.effect.isNotBlank()) add(effectiveMaterial.effect)
-            modifications.forEach { add(it.effect) }
-            installedComponents.forEach { add(it.effect) }
-            technologies.forEach { add(it.effect) }
-            qualityEffect(quality, armor)?.let(::add)
-        }.filter(String::isNotBlank).joinToString("\n")
-        val componentPrice = base.price + effectiveMaterial.price + modifications.sumOf { it.price } +
-            installedComponents.sumOf { it.price } + technologies.sumOf { it.price }
-        val referencePrice = (componentPrice * quality.priceMultiplier).roundToInt().coerceAtLeast(0)
+        val allParts = listOf(base, effectiveMaterial) + modifications + installedComponents + technologies
+        val armor = base.group in armorGroups
+        val protective = base.group in protectiveGroups
+        val (pg, pl) = computeProtection(base, effectiveMaterial, modifications, quality)
+        val agilityLimit = computeAgilityLimit(base, effectiveMaterial, modifications)
+        val referencePrice = (allParts.sumOf(ItemPart::price) * quality.priceMultiplier).roundToInt().coerceAtLeast(0)
+        val mechanicalEffects = (
+            componentEffects(modifications.map(ItemPart::id), installedComponents.map(ItemPart::id), technologies.map(ItemPart::id)) +
+                materialMechanicalEffects(effectiveMaterial, armor, protective) +
+                equipmentEffects(base, pg, pl, agilityLimit, quality)
+            ).distinctBy(ItemEffect::id)
         return BuiltItem(
             name = customName.ifBlank { "${base.name} de ${effectiveMaterial.name}" },
             category = base.group,
-            creationCost = creationCost,
+            creationCost = computeCreationCost(allParts, quality),
             price = priceOverride?.coerceAtLeast(0) ?: referencePrice,
-            load = (base.load + effectiveMaterial.load + modifications.sumOf { it.load }).coerceAtLeast(1),
+            load = (base.load + effectiveMaterial.load + modifications.sumOf(ItemPart::load)).coerceAtLeast(1),
             durability = effectiveMaterial.durability,
             region = base.region,
-            effect = details,
+            effect = buildEffectDetails(allParts, quality, armor),
             pg = pg,
             pl = pl,
-            agilityLimit = baseAgilityLimit?.let { (it + agilityAdjustment).coerceAtLeast(0) },
+            agilityLimit = agilityLimit,
             quality = quality,
             baseId = base.id,
             materialId = material.id,
             secondaryMaterialId = secondaryMaterial?.id.orEmpty(),
-            modificationIds = modifications.map { it.id },
-            installedEnhancements = (installedComponents.map { enhancementState(it.id, EnhancementKind.GEM) } +
-                technologies.map { enhancementState(it.id, EnhancementKind.TECHNOLOGY) }),
-            enhancementSlots = effectiveEnhancementSlots,
-            mechanicalEffects = (componentEffects(modifications.map(ItemPart::id), installedComponents.map(ItemPart::id), technologies.map(ItemPart::id)) +
-                listOfNotNull(effectiveMaterial.damageBonus.takeIf { it != 0 }?.let { bonus ->
-                    ItemEffect(
-                        id = "material:${effectiveMaterial.id}:damage",
-                        type = ItemEffectType.PHYSICAL_DAMAGE,
-                        value = bonus,
-                        condition = ItemEffectCondition.WIELDED,
-                        description = "Bônus de dano concedido pelo material.",
-                    )
-                }, effectiveMaterial.damageReduction.takeIf { protective && it != 0 }?.let { reduction ->
-                    ItemEffect(
-                        id = "material:${effectiveMaterial.id}:reduction",
-                        type = ItemEffectType.DAMAGE_REDUCTION,
-                        value = reduction,
-                        condition = ItemEffectCondition.EQUIPPED,
-                        description = "Redução de dano concedida pelo material.",
-                    )
-                }, effectiveMaterial.categoryDieShift.takeIf { !armor && it != 0 }?.let { shift ->
-                    ItemEffect(
-                        id = "material:${effectiveMaterial.id}:die-category",
-                        type = ItemEffectType.DIE_CATEGORY,
-                        value = shift,
-                        condition = ItemEffectCondition.WIELDED,
-                        description = "Alteração da categoria de dado concedida pelo material.",
-                    )
-                }) +
-                equipmentEffects(base.id, pg, pl, baseAgilityLimit?.let { (it + agilityAdjustment).coerceAtLeast(0) }, quality, armor, isShield = base.group == "Escudo"))
-                .distinctBy(ItemEffect::id),
+            modificationIds = modifications.map(ItemPart::id),
+            installedEnhancements = installedComponents.map { enhancementState(it.id, EnhancementKind.GEM) } +
+                technologies.map { enhancementState(it.id, EnhancementKind.TECHNOLOGY) },
+            enhancementSlots = effectiveSlots,
+            mechanicalEffects = mechanicalEffects,
         )
+    }
+
+    private fun resolveEnhancementSlots(
+        base: ItemPart,
+        modifications: List<ItemPart>,
+        requestedExplicit: Int?,
+        legacySlotSum: Int,
+        quality: ItemQuality,
+    ): Int {
+        val catalogSlots = base.enhancementSlots + modifications.sumOf(ItemPart::enhancementSlots).coerceAtMost(5)
+        val requestedSlots = requestedExplicit ?: legacySlotSum.takeIf { it > 0 } ?: catalogSlots
+        return if (quality == ItemQuality.MUNDANE) 0 else requestedSlots.coerceAtMost(base.enhancementSlots + 5)
+    }
+
+    private fun computeCreationCost(parts: List<ItemPart>, quality: ItemQuality): Int? {
+        val numericCosts = parts.map(ItemPart::creationCost)
+        if (numericCosts.any { it == null }) return null
+        return (numericCosts.filterNotNull().sum() + quality.creationAdjustment).coerceAtLeast(1)
+    }
+
+    private fun qualityPgBonus(quality: ItemQuality, protective: Boolean): Int =
+        if (!protective) 0 else when (quality) {
+            ItemQuality.IMPROVED, ItemQuality.ICONIC -> 1
+            ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
+            else -> 0
+        }
+
+    private fun qualityPlBonus(quality: ItemQuality, armor: Boolean): Int =
+        if (!armor) 0 else when (quality) {
+            ItemQuality.ICONIC -> 1
+            ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
+            else -> 0
+        }
+
+    private fun computeProtection(
+        base: ItemPart,
+        material: ItemPart,
+        modifications: List<ItemPart>,
+        quality: ItemQuality,
+    ): Pair<Int, Int> {
+        val armor = base.group in armorGroups
+        val protective = base.group in protectiveGroups
+        val materialPg = if (protective) material.pg else 0
+        val rawPg = base.pg + materialPg + modifications.sumOf(ItemPart::pg) + qualityPgBonus(quality, protective)
+        val rawPl = if (quality == ItemQuality.MUNDANE) {
+            0
+        } else {
+            base.pl + material.pl + modifications.sumOf(ItemPart::pl) + qualityPlBonus(quality, armor)
+        }
+        val scrapArmor = armor && material.id == "sucata"
+        val pg = if (scrapArmor) rawPg / 2 else rawPg
+        val pl = if (scrapArmor) rawPl / 2 else rawPl
+        return pg to pl
+    }
+
+    private fun computeAgilityLimit(
+        base: ItemPart,
+        material: ItemPart,
+        modifications: List<ItemPart>,
+    ): Int? {
+        val baseLimit = if (base.id in setOf("jaqueta_revestida", "sapatilhas")) {
+            base.agilityLimit
+        } else {
+            listOfNotNull(base.agilityLimit, material.agilityLimit).minOrNull()
+        }
+        val adjustment = modifications.sumOf { modification ->
+            when (modification.id) {
+                "robusta" -> -1
+                "ajustada" -> 1
+                "sob_medida" -> 2
+                else -> 0
+            }
+        }
+        return baseLimit?.let { (it + adjustment).coerceAtLeast(0) }
+    }
+
+    private fun buildEffectDetails(parts: List<ItemPart>, quality: ItemQuality, armor: Boolean): String =
+        (parts.map(ItemPart::effect) + listOfNotNull(qualityEffect(quality, armor)))
+            .filter(String::isNotBlank)
+            .joinToString("\n")
+
+    private fun materialMechanicalEffects(
+        material: ItemPart,
+        armor: Boolean,
+        protective: Boolean,
+    ): List<ItemEffect> = buildList {
+        if (material.damageBonus != 0) {
+            add(
+                ItemEffect(
+                    id = "material:${material.id}:damage",
+                    type = ItemEffectType.PHYSICAL_DAMAGE,
+                    value = material.damageBonus,
+                    condition = ItemEffectCondition.WIELDED,
+                    description = "Bônus de dano concedido pelo material.",
+                ),
+            )
+        }
+        if (protective && material.damageReduction != 0) {
+            add(
+                ItemEffect(
+                    id = "material:${material.id}:reduction",
+                    type = ItemEffectType.DAMAGE_REDUCTION,
+                    value = material.damageReduction,
+                    condition = ItemEffectCondition.EQUIPPED,
+                    description = "Redução de dano concedida pelo material.",
+                ),
+            )
+        }
+        if (!armor && material.categoryDieShift != 0) {
+            add(
+                ItemEffect(
+                    id = "material:${material.id}:die-category",
+                    type = ItemEffectType.DIE_CATEGORY,
+                    value = material.categoryDieShift,
+                    condition = ItemEffectCondition.WIELDED,
+                    description = "Alteração da categoria de dado concedida pelo material.",
+                ),
+            )
+        }
     }
 
     fun complexity(cost: Int?): String = when (cost) {
@@ -280,15 +354,7 @@ object ItemCreationRules {
         else -> "CD 25; 15 Progressos; 2 semanas por teste"
     }
 
-    fun standardPrice(cost: Int): Int = when (cost.coerceIn(0, 30)) {
-        0 -> 5; 1 -> 20; 2 -> 45; 3 -> 90; 4 -> 150; 5 -> 250
-        6 -> 400; 7 -> 600; 8 -> 850; 9 -> 1_250; 10 -> 1_700
-        11 -> 2_200; 12 -> 2_800; 13 -> 3_500; 14 -> 4_200; 15 -> 5_000
-        16 -> 6_000; 17 -> 7_000; 18 -> 8_200; 19 -> 9_500; 20 -> 11_000
-        21 -> 13_000; 22 -> 15_500; 23 -> 18_000; 24 -> 21_500; 25 -> 25_000
-        26 -> 30_000; 27 -> 36_000; 28 -> 43_000; 29 -> 51_000
-        else -> 60_000
-    }
+    fun standardPrice(cost: Int): Int = standardPrices[cost.coerceIn(0, standardPrices.lastIndex)]
 
     fun qualityEffect(quality: ItemQuality, armor: Boolean): String? = when (quality) {
         ItemQuality.MUNDANE -> if (armor) "Mundana: não concede PL nem possui espaços." else "Mundana: -1 Categoria de Dado e sem espaços."
@@ -386,24 +452,41 @@ object ItemCreationRules {
         )
     }
 
-    private fun equipmentEffects(baseId: String, pg: Int, pl: Int, agilityLimit: Int?, quality: ItemQuality, armor: Boolean, isShield: Boolean = false) = buildList {
+    private fun weaponQualityBonus(quality: ItemQuality): Int = when (quality) {
+        ItemQuality.IMPROVED, ItemQuality.ICONIC -> 1
+        ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
+        else -> 0
+    }
+
+    private fun weaponQualityEffects(baseId: String, quality: ItemQuality): List<ItemEffect> {
+        val bonus = weaponQualityBonus(quality)
+        if (bonus <= 0) return emptyList()
+        return listOf(
+            ItemEffect("$baseId:quality:attack", ItemEffectType.ATTACK, bonus, condition = ItemEffectCondition.WIELDED, description = "Ataque concedido pela qualidade ${quality.label}."),
+            ItemEffect("$baseId:quality:damage", ItemEffectType.PHYSICAL_DAMAGE, bonus, condition = ItemEffectCondition.WIELDED, description = "Dano concedido pela qualidade ${quality.label}."),
+        )
+    }
+
+    private fun equipmentEffects(
+        base: ItemPart,
+        pg: Int,
+        pl: Int,
+        agilityLimit: Int?,
+        quality: ItemQuality,
+    ): List<ItemEffect> = buildList {
+        val armor = base.group in armorGroups
+        val isShield = base.group == "Escudo"
         if (pg != 0) {
             val condition = if (isShield) ItemEffectCondition.WIELDED else ItemEffectCondition.EQUIPPED
-            add(ItemEffect("$baseId:pg", ItemEffectType.PG, pg, condition = condition, description = "Proteção geral do item."))
+            add(ItemEffect("${base.id}:pg", ItemEffectType.PG, pg, condition = condition, description = "Proteção geral do item."))
         }
-        if (pl != 0) add(ItemEffect("$baseId:pl", ItemEffectType.PL, pl, condition = ItemEffectCondition.EQUIPPED, description = "Proteção local do item."))
-        agilityLimit?.let { add(ItemEffect("$baseId:la", ItemEffectType.AGILITY_LIMIT, it, condition = ItemEffectCondition.EQUIPPED, description = "Limite de Agilidade do item.")) }
-        if (!armor) {
-            val bonus = when (quality) {
-                ItemQuality.IMPROVED, ItemQuality.ICONIC -> 1
-                ItemQuality.MASTERPIECE, ItemQuality.ARTIFACT, ItemQuality.ANCIENT -> 2
-                else -> 0
-            }
-            if (bonus > 0) {
-                add(ItemEffect("$baseId:quality:attack", ItemEffectType.ATTACK, bonus, condition = ItemEffectCondition.WIELDED, description = "Ataque concedido pela qualidade ${quality.label}."))
-                add(ItemEffect("$baseId:quality:damage", ItemEffectType.PHYSICAL_DAMAGE, bonus, condition = ItemEffectCondition.WIELDED, description = "Dano concedido pela qualidade ${quality.label}."))
-            }
+        if (pl != 0) {
+            add(ItemEffect("${base.id}:pl", ItemEffectType.PL, pl, condition = ItemEffectCondition.EQUIPPED, description = "Proteção local do item."))
         }
+        agilityLimit?.let {
+            add(ItemEffect("${base.id}:la", ItemEffectType.AGILITY_LIMIT, it, condition = ItemEffectCondition.EQUIPPED, description = "Limite de Agilidade do item."))
+        }
+        if (!armor) addAll(weaponQualityEffects(base.id, quality))
     }
 
     internal fun inventoryTemplate(catalogEntryId: String, name: String): Pair<CatalogEntry, BuiltItem>? {
