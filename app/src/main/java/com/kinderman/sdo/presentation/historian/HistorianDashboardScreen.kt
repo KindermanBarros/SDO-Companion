@@ -41,6 +41,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -784,7 +785,7 @@ private fun SingleStatQuickAdjustDialog(
     onDismiss: () -> Unit,
     onApply: (SessionCommand) -> Unit,
 ) {
-    var delta by rememberSaveable(character.id, field.name) { mutableStateOf(0) }
+    var delta by rememberSaveable(character.id, field.name) { mutableIntStateOf(0) }
     var reason by rememberSaveable(character.id, field.name) { mutableStateOf("") }
     val currentDisplay = when (field) {
         HistorianSingleStatField.LIFE -> "${character.life.current}/${character.lifeMaximum}"

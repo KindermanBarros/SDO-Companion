@@ -14,6 +14,7 @@ import com.kinderman.sdo.data.repository.SyncedCampaignRepository
 import com.kinderman.sdo.data.repository.SyncedCharacterRepository
 import com.kinderman.sdo.data.repository.SyncedOperationsRepository
 import com.kinderman.sdo.data.sync.SparkFirestoreSyncEngine
+import com.kinderman.sdo.domain.model.AppDispatchers
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -110,12 +111,14 @@ object DatabaseModule {
         campaignDao: CampaignDao,
         migrationManager: CharacterMigrationManager,
         syncEngine: SparkFirestoreSyncEngine,
+        dispatchers: AppDispatchers,
     ): SyncedCharacterRepository = SyncedCharacterRepository(
         dao = dao,
         ownerDao = ownerDao,
         campaignDao = campaignDao,
         migrationManager = migrationManager,
         syncEngine = syncEngine,
+        dispatchers = dispatchers,
     )
 
     @Provides
@@ -124,10 +127,12 @@ object DatabaseModule {
         dao: CampaignDao,
         characterDao: CharacterDao,
         syncEngine: SparkFirestoreSyncEngine,
+        dispatchers: AppDispatchers,
     ): SyncedCampaignRepository = SyncedCampaignRepository(
         dao = dao,
         characterDao = characterDao,
         syncEngine = syncEngine,
+        dispatchers = dispatchers,
     )
 
     @Provides
@@ -137,10 +142,12 @@ object DatabaseModule {
         campaignDao: CampaignDao,
         migrationManager: CharacterMigrationManager,
         syncEngine: SparkFirestoreSyncEngine,
+        dispatchers: AppDispatchers,
     ): SyncedOperationsRepository = SyncedOperationsRepository(
         dao = dao,
         campaignDao = campaignDao,
         migrationManager = migrationManager,
         syncEngine = syncEngine,
+        dispatchers = dispatchers,
     )
 }

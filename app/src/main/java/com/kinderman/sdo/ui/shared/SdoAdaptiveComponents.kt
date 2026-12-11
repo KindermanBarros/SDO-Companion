@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,9 +95,10 @@ fun AdaptiveSingleLineText(
 }
 @Composable
 fun CollapsibleSection(title: String, index: String = "", content: @Composable () -> Unit) {
+    val movableContent = remember(content) { movableContentOf(content) }
     val collapsible = LocalSdoPreferences.current.collapseLongSections
     if (!collapsible) {
-        content()
+        movableContent()
         return
     }
 
@@ -142,7 +144,7 @@ fun CollapsibleSection(title: String, index: String = "", content: @Composable (
                 LocalFlattenCollapsiblePanel provides true,
                 LocalCollapsibleSectionTitle provides title,
             ) {
-                content()
+                movableContent()
             }
         }
     }

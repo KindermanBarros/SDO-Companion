@@ -1,14 +1,15 @@
-package com.kinderman.sdo.data.local
+package com.kinderman.sdo.domain.model
 
-import com.kinderman.sdo.domain.model.CharacterAchievements
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 object AchievementCodec {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
+
     fun encode(value: CharacterAchievements): String = json.encodeToString(value).also {
         require(it.toByteArray(Charsets.UTF_8).size <= 240_000)
     }
+
     fun decode(value: String): CharacterAchievements {
         if (value.isBlank() || value.toByteArray(Charsets.UTF_8).size > 240_000) return CharacterAchievements()
         return runCatching {

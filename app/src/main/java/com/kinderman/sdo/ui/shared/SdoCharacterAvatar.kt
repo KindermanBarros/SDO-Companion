@@ -72,11 +72,17 @@ import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.R
 import java.io.ByteArrayOutputStream
 import java.io.File
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+val LocalIoDispatcher = staticCompositionLocalOf<CoroutineDispatcher?> { null }
 
 private const val MAX_AVATAR_DIMENSION_PX = 256
 private const val MAX_CROP_PREVIEW_DIMENSION_PX = 1024
@@ -118,6 +124,7 @@ fun SdoCharacterAvatar(
     accent: Color = MaterialTheme.colorScheme.primary,
 ) {
     val context = LocalContext.current
+    val ioDispatcher = LocalIoDispatcher.current
     val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
     val corner = (size * 0.22f).coerceIn(6.dp, 16.dp)
     val shape = if (coinToken) CircleShape else CutCornerShape(topEnd = corner, bottomStart = corner)
@@ -127,7 +134,7 @@ fun SdoCharacterAvatar(
         value = if (photoUri.isBlank() || preset != null) {
             null
         } else {
-            withContext(Dispatchers.IO) { decodeAvatarBitmap(context, photoUri) }
+            withContext(ioDispatcher ?: EmptyCoroutineContext) { decodeAvatarBitmap(context, photoUri) }
         }
     }
     val initials = remember(name) { characterInitials(name) }
@@ -232,6 +239,7 @@ fun SdoCharacterPhotoPicker(
         }
     }
 
+    val ioDispatcher = LocalIoDispatcher.current
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -239,14 +247,14 @@ fun SdoCharacterPhotoPicker(
         processing = true
         showCompressionError = false
         scope.launch {
-            val decoded = withContext(Dispatchers.IO) { decodePickedAvatarForCrop(context, uri) }
+            val decoded = withContext(ioDispatcher ?: EmptyCoroutineContext) { decodePickedAvatarForCrop(context, uri) }
             if (decoded == null) {
                 processing = false
                 showCompressionError = true
                 return@launch
             }
             if (decoded.width == decoded.height) {
-                val encoded = withContext(Dispatchers.IO) { encodeSquareAvatarBitmap(decoded) }
+                val encoded = withContext(ioDispatcher ?: EmptyCoroutineContext) { encodeSquareAvatarBitmap(decoded) }
                 processing = false
                 if (encoded != null) {
                     onPhotoChange(encoded)
@@ -397,7 +405,7 @@ fun SdoCharacterPhotoPicker(
                 processing = true
                 showCompressionError = false
                 scope.launch {
-                    val encoded = withContext(Dispatchers.IO) {
+                    val encoded = withContext(ioDispatcher ?: EmptyCoroutineContext) {
                         val cropped = runCatching {
                             Bitmap.createBitmap(
                                 sourceBitmap,
@@ -583,7 +591,7 @@ private fun decodeAvatarBitmap(context: Context, photoUri: String): ImageBitmap?
         }
         photoUri.startsWith("content://", ignoreCase = true) ||
             photoUri.startsWith("file://", ignoreCase = true) -> {
-            context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { stream ->
+            context.contentResolver.openInputStream(photoUri.toUri())?.use { stream ->
                 BitmapFactory.decodeStream(stream)?.asImageBitmap()
             }
         }
@@ -784,7 +792,7 @@ private fun encodeSquareAvatarBitmap(source: Bitmap): String? = runCatching {
         for (dimension in AVATAR_DIMENSION_STEPS) {
             val targetSide = minOf(dimension, square.width, square.height).coerceAtLeast(1)
             val scaled = if (square.width > targetSide || square.height > targetSide) {
-                Bitmap.createScaledBitmap(square, targetSide, targetSide, true)
+                square.scale(targetSide, targetSide)
             } else {
                 square
             }

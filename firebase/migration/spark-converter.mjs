@@ -191,7 +191,8 @@ function makeSkillSlug(name, index, usedSlugs) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^A-Za-z0-9_.-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/^_+/, '')
+    .replace(/_+$/, '');
   const base = (ascii || `skill_${index}`).slice(0, 56);
   let candidate = base;
   let suffix = 1;
@@ -262,7 +263,7 @@ function parseImageDimensions(buffer, mimeType) {
       return { width: w, height: h };
     }
   }
-  return mimeType ? null : null;
+  return null;
 }
 
 export function inspectLegacyMedia(charId, photoUri, { updatedBy, updatedAt, warnings = [] } = {}) {
@@ -284,7 +285,7 @@ export function inspectLegacyMedia(charId, photoUri, { updatedBy, updatedAt, war
   }
 
   const byteLength = Buffer.byteLength(photoUri, 'utf8');
-  const dataMatch = /^data:(image\/[a-zA-Z0-9+.-]+)(;base64)?,(.*)$/is.exec(photoUri);
+  const dataMatch = /^data:(image\/[a-z0-9+.-]+)(;base64)?,(.*)$/is.exec(photoUri);
   if (dataMatch) {
     const mimeType = dataMatch[1].toLowerCase();
     const isBase64 = Boolean(dataMatch[2]);

@@ -45,6 +45,8 @@ import com.kinderman.sdo.ui.TelemetryTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+private const val SETTINGS_PANEL_CONTENT_TYPE = "settings-panel"
+
 @Composable
 fun SettingsScreen(
     preferences: SdoPreferences,
@@ -69,7 +71,7 @@ fun SettingsScreen(
                 item(key = "masthead", contentType = "masthead", span = { GridItemSpan(maxLineSpan) }) {
                     SdoScreenMasthead("CFG//LOCAL", "CONFIGURAÇÕES", "PREFERÊNCIAS DO DISPOSITIVO")
                 }
-                item(key = "local-preferences", contentType = "settings-panel", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "local-preferences", contentType = SETTINGS_PANEL_CONTENT_TYPE, span = { GridItemSpan(maxLineSpan) }) {
                     CyberPanel(
                         title = "Preferências ficam neste aparelho",
                         code = "LOCAL_PREFERENCES",
@@ -77,24 +79,24 @@ fun SettingsScreen(
                         accent = MaterialTheme.colorScheme.primary,
                     )
                 }
-                item(key = "interface", contentType = "settings-panel") {
+                item(key = "interface", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoTogglePanel("INTERFACE", listOf(
                         SdoToggleOption("Resumir cartões", preferences.compactCards) { onPreferencesChange(preferences.copy(compactCards = it)) },
                         SdoToggleOption("Recolher seções extensas", preferences.collapseLongSections) { onPreferencesChange(preferences.copy(collapseLongSections = it)) },
                     ))
                 }
-                item(key = "sync", contentType = "settings-panel") {
+                item(key = "sync", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoTogglePanel("SINCRONIZAÇÃO E NOTIFICAÇÕES", listOf(
                         SdoToggleOption("Sincronização automática", preferences.autoSync) { onPreferencesChange(preferences.copy(autoSync = it)) },
                         SdoToggleOption("Alertas e entregas", preferences.notifications) { onPreferencesChange(preferences.copy(notifications = it)) },
                     ))
                 }
-                item(key = "campaigns", contentType = "settings-panel") {
+                item(key = "campaigns", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoTogglePanel("CAMPANHAS", listOf(
                         SdoToggleOption("Mostrar campanhas arquivadas", preferences.showArchivedCampaigns) { onPreferencesChange(preferences.copy(showArchivedCampaigns = it)) },
                     ))
                 }
-                item(key = "account", contentType = "settings-panel") {
+                item(key = "account", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     CyberPanel(
                         title = "Conta e sessão",
                         code = "ACCOUNT.SESSION",
@@ -102,7 +104,7 @@ fun SettingsScreen(
                         accent = MaterialTheme.colorScheme.secondary,
                     )
                 }
-                item(key = "visual-mode", contentType = "settings-panel") {
+                item(key = "visual-mode", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoChoicePanel(
                         title = "MODO VISUAL",
                         options = SdoVisualMode.entries,
@@ -115,7 +117,7 @@ fun SettingsScreen(
                         },
                     )
                 }
-                if (preferences.visualMode.allowsThemeSelection) item(key = "theme", contentType = "settings-panel") {
+                if (preferences.visualMode.allowsThemeSelection) item(key = "theme", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoChoicePanel(
                         title = "TEMA",
                         options = SdoThemeVariant.entries,
@@ -125,7 +127,7 @@ fun SettingsScreen(
                         onSelect = { onPreferencesChange(preferences.copy(theme = it)) },
                     )
                 }
-                item(key = "density", contentType = "settings-panel") {
+                item(key = "density", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoChoicePanel(
                         title = "DENSIDADE",
                         options = SdoContentDensity.entries,
@@ -135,7 +137,7 @@ fun SettingsScreen(
                         onSelect = { onPreferencesChange(preferences.copy(density = it)) },
                     )
                 }
-                item(key = "reading", contentType = "settings-panel") {
+                item(key = "reading", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
                     SdoChoicePanel(
                         title = "LEITURA",
                         options = SdoFontScale.entries,

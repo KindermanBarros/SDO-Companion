@@ -3,6 +3,7 @@ package com.kinderman.sdo.data.local
 import com.kinderman.sdo.data.sync.SparkWireCodec
 import com.kinderman.sdo.domain.catalog.AchievementCatalog
 import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.domain.model.AchievementCodec
 import com.kinderman.sdo.domain.model.CharacterAchievements
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

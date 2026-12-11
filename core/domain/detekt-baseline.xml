@@ -1,0 +1,173 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:AbilityManagement.kt:fun Character.withAddedAsh: Character</ID>
+    <ID>CognitiveComplexMethod:AbilityManagement.kt:fun Character.withUpdatedAbility: Character</ID>
+    <ID>CognitiveComplexMethod:CharacterCreation.kt:CharacterCreation$fun validateStep: List&lt;CharacterCreationError&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncConflict.kt:fun characterConflictFields: List&lt;CharacterConflictField&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:fun resolveConcurrentEditKeys: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun &lt;T&gt; patchElements: List&lt;T&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun changedAbilityFields: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun changedInventoryItemFields: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun changedItemStateFields: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun changedMysticAbilityFields: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun changedPowerFields: Set&lt;String&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun patchAbility: Ability</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun patchInventoryItem: InventoryItem</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun patchItemState: ItemState</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun patchMysticAbility: MysticAbility</ID>
+    <ID>CognitiveComplexMethod:CharacterSyncPatch.kt:private fun patchPower: Power</ID>
+    <ID>CognitiveComplexMethod:CharacterTest.kt:CharacterTest$@Test fun calculatedResourcesUseCanonicalFormulasAndAdjustments</ID>
+    <ID>CognitiveComplexMethod:CharacterTest.kt:CharacterTest$@Test fun protectionsUseCanonicalFormulasAndManualAdjustments</ID>
+    <ID>CognitiveComplexMethod:DivineAscensionCreation.kt:DivineAscensionCreation$fun validateStep: String?</ID>
+    <ID>CognitiveComplexMethod:EquipmentGlossary.kt:EquipmentGlossary$private fun describe: String</ID>
+    <ID>CognitiveComplexMethod:ItemCategory.kt:ItemCategoryMapper$fun resolve: ResolvedItemCategory</ID>
+    <ID>CognitiveComplexMethod:ItemCreation.kt:fun Character.activeItemEffects: List&lt;ActiveItemEffect&gt;</ID>
+    <ID>CognitiveComplexMethod:ItemCreation.kt:fun Character.addCatalogInventoryItems: Character</ID>
+    <ID>CognitiveComplexMethod:ItemCreation.kt:fun Character.withValidInventoryStates: Character</ID>
+    <ID>CognitiveComplexMethod:ItemCreationRules.kt:ItemCreationRules$fun build: BuiltItem</ID>
+    <ID>CognitiveComplexMethod:ItemCreationRules.kt:ItemCreationRules$private fun equipmentEffects</ID>
+    <ID>CognitiveComplexMethod:ItemNormalization.kt:internal fun InventoryItem.normalized: InventoryItem?</ID>
+    <ID>CognitiveComplexMethod:ItemRuntimeState.kt:internal fun Character.consumeRuntimeItem: Character</ID>
+    <ID>CognitiveComplexMethod:KnowledgeProgression.kt:fun Character.withKnowledgeLevel: Character</ID>
+    <ID>CognitiveComplexMethod:LevelProgression.kt:LevelProgression$fun apply: Character</ID>
+    <ID>CognitiveComplexMethod:LevelProgression.kt:private fun Character.applyReward: Character</ID>
+    <ID>CognitiveComplexMethod:SessionOperations.kt:fun Character.applyEffectOperation: SessionMutation</ID>
+    <ID>CognitiveComplexMethod:SessionOperations.kt:private fun Character.useAbility: Character</ID>
+    <ID>CognitiveComplexMethod:SparkSyncModels.kt:fun applyPendingIntentsOnConfirmed: OptimisticReplayResult</ID>
+    <ID>CognitiveComplexMethod:SparkSyncModels.kt:private fun applyDeltaTarget: Result&lt;Character&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkSyncModels.kt:private fun applyItemFieldTarget: Character</ID>
+    <ID>CognitiveComplexMethod:SparkSyncModels.kt:private fun applyItemRootTarget: Character</ID>
+    <ID>CognitiveComplexMethod:SparkSyncModels.kt:private fun readTargetJson: String</ID>
+    <ID>CognitiveComplexMethod:StructuredRules.kt:CanonicalValidator$fun validate: List&lt;DomainError&gt;</ID>
+    <ID>CognitiveComplexMethod:StructuredRules.kt:fun MysticAbility.toCanonicalAbility: Ability</ID>
+    <ID>CognitiveComplexMethod:StructuredRules.kt:fun Power.toCanonicalAbility: Ability</ID>
+    <ID>ComplexCondition:CampaignJournalEntry.kt:CampaignJournalPolicy$campaign == null || session == null || !isOnline || entry.deleted</ID>
+    <ID>ComplexCondition:CharacterCreation.kt:CharacterCreation$character.pathName.isBlank() || character.pathPillars.size != 3 || character.pathPillars.any(String::isBlank) || !powerSelectionIsValid</ID>
+    <ID>ComplexCondition:CharacterSyncPatch.kt:path.count { it == '/' } == 1 || path.startsWith("attributes/") &amp;&amp; path.split('/').size == 4 &amp;&amp; path.split('/')[2] == "skills"</ID>
+    <ID>ComplexCondition:DivineAscensionCreation.kt:DivineAscensionCreation$after.dominio.isBlank() || after.santuario.isBlank() || after.postura.isBlank() || after.linhaDePensamento.isBlank() || after.tabu.isBlank()</ID>
+    <ID>ComplexCondition:DivineSystem.kt:DivineRules$tier == DivineTier.AVATAR &amp;&amp; (runtime.pdSpentInCurrentScene &gt;= 2 || runtime.tabuViolatedInScene) &amp;&amp; patronPresenca != null</ID>
+    <ID>ComplexCondition:ItemCreation.kt:state == InventoryState.QUICK_ACCESS &amp;&amp; (item.effectiveLoad() &gt; 1 || inventory.count { it.id != itemId &amp;&amp; it.inventoryState == InventoryState.QUICK_ACCESS } &gt;= 2)</ID>
+    <ID>ComplexCondition:SparkSyncModels.kt:(target.kind == TargetKind.ITEM || target.kind == TargetKind.ITEM_FIELD) &amp;&amp; target.itemId in stepTombstones &amp;&amp; target.op != TargetOp.RESTORE</ID>
+    <ID>ComplexCondition:SparkSyncModels.kt:target.kind == TargetKind.ITEM &amp;&amp; target.op == TargetOp.CREATE &amp;&amp; target.expectedRevision == 0L &amp;&amp; currentRev &gt; 0L &amp;&amp; target.itemId !in stepTombstones</ID>
+    <ID>CyclomaticComplexMethod:BuiltInCatalogTest.kt:BuiltInCatalogTest$@Test fun everyDefaultMagicIsCompleteAndKeepsItsCanonicalProvenance</ID>
+    <ID>CyclomaticComplexMethod:BuiltInCatalogTest.kt:BuiltInCatalogTest$@Test fun everyDefaultPowerIsACompleteCreationGuide</ID>
+    <ID>CyclomaticComplexMethod:CharacterCreation.kt:CharacterCreation$fun validateStep: List&lt;CharacterCreationError&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncConflict.kt:fun Character.withFieldEditTimes: Character</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:fun resolveConcurrentEditKeys: Set&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun changedAbilityFields: Set&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun changedInventoryItemFields: Set&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun changedMysticAbilityFields: Set&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun changedPowerFields: Set&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun patchAbility: Ability</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun patchInventoryItem: InventoryItem</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun patchMysticAbility: MysticAbility</ID>
+    <ID>CyclomaticComplexMethod:CharacterSyncPatch.kt:private fun patchPower: Power</ID>
+    <ID>CyclomaticComplexMethod:DivineAscensionCreation.kt:DivineAscensionCreation$fun validateStep: String?</ID>
+    <ID>CyclomaticComplexMethod:DivineSystem.kt:DivineRules$fun deriveEffects: DerivedDivineEffects</ID>
+    <ID>CyclomaticComplexMethod:ItemCategory.kt:ItemCategoryMapper$fun resolve: ResolvedItemCategory</ID>
+    <ID>CyclomaticComplexMethod:ItemCreation.kt:fun Character.addCatalogInventoryItems: Character</ID>
+    <ID>CyclomaticComplexMethod:ItemCreation.kt:fun Character.withValidInventoryStates: Character</ID>
+    <ID>CyclomaticComplexMethod:ItemCreationRules.kt:ItemCreationRules$fun build: BuiltItem</ID>
+    <ID>CyclomaticComplexMethod:ItemCreationRules.kt:ItemCreationRules$fun standardPrice: Int</ID>
+    <ID>CyclomaticComplexMethod:ItemNormalization.kt:internal fun InventoryItem.normalized: InventoryItem?</ID>
+    <ID>CyclomaticComplexMethod:ItemRuntimeState.kt:internal fun Character.consumeRuntimeItem: Character</ID>
+    <ID>CyclomaticComplexMethod:KnowledgeProgression.kt:fun Character.withKnowledgeLevel: Character</ID>
+    <ID>CyclomaticComplexMethod:LevelProgression.kt:LevelProgression$fun apply: Character</ID>
+    <ID>CyclomaticComplexMethod:LevelProgression.kt:private fun Character.applyReward: Character</ID>
+    <ID>CyclomaticComplexMethod:RaceCatalog.kt:RaceCatalog$private fun power</ID>
+    <ID>CyclomaticComplexMethod:RaceSelection.kt:internal fun RaceDefinition.canonicalId: RaceId</ID>
+    <ID>CyclomaticComplexMethod:SessionOperations.kt:fun Character.applyEffectOperation: SessionMutation</ID>
+    <ID>CyclomaticComplexMethod:SessionOperations.kt:fun Character.applySessionCommand: SessionMutation</ID>
+    <ID>CyclomaticComplexMethod:SessionOperations.kt:private fun Character.useAbility: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:fun applyPendingIntentsOnConfirmed: OptimisticReplayResult</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun applyDeltaTarget: Result&lt;Character&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun applyFieldTarget: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun applyItemFieldTarget: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun applySheetTarget: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun parseFallbackTarget: SparkTargetSpec</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncModels.kt:private fun readTargetJson: String</ID>
+    <ID>CyclomaticComplexMethod:StructuredPowers.kt:fun CatalogEntry.toMysticAbility: MysticAbility</ID>
+    <ID>CyclomaticComplexMethod:StructuredPowers.kt:fun Character.withRefreshedPresetPowers: Character</ID>
+    <ID>CyclomaticComplexMethod:StructuredRules.kt:CanonicalValidator$fun validate: List&lt;DomainError&gt;</ID>
+    <ID>CyclomaticComplexMethod:StructuredRules.kt:fun MysticAbility.toCanonicalAbility: Ability</ID>
+    <ID>CyclomaticComplexMethod:StructuredRules.kt:fun Power.toCanonicalAbility: Ability</ID>
+    <ID>LargeClass:PathPresets.kt:PathPresets</ID>
+    <ID>LargeClass:SparkSyncDomainTest.kt:SparkSyncDomainTest</ID>
+    <ID>LongMethod:CharacterCreation.kt:CharacterCreation$fun validateStep: List&lt;CharacterCreationError&gt;</ID>
+    <ID>LongMethod:CharacterSyncConflict.kt:fun characterConflictFields: List&lt;CharacterConflictField&gt;</ID>
+    <ID>LongMethod:CharacterSyncConflict.kt:fun mergeCharacterConflict: Character</ID>
+    <ID>LongMethod:DivineAscensionCreation.kt:DivineAscensionCreation$fun finish: Character</ID>
+    <ID>LongMethod:DivineAscensionCreation.kt:DivineAscensionCreation$fun validateStep: String?</ID>
+    <ID>LongMethod:DivineSystem.kt:fun Character.withDivineAscension: Character</ID>
+    <ID>LongMethod:ItemCategory.kt:ItemCategoryMapper$fun resolve: ResolvedItemCategory</ID>
+    <ID>LongMethod:ItemCreationRules.kt:ItemCreationRules$fun build: BuiltItem</ID>
+    <ID>LongMethod:ItemNormalization.kt:internal fun InventoryItem.normalized: InventoryItem?</ID>
+    <ID>LongMethod:SessionOperations.kt:fun Character.applyEffectOperation: SessionMutation</ID>
+    <ID>LongMethod:SessionOperations.kt:fun Character.applySessionCommand: SessionMutation</ID>
+    <ID>LongMethod:SparkSyncDomainTest.kt:SparkSyncDomainTest$@Test fun buildConflictResolutionPreservesRootOpsAndMultiTargetReplayCollectsAllConflicts</ID>
+    <ID>LongMethod:SparkSyncDomainTest.kt:SparkSyncDomainTest$@Test fun canonicalPayloadHashIsDeterministicAndDetectsIdempotencyMismatch</ID>
+    <ID>LongMethod:SparkSyncDomainTest.kt:SparkSyncDomainTest$@Test fun dependencyPauseBlocksDependentsWhileIndependentTargetsContinue</ID>
+    <ID>LongMethod:SparkSyncDomainTest.kt:SparkSyncDomainTest$@Test fun lastResourceExhaustionRejectsOverdrawWhileValidDeltaAdjustsCurrentBalance</ID>
+    <ID>LongMethod:SparkSyncModels.kt:fun applyPendingIntentsOnConfirmed: OptimisticReplayResult</ID>
+    <ID>LongMethod:SparkSyncModels.kt:private fun applyItemFieldTarget: Character</ID>
+    <ID>LongMethod:SparkSyncModels.kt:private fun readTargetJson: String</ID>
+    <ID>LongMethod:StructuredRules.kt:fun MysticAbility.toCanonicalAbility: Ability</ID>
+    <ID>LongMethod:StructuredRules.kt:fun Power.toCanonicalAbility: Ability</ID>
+    <ID>LoopWithTooManyJumpStatements:SparkSyncModels.kt:for</ID>
+    <ID>MatchingDeclarationName:KnowledgeProgression.kt:InitialKnowledgeAllocation</ID>
+    <ID>MatchingDeclarationName:StructuredPowers.kt:PathChangePreview</ID>
+    <ID>NestedBlockDepth:SparkSyncModels.kt:fun applyPendingIntentsOnConfirmed: OptimisticReplayResult</ID>
+    <ID>NestedBlockDepth:SparkSyncModels.kt:private fun readTargetJson: String</ID>
+    <ID>ReturnCount:AbilityManagement.kt:fun Character.withAddedAbility: Character</ID>
+    <ID>ReturnCount:AbilityManagement.kt:fun Character.withRemovedAshInventoryItem: Character</ID>
+    <ID>ReturnCount:AbilityManagement.kt:fun Character.withUpdatedAbility: Character</ID>
+    <ID>ReturnCount:CampaignJournalEntry.kt:CampaignJournalPolicy$fun canCreate: Boolean</ID>
+    <ID>ReturnCount:CampaignJournalEntry.kt:CampaignJournalPolicy$fun canMutateEntry: Boolean</ID>
+    <ID>ReturnCount:Character.kt:Character$fun equipItems: Character</ID>
+    <ID>ReturnCount:CharacterSyncPatch.kt:fun isTouchedByRemote: Boolean</ID>
+    <ID>ReturnCount:CharacterSyncPatch.kt:fun resolveConcurrentEditKeys: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:CharacterSyncPatch.kt:private fun &lt;T&gt; patchElements: List&lt;T&gt;</ID>
+    <ID>ReturnCount:DeityAccessPolicy.kt:DeityAccessPolicy$fun canReadGmContent: Boolean</ID>
+    <ID>ReturnCount:DeityAccessPolicy.kt:DeityAccessPolicy$fun resolveLibraryCampaignContext: String?</ID>
+    <ID>ReturnCount:DivineAscensionCreation.kt:DivineAscensionCreation$fun isAuthorizedPlayerPromotionCompletion: Boolean</ID>
+    <ID>ReturnCount:DivinePower.kt:fun Character.withVesselActive: Character</ID>
+    <ID>ReturnCount:DivineSystem.kt:DivineRules$fun calculateCorruptionDelta: Int</ID>
+    <ID>ReturnCount:DivineSystem.kt:DivineRules$fun validAscensionPillars: Boolean</ID>
+    <ID>ReturnCount:ItemCategory.kt:ItemCategoryMapper$fun resolve: ResolvedItemCategory</ID>
+    <ID>ReturnCount:ItemCreation.kt:fun Character.damageInventoryItem: Character</ID>
+    <ID>ReturnCount:ItemCreation.kt:fun Character.withItemInventoryState: Character</ID>
+    <ID>ReturnCount:ItemCreationRules.kt:ItemCreationRules$internal fun inventoryTemplate: Pair&lt;CatalogEntry, BuiltItem&gt;?</ID>
+    <ID>ReturnCount:ItemNormalization.kt:internal fun InventoryItem.normalized: InventoryItem?</ID>
+    <ID>ReturnCount:KnowledgeProgression.kt:fun Character.requestKnowledgeLevel: Character</ID>
+    <ID>ReturnCount:SessionOperations.kt:internal fun Character.payCanonicalAbilityCost: Character</ID>
+    <ID>ReturnCount:SessionOperations.kt:private fun Character.useAbility: Character</ID>
+    <ID>ReturnCount:SparkSyncModels.kt:private fun applyItemFieldTarget: Character</ID>
+    <ID>ReturnCount:SparkSyncModels.kt:private fun canonicalizeJsonOrString: JsonElement</ID>
+    <ID>ThrowsCount:ItemRuntimeState.kt:internal fun Character.consumeRuntimeItem: Character</ID>
+    <ID>ThrowsCount:SessionOperations.kt:fun Character.applySessionCommand: SessionMutation</ID>
+    <ID>ThrowsCount:StructuredRules.kt:fun ConditionEffect.toCanonicalInstance: ConditionInstance</ID>
+    <ID>ThrowsCount:StructuredRules.kt:fun consumeAshAtomically: AshConsumptionResult</ID>
+    <ID>TooManyFunctions:AbilityManagement.kt:com.kinderman.sdo.domain.model.AbilityManagement.kt</ID>
+    <ID>TooManyFunctions:CampaignRepository.kt:CampaignRepository</ID>
+    <ID>TooManyFunctions:Character.kt:Character</ID>
+    <ID>TooManyFunctions:CharacterRepository.kt:CharacterRepository</ID>
+    <ID>TooManyFunctions:CharacterSyncConflict.kt:com.kinderman.sdo.domain.model.CharacterSyncConflict.kt</ID>
+    <ID>TooManyFunctions:CharacterSyncPatch.kt:com.kinderman.sdo.domain.model.CharacterSyncPatch.kt</ID>
+    <ID>TooManyFunctions:DivineAscensionCreation.kt:DivineAscensionCreation</ID>
+    <ID>TooManyFunctions:DivinePower.kt:com.kinderman.sdo.domain.model.DivinePower.kt</ID>
+    <ID>TooManyFunctions:DivineSystem.kt:com.kinderman.sdo.domain.model.DivineSystem.kt</ID>
+    <ID>TooManyFunctions:ItemCreation.kt:com.kinderman.sdo.domain.model.ItemCreation.kt</ID>
+    <ID>TooManyFunctions:ItemCreationRules.kt:ItemCreationRules</ID>
+    <ID>TooManyFunctions:KnowledgeProgression.kt:com.kinderman.sdo.domain.catalog.KnowledgeProgression.kt</ID>
+    <ID>TooManyFunctions:OperationsRepository.kt:OperationsRepository</ID>
+    <ID>TooManyFunctions:SessionOperations.kt:com.kinderman.sdo.domain.model.SessionOperations.kt</ID>
+    <ID>TooManyFunctions:SparkSyncModels.kt:com.kinderman.sdo.domain.model.SparkSyncModels.kt</ID>
+    <ID>TooManyFunctions:StructuredPowers.kt:com.kinderman.sdo.domain.catalog.StructuredPowers.kt</ID>
+    <ID>TooManyFunctions:StructuredRules.kt:com.kinderman.sdo.domain.model.StructuredRules.kt</ID>
+    <ID>UnusedParameter:CharacterAccessPolicy.kt:CharacterAccessPolicy$isCampaignHistorian: Boolean = false</ID>
+    <ID>UnusedParameter:SparkSyncModels.kt:default: String</ID>
+    <ID>WildcardImport:CampaignDeletionTest.kt:import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

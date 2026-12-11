@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -119,6 +120,7 @@ fun CharacterSheetScreen(
     var patronPresenca by remember(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier) {
         mutableStateOf<Int?>(null)
     }
+    val currentLoadDeityDetail by rememberUpdatedState(loadDeityDetail)
     LaunchedEffect(current.id, patronId, campaignId, session, canReadPatronPresence, divineTier, characters) {
         if (divineTier == DivineTier.AVATAR && patronId.isNotBlank()) {
             if (patronId.startsWith("sheet:")) {
@@ -131,7 +133,7 @@ fun CharacterSheetScreen(
                 }?.coerceAtLeast(0)
             } else if (canReadPatronPresence) {
                 try {
-                    patronPresenca = loadDeityDetail(patronId, campaignId)?.gmContent?.pillars?.presenca
+                    patronPresenca = currentLoadDeityDetail(patronId, campaignId)?.gmContent?.pillars?.presenca
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (_: Exception) {

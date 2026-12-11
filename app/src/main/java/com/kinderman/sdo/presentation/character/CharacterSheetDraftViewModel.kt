@@ -1,5 +1,6 @@
 package com.kinderman.sdo.presentation.character
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import com.kinderman.sdo.domain.model.Character
@@ -10,7 +11,7 @@ import com.kinderman.sdo.domain.model.serverSyncRevision
 /** Keeps the current editing draft and up to 5 local undo steps through Activity recreation. */
 internal class CharacterSheetDraftViewModel(initial: Character) : ViewModel() {
     val current = mutableStateOf(initial)
-    val undoCount = mutableStateOf(0)
+    val undoCount = mutableIntStateOf(0)
     private var observed = initial
     private val undoHistory = ArrayDeque<Character>()
 

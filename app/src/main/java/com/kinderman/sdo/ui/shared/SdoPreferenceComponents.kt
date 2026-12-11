@@ -17,6 +17,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,20 +81,21 @@ fun <T> SdoChoicePanel(
     onSelect: (T) -> Unit,
     optionBadge: @Composable (T) -> Unit = {},
 ) {
+    val movableBadge = remember(optionBadge) { movableContentOf(optionBadge) }
     TechPanel(accent = MaterialTheme.colorScheme.primary) {
         TelemetryTag(title)
         options.forEach { option ->
             if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
                 CyberGrungeChoiceRow(
                     label = label(option), description = description(option), selected = option == selected,
-                    onClick = { onSelect(option) }, badge = { optionBadge(option) },
+                    onClick = { onSelect(option) }, badge = { movableBadge(option) },
                 )
                 return@forEach
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = option == selected, onClick = { onSelect(option) })
                 Column(Modifier.weight(1f)) {
-                    optionBadge(option)
+                    movableBadge(option)
                     Text(label(option), color = MaterialTheme.colorScheme.onSurface)
                     Text(description(option), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }

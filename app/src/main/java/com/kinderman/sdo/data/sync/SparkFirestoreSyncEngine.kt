@@ -98,7 +98,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
@@ -1423,13 +1422,20 @@ class SparkFirestoreSyncEngine(
                                 }
                             }
                         }
-                        is DrainTxOutcome.IdempotencyMismatch -> {
+                        is DrainTxOutcome.IdempotencyMismatch,
+                        is DrainTxOutcome.Rejected,
+                        -> {
+                            val reason = if (outcome is DrainTxOutcome.IdempotencyMismatch) {
+                                outcome.reason
+                            } else {
+                                (outcome as DrainTxOutcome.Rejected).reason
+                            }
                             blockedOps += intent.operationId
                             localStore.withTransaction {
                                 localStore.upsertIntent(
                                     intent.copy(
                                         status = SheetIntentStatus.REJECTED,
-                                        error = outcome.reason,
+                                        error = reason,
                                         updatedAt = clock.nowMillis(),
                                     ).toRecord(),
                                 )
@@ -1463,20 +1469,6 @@ class SparkFirestoreSyncEngine(
                                     }
                                     localStore.upsertAccountSheet(updatedSnap.toRecord())
                                 }
-                                pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
-                                reprojectSheetLocked(uid, intent.sheetId)
-                            }
-                        }
-                        is DrainTxOutcome.Rejected -> {
-                            blockedOps += intent.operationId
-                            localStore.withTransaction {
-                                localStore.upsertIntent(
-                                    intent.copy(
-                                        status = SheetIntentStatus.REJECTED,
-                                        error = outcome.reason,
-                                        updatedAt = clock.nowMillis(),
-                                    ).toRecord(),
-                                )
                                 pauseDependentsLocked(uid, intent.sheetId, intent.operationId, blockedOps)
                                 reprojectSheetLocked(uid, intent.sheetId)
                             }
@@ -2778,40 +2770,6 @@ class SparkFirestoreSyncEngine(
             }
         }
         return WorkingRevisionState(sheetRev, fieldRevs, heads, createOpId)
-    }
-
-    private fun buildChainedIntentsFromBatches(
-        batches: List<SparkOperationBatch>,
-        accountId: String,
-        sheetId: String,
-        workingHeads: Map<String, String>,
-        createOpId: String?,
-        createdAt: Long,
-    ): List<SheetIntent> {
-        val localHeads = workingHeads.toMutableMap()
-        return batches.map { batch ->
-            val dep = batch.targets.firstNotNullOfOrNull { target ->
-                localHeads[target.canonicalTargetKey()]
-                    ?: if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
-            } ?: createOpId
-            val intent = SheetIntent(
-                operationId = batch.operationId,
-                accountId = accountId,
-                sheetId = sheetId,
-                type = batch.type,
-                targetKey = batch.targets.first().canonicalTargetKey(),
-                targets = batch.targets,
-                dependsOnOperationId = dep,
-                baseRevision = batch.targets.first().expectedRevision,
-                baseValueJson = batch.targets.first().baseValueJson.orEmpty(),
-                desiredPayloadJson = "",
-                status = SheetIntentStatus.PENDING,
-                createdAt = createdAt,
-                updatedAt = createdAt,
-            )
-            batch.targets.forEach { localHeads[it.canonicalTargetKey()] = intent.operationId }
-            intent
-        }
     }
 
     private fun batchesToIntents(

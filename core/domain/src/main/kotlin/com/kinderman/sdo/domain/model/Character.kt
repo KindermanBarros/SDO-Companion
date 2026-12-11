@@ -628,10 +628,6 @@ data class Character(
         ).synchronizeItemPowers()
     }
 
-    private fun activeEquippedItems(): List<InventoryItem> = inventory.filter {
-        !it.isBroken && it.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED)
-    }
-
     fun acquiredKnowledgeValue(name: String): Int {
         return acquiredKnowledgeCalculation(name).total.coerceAtLeast(0)
     }

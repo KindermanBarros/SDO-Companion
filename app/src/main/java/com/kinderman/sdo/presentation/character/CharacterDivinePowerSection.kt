@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -100,7 +101,7 @@ private fun PowerSuppressionEditor(
     onSave: (DivinePillarKind, Int, String, Boolean) -> Unit,
 ) {
     var pillar by rememberSaveable { mutableStateOf(DivinePillarKind.ASPECTO) }
-    var amount by rememberSaveable { mutableStateOf(1) }
+    var amount by rememberSaveable { mutableIntStateOf(1) }
     var sceneOnly by rememberSaveable { mutableStateOf(false) }
     var cause by rememberSaveable { mutableStateOf("") }
     DivineEditorDialog(
@@ -135,7 +136,7 @@ private fun PowerMilestoneEditor(
     onSave: (DivinePillarKind, Int, String, String) -> Unit,
 ) {
     var pillar by rememberSaveable { mutableStateOf(DivinePillarKind.ASPECTO) }
-    var delta by rememberSaveable { mutableStateOf(1) }
+    var delta by rememberSaveable { mutableIntStateOf(1) }
     var arc by rememberSaveable { mutableStateOf("") }
     var reason by rememberSaveable { mutableStateOf("") }
     DivineEditorDialog(

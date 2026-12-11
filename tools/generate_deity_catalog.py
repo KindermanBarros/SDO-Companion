@@ -165,7 +165,7 @@ def parse_single_row_numeric_table(section_text: str) -> dict[str, int]:
 
 
 def split_h2_sections(text: str) -> tuple[str, list[tuple[str, str]]]:
-    matches = list(re.finditer(r"^##\s+(.+)$", text, flags=re.MULTILINE))
+    matches = list(re.finditer(r"^##[ \t]+([^\r\n]+)$", text, flags=re.MULTILINE))
     preamble = text[: matches[0].start()] if matches else text
     sections: list[tuple[str, str]] = []
     for idx, match in enumerate(matches):
@@ -177,7 +177,7 @@ def split_h2_sections(text: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 def parse_h3_subsections(section_body: str) -> list[dict[str, str]]:
-    matches = list(re.finditer(r"^###\s+(.+)$", section_body, flags=re.MULTILINE))
+    matches = list(re.finditer(r"^###[ \t]+([^\r\n]+)$", section_body, flags=re.MULTILINE))
     items: list[dict[str, str]] = []
     for idx, match in enumerate(matches):
         title = strip_wikilinks(match.group(1).strip())
@@ -221,7 +221,7 @@ def parse_herald_gift(section_heading: str, section_body: str) -> dict[str, str]
         execution = "Livre"
     return {
         "heading": strip_wikilinks(section_heading),
-        "name": re.sub(r"\s*\*.*\*\s*$", "", gift["name"]).strip(),
+        "name": re.sub(r"[ \t]*\*[^*\r\n]*\*[ \t]*$", "", gift["name"]).strip(),
         "execution": execution,
         "headerNote": " ".join(quote_lines),
         "effect": normalize_ws("\n".join(effect_lines)),
@@ -233,7 +233,7 @@ def parse_sheet(sheet_path: Path, order: int, index_meta: dict[str, str]) -> tup
     raw = sheet_path.read_text(encoding="utf-8")
     preamble, sections = split_h2_sections(raw)
 
-    title_match = re.search(r"^#\s+(.+)$", preamble, flags=re.MULTILINE)
+    title_match = re.search(r"^#[ \t]+([^\r\n]+)$", preamble, flags=re.MULTILINE)
     assert title_match, f"Missing H1 title in {sheet_path.name}"
     title = title_match.group(1).strip()
     assert title == index_meta["title"], f"Title mismatch: {title} != {index_meta['title']}"
@@ -335,7 +335,7 @@ def parse_sheet(sheet_path: Path, order: int, index_meta: dict[str, str]) -> tup
         p = paragraph.strip()
         if not p:
             continue
-        m = re.match(r"^\*\*(.+?)\*\*\s*[—-]\s*(.+)$", p, flags=re.DOTALL)
+        m = re.match(r"^\*\*([^*]+)\*\*[ \t]*[—-][ \t]*(.+)$", p, flags=re.DOTALL)
         if m:
             passives.append({"name": m.group(1).strip(), "description": m.group(2).strip()})
         else:
@@ -363,11 +363,10 @@ def parse_sheet(sheet_path: Path, order: int, index_meta: dict[str, str]) -> tup
         "Ganchos de Mesa",
     )
     for heading, body in sections:
-        if not any(heading.startswith(pref) for pref in handled_prefixes):
-            extra_sections.append(
-                {"heading": strip_wikilinks(heading), "body": clean_block(body)}
-            )
-        elif heading.startswith("Contratos, Bênçãos ou Marcas"):
+        if (
+            not any(heading.startswith(pref) for pref in handled_prefixes)
+            or heading.startswith("Contratos, Bênçãos ou Marcas")
+        ):
             extra_sections.append(
                 {"heading": strip_wikilinks(heading), "body": clean_block(body)}
             )

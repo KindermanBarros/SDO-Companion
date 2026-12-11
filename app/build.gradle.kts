@@ -17,6 +17,11 @@ ktlint {
 
 detekt {
     buildUponDefaultConfig = true
+    config.setFrom(
+        rootProject.file("config/detekt/detekt.yml"),
+        rootProject.file("config/detekt/detekt-compose.yml"),
+    )
+    baseline.set(file("detekt-baseline.xml"))
 }
 
 kover {
@@ -192,6 +197,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
+    testImplementation(libs.konsist)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
@@ -199,4 +205,5 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    detektPlugins(libs.compose.rules.detekt)
 }

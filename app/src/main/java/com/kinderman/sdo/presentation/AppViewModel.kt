@@ -88,6 +88,7 @@ class AppViewModel(
     private val autosaveDebounceMs: Long = 0L,
     private val editingIdleSyncDelayMs: Long = 1_200L,
     private val deityRepository: DeityRepository? = null,
+    private val dispatchers: com.kinderman.sdo.domain.model.AppDispatchers? = null,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -98,6 +99,7 @@ class AppViewModel(
         operationsRepository: OperationsRepository,
         connectivityMonitor: ConnectivityMonitor,
         deityRepository: DeityRepository,
+        dispatchers: com.kinderman.sdo.domain.model.AppDispatchers,
     ) : this(
         repository = repository,
         ownerRepository = ownerRepository,
@@ -107,6 +109,7 @@ class AppViewModel(
         connectivityMonitor = connectivityMonitor,
         externalScope = null,
         deityRepository = deityRepository,
+        dispatchers = dispatchers,
         cloudSyncPulseMs = 800L,
         autosaveDebounceMs = 0L,
         editingIdleSyncDelayMs = 1_200L,
@@ -308,7 +311,10 @@ class AppViewModel(
 
     private val deityCacheMutex = Mutex()
 
-    suspend fun loadDeityDetail(deityId: String, campaignId: String?) = deityCacheMutex.withLock {
+    val deityDetailLoader: suspend (String, String?) -> com.kinderman.sdo.domain.model.DeityDetailView? =
+        ::fetchDeityDetail
+
+    private suspend fun fetchDeityDetail(deityId: String, campaignId: String?) = deityCacheMutex.withLock {
         val viewer = currentSession.value
         val detail = deityRepository?.getDeityDetail(viewer, deityId, campaignId)
         detail.takeIf { currentSession.value == viewer }
@@ -451,7 +457,7 @@ class AppViewModel(
             val gm = campaigns.value.any { it.id == latest.campaignId && it.ownerId == session.uid }
             require(com.kinderman.sdo.domain.policy.CharacterAccessPolicy.canEdit(session, latest, gm))
             val next = update(latest.achievements, session.uid)
-            com.kinderman.sdo.data.local.AchievementCodec.encode(next)
+            com.kinderman.sdo.domain.model.AchievementCodec.encode(next)
             latest.copy(achievements = next)
         }.onSuccess(::save).onFailure { _message.value = userMessage(it, "Falha ao salvar conquista") }
     }
@@ -460,7 +466,8 @@ class AppViewModel(
         onImported: (com.kinderman.sdo.domain.model.AchievementIcon) -> Unit) {
         scope.launch {
             try {
-                val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val ioContext = dispatchers?.io ?: kotlin.coroutines.EmptyCoroutineContext
+                val icon = kotlinx.coroutines.withContext(ioContext) {
                     require(uri.scheme == "content")
                     val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use {
                         val output = java.io.ByteArrayOutputStream()

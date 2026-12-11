@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import com.kinderman.sdo.ui.SdoTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +36,7 @@ internal fun LevelProgressionDialog(
     onDismiss: () -> Unit,
     onConfirm: (Character) -> Unit,
 ) {
-    var target by remember { mutableStateOf(character.level) }
+    var target by remember { mutableIntStateOf(character.level) }
     var confirmedReduction by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var progressionError by remember { mutableStateOf<String?>(null) }

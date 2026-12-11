@@ -1,0 +1,27 @@
+# Shared Detekt configuration (layered on top of built-in defaults)
+# for both pure-Kotlin :core:domain and Android :app.
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - 'Composable'
+
+complexity:
+  CognitiveComplexMethod:
+    active: true
+  LongParameterList:
+    ignoreAnnotated:
+      - 'Composable'
+  LongMethod:
+    ignoreAnnotated:
+      - 'Composable'
+
+style:
+  # Formatting & line wrapping are owned by Ktlint (.editorconfig), not Detekt.
+  MaxLineLength:
+    active: false
+  MagicNumber:
+    active: false
+  UnusedPrivateFunction:
+    ignoreAnnotated:
+      - 'Preview'

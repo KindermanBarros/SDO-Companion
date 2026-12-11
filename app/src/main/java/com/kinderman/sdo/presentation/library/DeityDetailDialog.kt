@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,11 +42,12 @@ internal fun DeityDetailDialog(
     load: suspend (String, String?) -> DeityDetailView?,
     onDismiss: () -> Unit,
 ) {
+    val currentLoad by rememberUpdatedState(load)
     var detail by remember(deityId, campaignId, session, canShowGm) { mutableStateOf<DeityDetailView?>(null) }
     var loading by remember(deityId, campaignId, session, canShowGm) { mutableStateOf(true) }
     LaunchedEffect(deityId, campaignId, session, canShowGm) {
         try {
-            detail = load(deityId, campaignId)
+            detail = currentLoad(deityId, campaignId)
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (_: Exception) {

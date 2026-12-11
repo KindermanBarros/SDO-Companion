@@ -1,6 +1,8 @@
 [versions]
 activityCompose = "1.13.0"
 composeBom = "2026.09.00"
+composeRules = "0.6.8"
+konsist = "1.0.0-beta.1"
 credentials = "1.6.0"
 firebaseBom = "34.19.0"
 googleid = "1.2.1"
@@ -43,5 +45,7 @@ kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "ko
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinx" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview", version.ref = "uiToolingPreview" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling", version.ref = "uiTooling" }
+compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 
 [plugins]

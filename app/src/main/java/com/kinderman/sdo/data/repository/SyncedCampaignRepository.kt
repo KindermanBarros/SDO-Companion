@@ -32,11 +32,11 @@ import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
+import com.kinderman.sdo.domain.model.AppDispatchers
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import com.kinderman.sdo.domain.repository.CampaignRepository
 import java.security.SecureRandom
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -52,30 +52,34 @@ class SyncedCampaignRepository(
     private val dao: CampaignDao,
     private val characterDao: CharacterDao,
     private val syncEngine: SparkFirestoreSyncEngine? = null,
+    private val dispatchers: AppDispatchers? = null,
 ) : CampaignRepository {
     private val syncMutex = Mutex()
     private val random = SecureRandom()
 
+    private fun <T> Flow<T>.applyDefaultDispatcher(): Flow<T> =
+        dispatchers?.default?.let(::flowOn) ?: this
+
     override fun observe(session: UserSession): Flow<List<Campaign>> =
         (if (session.isAdmin) dao.observeAll() else dao.observeForUser(session.uid))
             .map { values -> values.map(CampaignRecord::toDomain).filterNot(Campaign::isDeleted) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeMembers(campaignId: String): Flow<List<CampaignMember>> =
         dao.observeMembers(campaignId).map { values -> values.map(CampaignMemberRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeMemberships(session: UserSession): Flow<List<CampaignMember>> =
         dao.observeMemberships(session.uid).map { values -> values.map(CampaignMemberRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeInvites(campaignId: String): Flow<List<CampaignInvite>> =
         dao.observeInvites(campaignId).map { values -> values.map(CampaignInviteRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeAllInvites(): Flow<List<CampaignInvite>> =
         dao.observeAllInvites().map { values -> values.map(CampaignInviteRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override suspend fun create(session: UserSession, name: String, description: String): Campaign {
         val now = System.currentTimeMillis()

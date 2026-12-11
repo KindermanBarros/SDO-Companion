@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,7 +81,7 @@ internal fun SessionInventoryActions(
     if (item != null) {
         val kind = ConsumableStateKind.entries.firstOrNull { it.name == pendingKind } ?: ConsumableStateKind.Dose
         val remaining = character.itemRuntimeStates(item).firstOrNull { it.kind == kind }?.remaining ?: 0
-        var amount by rememberSaveable(item.id, pendingKind) { mutableStateOf(1) }
+        var amount by rememberSaveable(item.id, pendingKind) { mutableIntStateOf(1) }
         AlertDialog(
             onDismissRequest = { pendingItemId = null },
             title = { Text(stringResource(R.string.session_consume_title)) },
@@ -133,8 +134,8 @@ internal fun SessionAddCondition(readOnly: Boolean, onAdd: (ConditionPayload) ->
     if (showDialog) {
         var kindName by rememberSaveable { mutableStateOf(ConditionKind.Abalado.name) }
         var durationName by rememberSaveable { mutableStateOf(DurationKind.Scene.name) }
-        var intensity by rememberSaveable { mutableStateOf(0) }
-        var amount by rememberSaveable { mutableStateOf(1) }
+        var intensity by rememberSaveable { mutableIntStateOf(0) }
+        var amount by rememberSaveable { mutableIntStateOf(1) }
         val kind = ConditionKind.entries.first { it.name == kindName }
         val durationKind = DurationKind.entries.first { it.name == durationName }
         AlertDialog(

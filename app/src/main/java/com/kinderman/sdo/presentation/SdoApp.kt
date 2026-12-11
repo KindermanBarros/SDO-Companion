@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -175,7 +176,9 @@ fun SdoApp(
         }
     }
 
-    var backStack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var backStack by rememberSaveable(stateSaver = listSaver(save = { it }, restore = { it })) {
+        mutableStateOf(emptyList<String>())
+    }
     val screenState = rememberSaveableStateHolder()
     fun navigate(
         target: AppSurface,
@@ -183,14 +186,14 @@ fun SdoApp(
         campaignId: String? = selectedJournalCampaignId,
     ) {
         if (target == surface && characterId == selectedId && campaignId == selectedJournalCampaignId) return
-        backStack = ArrayList(backStack + "${surface.name}|${selectedId.orEmpty()}|${selectedJournalCampaignId.orEmpty()}")
+        backStack = backStack + "${surface.name}|${selectedId.orEmpty()}|${selectedJournalCampaignId.orEmpty()}"
         selectedId = characterId
         selectedJournalCampaignId = campaignId
         surface = target
     }
     fun goBack() {
         val previous = backStack.lastOrNull()
-        backStack = ArrayList(backStack.dropLast(1))
+        backStack = backStack.dropLast(1)
         val parts = previous?.split('|').orEmpty()
         surface = parts.getOrNull(0)?.takeIf(String::isNotBlank)?.let(AppSurface::valueOf) ?: AppSurface.DASHBOARD
         selectedId = parts.getOrNull(1)?.takeIf(String::isNotBlank)
@@ -367,7 +370,7 @@ fun SdoApp(
                 )
 
                 AppSurface.SHEET -> CharacterSheetScreen(
-                    loadDeityDetail = appViewModel::loadDeityDetail,
+                    loadDeityDetail = appViewModel.deityDetailLoader,
                     character = selectedCharacter,
                     characters = characters,
                     saveError = saveErrors[selectedCharacter?.id],
@@ -482,7 +485,7 @@ fun SdoApp(
                     onArchiveLibrary = appViewModel::archiveLibrary,
                     onDeliverLibrary = appViewModel::deliverLibrary,
                     onSaveAlertSettings = appViewModel::saveAlertSettings,
-                    loadDeityDetail = appViewModel::loadDeityDetail,
+                    loadDeityDetail = appViewModel.deityDetailLoader,
                     onOpenSession = {
                         navigate(AppSurface.SESSION, it)
                     },
@@ -535,7 +538,7 @@ fun SdoApp(
                         audit = libraryState.audit,
                         session = appSession,
                         memberships = memberships,
-                        loadDeityDetail = appViewModel::loadDeityDetail,
+                        loadDeityDetail = appViewModel.deityDetailLoader,
                         onBack = { goBack() },
                     )
                 }

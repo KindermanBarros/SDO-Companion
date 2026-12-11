@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.kinderman.sdo.data.local.AchievementCodec
+import com.kinderman.sdo.domain.model.AchievementCodec
 import com.kinderman.sdo.domain.catalog.AchievementCatalog
 import com.kinderman.sdo.domain.model.Achievement
 import com.kinderman.sdo.domain.model.AchievementIcon

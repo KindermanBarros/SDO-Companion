@@ -1,0 +1,510 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:AbilitySection.kt:@Composable internal fun AbilitySection</ID>
+    <ID>CognitiveComplexMethod:AbilitySection.kt:@Composable private fun AbilityEditor</ID>
+    <ID>CognitiveComplexMethod:AchievementSvgParser.kt:AchievementSvgParser$fun parse: AchievementIcon</ID>
+    <ID>CognitiveComplexMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
+    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
+    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
+    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
+    <ID>CognitiveComplexMethod:CatalogPickerDialog.kt:@Composable internal fun CatalogPickerDialog</ID>
+    <ID>CognitiveComplexMethod:CatalogPickerDialog.kt:@Composable private fun CatalogDetails</ID>
+    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun BodyRegionSection</ID>
+    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun ConditionSection</ID>
+    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun OrganSection</ID>
+    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
+    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable private fun MysticEditor</ID>
+    <ID>CognitiveComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
+    <ID>CognitiveComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>CognitiveComplexMethod:CharacterCoreSections.kt:@Composable private fun AttributeEditor</ID>
+    <ID>CognitiveComplexMethod:CharacterCreationWizard.kt:@Composable internal fun CharacterCreationWizard</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterAscensionEditor</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterCorruptionEditor</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable private fun DivineDeityPicker</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@Composable internal fun DivinePillarBarRow</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineActsLinksTab</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineEssenceTab</ID>
+    <ID>CognitiveComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivinePassivesSection</ID>
+    <ID>CognitiveComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun DivinePassivePresetPickerDialog</ID>
+    <ID>CognitiveComplexMethod:CharacterDivinePowerSection.kt:@Composable internal fun CharacterDivinePowerSection</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineMarksConditionPanel</ID>
+    <ID>CognitiveComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineSection</ID>
+    <ID>CognitiveComplexMethod:CharacterFamiliarSection.kt:@Composable internal fun CharacterFamiliarSection</ID>
+    <ID>CognitiveComplexMethod:CharacterFamiliarSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun FamiliarCard</ID>
+    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable internal fun &lt;T&gt; ChoiceField</ID>
+    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable internal fun IntegerField</ID>
+    <ID>CognitiveComplexMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterNotesSection.kt:@Composable private fun PersonalNoteCard</ID>
+    <ID>CognitiveComplexMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>CognitiveComplexMethod:CharacterSheetPager.kt:@Composable private fun SheetPageContent</ID>
+    <ID>CognitiveComplexMethod:CharacterSheetScreen.kt:@Composable internal fun SheetHero</ID>
+    <ID>CognitiveComplexMethod:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
+    <ID>CognitiveComplexMethod:CharacterTransportSection.kt:@Composable internal fun CharacterTransportSection</ID>
+    <ID>CognitiveComplexMethod:CharacterTransportSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun TransportCard</ID>
+    <ID>CognitiveComplexMethod:CollaborativeSheetField.kt:@Composable internal fun SheetTextField</ID>
+    <ID>CognitiveComplexMethod:CybergrungeAssets.kt:@Composable fun SdoScreenMasthead</ID>
+    <ID>CognitiveComplexMethod:CybergrungeComponents.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable internal fun CyberGrungeField</ID>
+    <ID>CognitiveComplexMethod:CybergrungeEffects.kt:@Composable internal fun CyberGrungeInterference</ID>
+    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
+    <ID>CognitiveComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
+    <ID>CognitiveComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
+    <ID>CognitiveComplexMethod:DivineAscensionWizard.kt:@Composable internal fun DivineAscensionWizard</ID>
+    <ID>CognitiveComplexMethod:DivineAscensionWizard.kt:@Composable private fun AscensionCapabilitiesStep</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override fun observe: Flow&lt;JournalSnapshot&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observePresence: Flow&lt;Map&lt;String, String&gt;&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeRemoteChanges: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeSheetReceipts: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CognitiveComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
+    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryCard</ID>
+    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
+    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
+    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
+    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
+    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
+    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
+    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun AshTabContent</ID>
+    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
+    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun CatalogTabContent</ID>
+    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun EnhancementsTabContent</ID>
+    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
+    <ID>CognitiveComplexMethod:ItemDialogs.kt:@Composable internal fun EquipmentGlossaryDialog</ID>
+    <ID>CognitiveComplexMethod:ItemDialogs.kt:@Composable internal fun EquipmentPickerDialog</ID>
+    <ID>CognitiveComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>CognitiveComplexMethod:JournalViewModel.kt:JournalViewModel$private fun startObserving</ID>
+    <ID>CognitiveComplexMethod:LevelProgressionDialog.kt:@Composable internal fun LevelProgressionDialog</ID>
+    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
+    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
+    <ID>CognitiveComplexMethod:LoginScreen.kt:@Composable fun LoginScreen</ID>
+    <ID>CognitiveComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
+    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable internal fun PhaseOneKnowledgeSection</ID>
+    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable internal fun PhaseOnePowerSection</ID>
+    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable private fun PhaseOneKnowledgeList</ID>
+    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable private fun StructuredPowerEditor</ID>
+    <ID>CognitiveComplexMethod:PhaseOneStrictInventory.kt:@Composable internal fun PhaseOneStrictInventorySection</ID>
+    <ID>CognitiveComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>CognitiveComplexMethod:RacePickerDialog.kt:@Composable internal fun RacePickerDialog</ID>
+    <ID>CognitiveComplexMethod:SdoAdaptiveComponents.kt:@Composable fun AdaptiveSingleLineText</ID>
+    <ID>CognitiveComplexMethod:SdoAdaptiveComponents.kt:@Composable fun CollapsibleSection</ID>
+    <ID>CognitiveComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
+    <ID>CognitiveComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
+    <ID>CognitiveComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterAvatar</ID>
+    <ID>CognitiveComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterPhotoPicker</ID>
+    <ID>CognitiveComplexMethod:SdoCharacterAvatar.kt:private fun encodeSquareAvatarBitmap: String?</ID>
+    <ID>CognitiveComplexMethod:SdoPreferenceComponents.kt:@Composable fun SdoTogglePanel</ID>
+    <ID>CognitiveComplexMethod:SdoTheme.kt:@Composable fun HudBackground</ID>
+    <ID>CognitiveComplexMethod:SdoTheme.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SdoTheme</ID>
+    <ID>CognitiveComplexMethod:SecuredDeityRepository.kt:FirestoreDeityGmRemoteDataSource$override suspend fun fetchGmContent: DeityGmContent?</ID>
+    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
+    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
+    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionAddCondition</ID>
+    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionInventoryActions</ID>
+    <ID>CognitiveComplexMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun observeOpenSheet: Flow&lt;Unit&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun schedule</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebindDependentsLocked</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$private fun isDefaultItemFieldOnCreate: Boolean</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>CognitiveComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>ComplexCondition:AbilitySection.kt:kind != ExecutionKind.Passive &amp;&amp; ability.kind == AbilityKind.POWER &amp;&amp; ability.cost.amount == 0 &amp;&amp; (ability.cost as? AbilityCost.PowerCost)?.resource != SpendableResource.PD</ID>
+    <ID>ComplexCondition:AppViewModel.kt:AppViewModel$!wasOnline &amp;&amp; online &amp;&amp; currentSession.value != null &amp;&amp; currentSession.value?.uid != DEMO_USER_ID</ID>
+    <ID>ComplexCondition:AppViewModel.kt:AppViewModel$active &amp;&amp; (!isSheetSurfaceActive || (activePresenceCharacterId != null &amp;&amp; activePresenceCharacterId != characterId))</ID>
+    <ID>ComplexCondition:CharacterDivineSection.kt:effects.tier == DivineTier.AVATAR &amp;&amp; patronPresenca == null &amp;&amp; (runtime.pdSpentInCurrentScene &gt;= 2 || runtime.tabuViolatedInScene)</ID>
+    <ID>ComplexCondition:CharacterMigrationManager.kt:canonicalItemsPayload.isNotBlank() &amp;&amp; scopedItemCatalogPayload.isNotBlank() &amp;&amp; converters.isCanonicalItemsPayloadValid(canonicalItemsPayload) &amp;&amp; converters.isScopedItemCatalogPayloadValid(scopedItemCatalogPayload)</ID>
+    <ID>ComplexCondition:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$store == null || sheetId.isBlank() || ownUid.isBlank() || ownUid == DEMO_ACCOUNT_ID</ID>
+    <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue$numbers[0] &lt; 0 || numbers[1] &lt; 0 || (fieldKey == "corruption" &amp;&amp; numbers[0] &gt; 100)</ID>
+    <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue.Companion$local.keys != keys.toSet() || remote.keys != keys.toSet() || (local.values + remote.values).any { it !is JsonPrimitive || it.isString || it.intOrNull == null }</ID>
+    <ID>ComplexCondition:PhaseOneStrictInventory.kt:item.quantity &gt; 1 || item.linkedAshId.isNotBlank() || item.category.equals("Munição", true) || item.category.contains("Consumível", true)</ID>
+    <ID>ComplexCondition:SdoApp.kt:!offlineReadOnly &amp;&amp; (status.isSyncing || status.sendingCount &gt; 0 || status.pendingCount &gt; 0)</ID>
+    <ID>ComplexCondition:SdoApp.kt:(finishedSync || confirmedIncreased) &amp;&amp; !isSyncingNow &amp;&amp; !offlineReadOnly &amp;&amp; syncFailure == null</ID>
+    <ID>ComplexCondition:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$item.operationId !in blockedOps &amp;&amp; item.dependsOnOperationId != null &amp;&amp; (item.dependsOnOperationId == failedOpId || item.dependsOnOperationId in blockedOps) &amp;&amp; item.status in setOf(SheetIntentStatus.PENDING, SheetIntentStatus.SENDING)</ID>
+    <ID>ComplexCondition:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$target.op == TargetOp.CREATE &amp;&amp; target.expectedRevision == 0L &amp;&amp; remoteRev &gt; 0L &amp;&amp; !itemDeleted</ID>
+    <ID>ComplexCondition:SparkSyncHelpers.kt:target.op == TargetOp.DELTA &amp;&amp; target.itemId.startsWith("inv_") &amp;&amp; target.key == "quantity" &amp;&amp; target.valueJson != null</ID>
+    <ID>ComplexCondition:SyncedCampaignRepository.kt:SyncedCampaignRepository$nextMember != null &amp;&amp; (remoteCampState == CampaignState.ACTIVE.name || remoteCampOwner == session.uid || session.isAdmin)</ID>
+    <ID>ComposableParamOrder:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
+    <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun AccessDeniedDraftDialog</ID>
+    <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
+    <ID>ComposableParamOrder:CharacterDivineSection.kt:@Composable internal fun DivineEditorDialog</ID>
+    <ID>ComposableParamOrder:CharacterSheetPager.kt:@Composable internal fun CharacterSheetPager</ID>
+    <ID>ComposableParamOrder:CharacterSheetPager.kt:@Composable private fun SheetPageNavigator</ID>
+    <ID>ComposableParamOrder:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
+    <ID>ComposableParamOrder:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>ComposableParamOrder:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
+    <ID>ComposableParamOrder:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
+    <ID>ComposableParamOrder:InventoryItemModal.kt:@Composable private fun SelectableModalCard</ID>
+    <ID>ComposableParamOrder:LoginScreen.kt:@Composable fun LoginScreen</ID>
+    <ID>ComposableParamOrder:SdoLoading.kt:@Composable fun SdoRotatingSyncIcon</ID>
+    <ID>ComposableParamOrder:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
+    <ID>CompositionLocalAllowlist:CollaborativeSheetField.kt:internal val LocalSheetFieldCollaboration = staticCompositionLocalOf { SheetFieldCollaboration() }</ID>
+    <ID>CompositionLocalAllowlist:CybergrungeSignalLayer.kt:val LocalCyberGrungeIntensity = compositionLocalOf { CyberGrungeIntensity.LATENT }</ID>
+    <ID>CompositionLocalAllowlist:PhaseOneSections.kt:internal val LocalAcquiredKnowledgeTargets = compositionLocalOf { emptyList&lt;String&gt;() }</ID>
+    <ID>CompositionLocalAllowlist:SdoAdaptiveComponents.kt:internal val LocalCollapsibleSectionTitle = compositionLocalOf&lt;String?&gt; { null }</ID>
+    <ID>CompositionLocalAllowlist:SdoAdaptiveComponents.kt:internal val LocalFlattenCollapsiblePanel = compositionLocalOf { false }</ID>
+    <ID>CompositionLocalAllowlist:SdoCharacterAvatar.kt:val LocalIoDispatcher = staticCompositionLocalOf&lt;CoroutineDispatcher?&gt; { null }</ID>
+    <ID>CompositionLocalAllowlist:SdoResponsive.kt:val LocalSdoUseNavigationRail = compositionLocalOf { false }</ID>
+    <ID>CompositionLocalAllowlist:SdoResponsive.kt:val LocalSdoWindowClass = compositionLocalOf { SdoWindowClass.COMPACT }</ID>
+    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRuleEntry$val ver_tambem: List&lt;String&gt; = emptyList()</ID>
+    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRulesDocument$val total_regras: Int = 0</ID>
+    <ID>ContentTrailingLambda:CybergrungeComponents.kt:content: @Composable ColumnScope.() -&gt; Unit</ID>
+    <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable internal fun AbilitySection</ID>
+    <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable private fun AbilityEditor</ID>
+    <ID>CyclomaticComplexMethod:AchievementSvgParser.kt:AchievementSvgParser$fun parse: AchievementIcon</ID>
+    <ID>CyclomaticComplexMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
+    <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
+    <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
+    <ID>CyclomaticComplexMethod:CatalogPickerDialog.kt:@Composable internal fun CatalogPickerDialog</ID>
+    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun BodyRegionSection</ID>
+    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
+    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable private fun MysticEditor</ID>
+    <ID>CyclomaticComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
+    <ID>CyclomaticComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>CyclomaticComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToItemCreationDraft: ItemCreationDraft?</ID>
+    <ID>CyclomaticComplexMethod:CharacterCoreSections.kt:@Composable private fun AttributeEditor</ID>
+    <ID>CyclomaticComplexMethod:CharacterCreationWizard.kt:@Composable internal fun CharacterCreationWizard</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterAscensionEditor</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineActsLinksTab</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineEssenceTab</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivinePassivesSection</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivinePowerSection.kt:@Composable internal fun CharacterDivinePowerSection</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineMarksConditionPanel</ID>
+    <ID>CyclomaticComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineSection</ID>
+    <ID>CyclomaticComplexMethod:CharacterFields.kt:@Composable internal fun IntegerField</ID>
+    <ID>CyclomaticComplexMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>CyclomaticComplexMethod:CharacterSheetPager.kt:@Composable private fun SheetPageContent</ID>
+    <ID>CyclomaticComplexMethod:CharacterSheetScreen.kt:@Composable internal fun SheetHero</ID>
+    <ID>CyclomaticComplexMethod:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
+    <ID>CyclomaticComplexMethod:CollaborativeSheetField.kt:@Composable internal fun SheetTextField</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
+    <ID>CyclomaticComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
+    <ID>CyclomaticComplexMethod:DivineAscensionWizard.kt:@Composable internal fun DivineAscensionWizard</ID>
+    <ID>CyclomaticComplexMethod:DivineAscensionWizard.kt:@Composable private fun AscensionCapabilitiesStep</ID>
+    <ID>CyclomaticComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>CyclomaticComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>CyclomaticComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observePresence: Flow&lt;Map&lt;String, String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeRemoteChanges: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$fun deriveKeywords: List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
+    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
+    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
+    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
+    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
+    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:private fun SessionOperationType.displayLabel: String</ID>
+    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
+    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
+    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun AshTabContent</ID>
+    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
+    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun CatalogTabContent</ID>
+    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun EnhancementsTabContent</ID>
+    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
+    <ID>CyclomaticComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>CyclomaticComplexMethod:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$fun normalizeToRecord: CharacterRecord</ID>
+    <ID>CyclomaticComplexMethod:LevelProgressionDialog.kt:@Composable internal fun LevelProgressionDialog</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
+    <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
+    <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
+    <ID>CyclomaticComplexMethod:PhaseOneSections.kt:@Composable private fun PhaseOneKnowledgeList</ID>
+    <ID>CyclomaticComplexMethod:PhaseOneSections.kt:@Composable private fun StructuredPowerEditor</ID>
+    <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:@Composable internal fun PhaseOneStrictInventorySection</ID>
+    <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:internal fun ItemEffect.presentationLabel: String</ID>
+    <ID>CyclomaticComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$@Test fun buildMigratedProductionSheetsBundle</ID>
+    <ID>CyclomaticComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>CyclomaticComplexMethod:RacePickerDialog.kt:@Composable internal fun RacePickerDialog</ID>
+    <ID>CyclomaticComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
+    <ID>CyclomaticComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
+    <ID>CyclomaticComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterAvatar</ID>
+    <ID>CyclomaticComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterPhotoPicker</ID>
+    <ID>CyclomaticComplexMethod:SdoTheme.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SdoTheme</ID>
+    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
+    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebindDependentsLocked</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reprojectSheetLocked</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun applySessionCommand: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun computeFieldDelta: Result&lt;Any&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun toSparkDocuments: SparkSheetDocuments</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$private fun isDefaultItemFieldOnCreate: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>CyclomaticComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>ExplicitItLambdaMultipleParameters:ItemDialogs.kt:{ index, it -&gt; "${it.section}:${it.group}:${it.referenceId}:${it.term}:$index" }</ID>
+    <ID>InvalidPackageDeclaration:AchievementEmblem.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeAssets.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeEffects.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeLab.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeMotion.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeNavigation.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeSignalLayer.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:CybergrungeTokens.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoAdaptiveComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoCardComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoCardTitle.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoCharacterAvatar.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoCompactFilterBar.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoControlComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoFieldComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoLoading.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoMetadataText.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoPreferenceComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoPreferences.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoPrimitiveControls.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoResponsive.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoStateComponents.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoTheme.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:SdoTokens.kt:package com.kinderman.sdo.ui</ID>
+    <ID>InvalidPackageDeclaration:StandardControls.kt:package com.kinderman.sdo.ui</ID>
+    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (Int) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (T) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:CollaborativeSheetField.kt:onValue: (String) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:CybergrungeComponents.kt:onValue: (String) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:HistorianDashboardScreen.kt:onClick: () -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:SdoCharacterAvatar.kt:onPhotoChange: (String) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:SdoTheme.kt:onValue: (String) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onChange: (Int) -&gt; Unit</ID>
+    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onSelect: (String) -&gt; Unit</ID>
+    <ID>LargeClass:AppViewModel.kt:AppViewModel : ViewModel</ID>
+    <ID>LargeClass:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
+    <ID>LargeClass:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest</ID>
+    <ID>LargeClass:SparkWireCodec.kt:SparkWireCodec</ID>
+    <ID>LargeClass:SparkWireCodecTest.kt:SparkWireCodecTest</ID>
+    <ID>LargeClass:SyncedCampaignRepository.kt:SyncedCampaignRepository : CampaignRepository</ID>
+    <ID>LongMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
+    <ID>LongMethod:AppDatabase.kt:AppDatabase.Companion.&lt;no name provided&gt;$override fun migrate</ID>
+    <ID>LongMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
+    <ID>LongMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>LongMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToPowers</ID>
+    <ID>LongMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun Character.toRecord: CharacterRecord</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun firestoreCharacterPatch: Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>LongMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>LongMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetDocuments: SparkSheetDocuments?</ID>
+    <ID>LongMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
+    <ID>LongMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
+    <ID>LongMethod:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
+    <ID>LongMethod:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$fun normalizeToRecord: CharacterRecord</ID>
+    <ID>LongMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$@Test fun buildMigratedProductionSheetsBundle</ID>
+    <ID>LongMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun applySessionCommand: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun create: Character</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun addingEditingAndRemovingConditionsNeverTriggersFalseConflict</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun adminUpdatesPreserveNestedNullBaseValueOmitConvergedReceiptTargetsAndKeepConditionSummary</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun dependencyPauseOnFailureWhileIndependentIntentsKeepSyncing</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun idempotentReplayMatchesCommittedReceiptAndHashMismatchRejects</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun oversizedMultiEffectActionIsRejectedBeforeOptimisticMutation</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun toSparkDocuments: SparkSheetDocuments</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun `replaying inventory and power meta targets preserves heritageCost acquisitionSource and power sourceType`</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun addingInventoryItemsPacksIntoSingleAtomicMetaBatchAndFollowUpEditPatchesSingleField</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun addingPowersMysticAndConditionsPacksEachIntoTwoTargetsWithinRulesLimits</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun appGeneratedWireDocumentsMatchFirestoreRulesContract</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun existingSheetWithConditionsStoryNotesAndNewPreEraCatalogEntriesRoundTripsLosslessly</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun fullRecordRoundTripPreservesAllDomainAndCanonicalFields</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun delete</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$suspend fun authorizeCampaignLink</ID>
+    <ID>LongMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>LoopWithTooManyJumpStatements:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$while</ID>
+    <ID>MatchingDeclarationName:CharacterSheetPager.kt:SheetPage</ID>
+    <ID>MatchingDeclarationName:CybergrungeNavigation.kt:SdoNavigationItem</ID>
+    <ID>MatchingDeclarationName:CybergrungeSignalLayer.kt:CyberGrungeIntensity</ID>
+    <ID>MatchingDeclarationName:CybergrungeTokens.kt:CyberGrungeTokens</ID>
+    <ID>MatchingDeclarationName:InventoryItemModal.kt:ItemModalMode</ID>
+    <ID>MatchingDeclarationName:SdoControlComponents.kt:SdoActionStyle</ID>
+    <ID>MatchingDeclarationName:SdoLoading.kt:CyberLoadingMode</ID>
+    <ID>MatchingDeclarationName:SdoPreferenceComponents.kt:SdoToggleOption</ID>
+    <ID>MatchingDeclarationName:SdoResponsive.kt:SdoWindowClass</ID>
+    <ID>MatchingDeclarationName:SdoStateComponents.kt:SdoStateTone</ID>
+    <ID>ModifierMissing:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
+    <ID>ModifierMissing:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
+    <ID>ModifierMissing:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
+    <ID>ModifierMissing:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>ModifierMissing:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
+    <ID>ModifierMissing:LoginScreen.kt:@Composable fun LoginScreen</ID>
+    <ID>ModifierMissing:SdoAdaptiveComponents.kt:@Composable fun CollapsibleSection</ID>
+    <ID>ModifierMissing:SdoApp.kt:@Composable fun SdoApp</ID>
+    <ID>ModifierMissing:SdoPreferenceComponents.kt:@Composable fun &lt;T&gt; SdoChoicePanel</ID>
+    <ID>ModifierMissing:SdoPreferenceComponents.kt:@Composable fun SdoTogglePanel</ID>
+    <ID>ModifierMissing:SdoPrimitiveControls.kt:@Composable fun SdoSwitch</ID>
+    <ID>ModifierMissing:SdoResponsive.kt:@Composable fun SdoResponsiveFrame</ID>
+    <ID>ModifierMissing:SdoTheme.kt:@Composable fun TelemetryTag</ID>
+    <ID>ModifierMissing:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
+    <ID>ModifierMissing:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>ModifierNotUsedAtRoot:SessionModeScreen.kt:modifier = modifier.padding(horizontal = 16.dp)</ID>
+    <ID>ModifierWithoutDefault:CharacterSheetPager.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:CybergrungeComponents.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:SdoStateComponents.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:SessionModeScreen.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:StandardControls.kt:modifier: Modifier</ID>
+    <ID>MultipleEmitters:CompendiumDetails.kt:@Composable internal fun CompendiumDetails</ID>
+    <ID>MultipleEmitters:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
+    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
+    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun ModalBottomActions</ID>
+    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
+    <ID>NestedBlockDepth:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>NestedBlockDepth:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>ParameterNaming:JournalScreen.kt:onBackPressed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:RacePickerDialog.kt:onChecked: (Boolean) -&gt; Unit</ID>
+    <ID>ParameterNaming:SdoApp.kt:onDiscardAccessDenied: () -&gt; Unit</ID>
+    <ID>ParameterNaming:SdoApp.kt:onDismissConfirmed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:SdoApp.kt:onRetryAccessDenied: () -&gt; Unit</ID>
+    <ID>ParameterNaming:SdoApp.kt:onReviewAccessDenied: () -&gt; Unit</ID>
+    <ID>ReturnCount:AndroidConnectivityMonitor.kt:AndroidConnectivityMonitor$private fun currentOnlineState: Boolean</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$fun changeItemState</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun ensureOnlineForMutation: Boolean</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun ensureSheetMutation: Boolean</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun handleRemoteSyncEvent</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
+    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startSync</ID>
+    <ID>ReturnCount:CharacterRecord.kt:fun CharacterRecord.hasRedundantLegacyProjections: Boolean</ID>
+    <ID>ReturnCount:CharacterRecord.kt:private fun Character.bodyStateForPersistence: BodyState?</ID>
+    <ID>ReturnCount:CharacterRecord.kt:private fun resolveProtectionAdjustments: Map&lt;String, Int&gt;</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun verifyOperation: CampaignJournalEntry?</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$private fun toJournalEntryOrNull: CampaignJournalEntry?</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchAccessibleSheetIds: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetDocuments: SparkSheetDocuments?</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetHead: SparkSheetHead?</ID>
+    <ID>ReturnCount:GameRulesGuide.kt:GameRulesGuide$fun load: List&lt;GameRuleTopic&gt;</ID>
+    <ID>ReturnCount:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
+    <ID>ReturnCount:ItemDialogs.kt:private fun toggleEquipment: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun confirmDelete</ID>
+    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
+    <ID>ReturnCount:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$private fun decodeResource: ResourceValue</ID>
+    <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
+    <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
+    <ID>ReturnCount:OperationsDao.kt:OperationsDao$@Transaction suspend fun applyOnce: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSingleDeltaTarget: SparkTargetSpec?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun isCampaignHistorian: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun uploadAvatarIfChanged</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun refreshSheetFromRemote: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun setFieldPresence</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun sync: List&lt;CharacterSyncConflict&gt;</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun syncCharacter: List&lt;CharacterSyncConflict&gt;</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyRemoteConflictFallbackSnapshot: AccountSheetSnapshot</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun computeFieldDelta: Result&lt;Any&gt;</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun jsonToPlainValue: Any?</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun summarizePlainJson: String</ID>
+    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$fun isLocalOnlyPhotoUri: Boolean</ID>
+    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$private fun encodeAvatar: EncodedAvatar</ID>
+    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun previewInvite: CampaignInvitePreview?</ID>
+    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$private fun snapshotToInvite: CampaignInvite?</ID>
+    <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>ThrowsCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun &lt;T&gt; runTransaction: T</ID>
+    <ID>TooGenericExceptionCaught:AppViewModel.kt:AppViewModel$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$other: Exception</ID>
+    <ID>TooGenericExceptionCaught:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SparkSyncHelpers.kt:SparkSheetSyncWorker$error: Exception</ID>
+    <ID>TooManyFunctions:AppViewModel.kt:AppViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:CampaignDao.kt:CampaignDao</ID>
+    <ID>TooManyFunctions:CharacterAdvancedSections.kt:com.kinderman.sdo.presentation.character.CharacterAdvancedSections.kt</ID>
+    <ID>TooManyFunctions:CharacterConverters.kt:CharacterConverters</ID>
+    <ID>TooManyFunctions:CharacterConverters.kt:com.kinderman.sdo.data.local.CharacterConverters.kt</ID>
+    <ID>TooManyFunctions:CharacterCoreSections.kt:com.kinderman.sdo.presentation.character.CharacterCoreSections.kt</ID>
+    <ID>TooManyFunctions:CharacterDao.kt:CharacterDao</ID>
+    <ID>TooManyFunctions:CharacterRecord.kt:com.kinderman.sdo.data.local.CharacterRecord.kt</ID>
+    <ID>TooManyFunctions:DashboardScreen.kt:com.kinderman.sdo.presentation.dashboard.DashboardScreen.kt</ID>
+    <ID>TooManyFunctions:DatabaseModule.kt:DatabaseModule</ID>
+    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway : SparkRemoteGateway</ID>
+    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$FirestoreTransactionContext : SparkTransactionContext</ID>
+    <ID>TooManyFunctions:HistorianDashboardScreen.kt:com.kinderman.sdo.presentation.historian.HistorianDashboardScreen.kt</ID>
+    <ID>TooManyFunctions:InventoryItemModal.kt:com.kinderman.sdo.presentation.character.InventoryItemModal.kt</ID>
+    <ID>TooManyFunctions:JournalViewModel.kt:JournalViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer</ID>
+    <ID>TooManyFunctions:OperationsDao.kt:OperationsDao</ID>
+    <ID>TooManyFunctions:RoomSparkLocalStore.kt:RoomSparkLocalStore : SparkLocalStore</ID>
+    <ID>TooManyFunctions:SdoCharacterAvatar.kt:com.kinderman.sdo.ui.SdoCharacterAvatar.kt</ID>
+    <ID>TooManyFunctions:SdoTheme.kt:com.kinderman.sdo.ui.SdoTheme.kt</ID>
+    <ID>TooManyFunctions:SessionModeScreen.kt:com.kinderman.sdo.presentation.session.SessionModeScreen.kt</ID>
+    <ID>TooManyFunctions:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
+    <ID>TooManyFunctions:SparkSyncContracts.kt:SparkLocalStore</ID>
+    <ID>TooManyFunctions:SparkSyncContracts.kt:SparkTransactionContext</ID>
+    <ID>TooManyFunctions:SparkSyncHelpers.kt:com.kinderman.sdo.data.sync.SparkSyncHelpers.kt</ID>
+    <ID>TooManyFunctions:SparkWireCodec.kt:SparkWireCodec</ID>
+    <ID>TooManyFunctions:SyncedCampaignRepository.kt:SyncedCampaignRepository : CampaignRepository</ID>
+    <ID>TooManyFunctions:SyncedCharacterRepository.kt:SyncedCharacterRepository : CharacterRepository</ID>
+    <ID>TooManyFunctions:SyncedOperationsRepository.kt:SyncedOperationsRepository : OperationsRepository</ID>
+    <ID>UnusedParameter:AppViewModel.kt:AppViewModel$notify: Boolean</ID>
+    <ID>UnusedParameter:CharacterDivineHubTabs.kt:onOpenPhotoPicker: () -&gt; Unit</ID>
+    <ID>UnusedParameter:DashboardScreen.kt:onOpenHistorian: () -&gt; Unit</ID>
+    <ID>UnusedParameter:DashboardScreen.kt:onOpenSession: () -&gt; Unit</ID>
+    <ID>UnusedParameter:DashboardScreen.kt:onSync: () -&gt; Unit</ID>
+    <ID>UnusedParameter:DashboardScreen.kt:syncing: Boolean</ID>
+    <ID>UnusedParameter:LoginScreen.kt:activity: MainActivity? = null</ID>
+    <ID>ViewModelInjection:CharacterSheetScreen.kt:val draft = viewModel(key = "sheet-draft:${session.uid}:${character.id}") { CharacterSheetDraftViewModel(character) }</ID>
+    <ID>ViewModelInjection:SdoApp.kt:val appViewModel: AppViewModel = viewModel()</ID>
+    <ID>ViewModelInjection:SdoApp.kt:val authViewModel: AuthViewModel = viewModel()</ID>
+    <ID>ViewModelInjection:SdoApp.kt:val journalViewModel: JournalViewModel = viewModel()</ID>
+    <ID>ViewModelInjection:SdoApp.kt:val libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel()</ID>
+    <ID>WildcardImport:AbilitySection.kt:import com.kinderman.sdo.domain.model.*</ID>
+    <ID>WildcardImport:CharacterRecordFirestoreContractTest.kt:import com.kinderman.sdo.domain.model.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

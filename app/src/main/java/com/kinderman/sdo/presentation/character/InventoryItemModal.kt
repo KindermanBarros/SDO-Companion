@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -312,7 +313,9 @@ private fun CatalogTabContent(
     var onlyAffordable by rememberSaveable { mutableStateOf(mode.isCreation) }
     val defaultSort = if (mode.isCreation) CatalogSort.COST_ASC else CatalogSort.NAME
     var sort by rememberSaveable { mutableStateOf(defaultSort) }
-    var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var selectedIds by rememberSaveable(stateSaver = listSaver(save = { it }, restore = { it })) {
+        mutableStateOf(emptyList<String>())
+    }
     var toolNames by rememberSaveable { mutableStateOf(Bundle()) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     val itemEntries = remember(entries, mode.isCreation) {
@@ -450,9 +453,7 @@ private fun CatalogTabContent(
                     selected = selected,
                     modifier = Modifier.testTag("inventory_catalog_entry_" + entry.id),
                     onClick = {
-                        selectedIds = ArrayList(
-                            if (selected) selectedIds - entry.id else selectedIds + entry.id,
-                        )
+                        selectedIds = if (selected) selectedIds - entry.id else selectedIds + entry.id
                         if (selected) toolNames = android.os.Bundle(toolNames).apply { remove(entry.id) }
                     },
                 ) {

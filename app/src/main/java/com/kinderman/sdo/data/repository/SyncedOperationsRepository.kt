@@ -32,7 +32,7 @@ import com.kinderman.sdo.domain.model.SpecialKnowledge
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.repository.OperationsRepository
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
+import com.kinderman.sdo.domain.model.AppDispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -49,22 +49,26 @@ class SyncedOperationsRepository(
     private val campaignDao: CampaignDao,
     private val migrationManager: CharacterMigrationManager = CharacterMigrationManager(),
     private val syncEngine: SparkFirestoreSyncEngine? = null,
+    private val dispatchers: AppDispatchers? = null,
 ) : OperationsRepository {
+    private fun <T> Flow<T>.applyDefaultDispatcher(): Flow<T> =
+        dispatchers?.default?.let(::flowOn) ?: this
+
     override fun observeAudit(campaignIds: Set<String>): Flow<List<SessionOperation>> =
         dao.observeAudit(campaignIds.ifEmpty { setOf("") }).map { it.map(SessionOperationRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeLibrary(campaignIds: Set<String>): Flow<List<CampaignLibraryEntry>> =
         dao.observeLibrary(campaignIds).map { it.map(CampaignLibraryRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeDeliveries(session: UserSession, campaignIds: Set<String>): Flow<List<CampaignDelivery>> =
         dao.observeDeliveries(session.uid, campaignIds).map { it.map(CampaignDeliveryRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override fun observeAlertSettings(campaignIds: Set<String>): Flow<List<CampaignAlertSettings>> =
         dao.observeAlertSettings(campaignIds).map { it.map(CampaignAlertSettingsRecord::toDomain) }
-            .distinctUntilChanged().flowOn(Dispatchers.Default)
+            .distinctUntilChanged().applyDefaultDispatcher()
 
     override suspend fun apply(session: UserSession, character: Character, command: SessionCommand): Boolean {
         val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }

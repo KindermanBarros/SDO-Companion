@@ -10,6 +10,7 @@ import com.kinderman.sdo.data.local.DeityGmCacheDao
 import com.kinderman.sdo.data.local.DeityGmCacheRecord
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.domain.catalog.BuiltInCatalog
+import com.kinderman.sdo.domain.model.AppDispatchers
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.CatalogKind
 import com.kinderman.sdo.domain.model.DeityDetailView
@@ -25,7 +26,6 @@ import com.kinderman.sdo.domain.repository.DeityRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -45,14 +45,16 @@ interface DeityGmRemoteDataSource {
 }
 
 @Singleton
-class FirestoreDeityGmRemoteDataSource @Inject constructor() : DeityGmRemoteDataSource {
+class FirestoreDeityGmRemoteDataSource @Inject constructor(
+    private val dispatchers: AppDispatchers,
+) : DeityGmRemoteDataSource {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override suspend fun fetchGmContent(
         session: UserSession,
         deityId: String,
         campaignId: String?,
-    ): DeityGmContent? = withContext(Dispatchers.IO) {
+    ): DeityGmContent? = withContext(dispatchers.io) {
         if (session.uid == "demo-player" || deityId.isBlank()) return@withContext null
         val store = runCatching { Firebase.firestore }.getOrNull() ?: return@withContext null
         val normalizedCampaignId = normalizeCampaignId(campaignId.orEmpty())
@@ -110,6 +112,7 @@ class SecuredDeityRepository @Inject constructor(
     private val gmCacheDao: DeityGmCacheDao,
     private val remoteDataSource: DeityGmRemoteDataSource,
     private val connectivityMonitor: ConnectivityMonitor,
+    private val dispatchers: AppDispatchers,
 ) : DeityRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -124,13 +127,13 @@ class SecuredDeityRepository @Inject constructor(
                     .sortedWith(compareBy(DeityPublicProfile::navigationOrder, DeityPublicProfile::name))
             }
             .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
+            .flowOn(dispatchers.default)
 
     override suspend fun getDeityDetail(
         session: UserSession?,
         deityId: String,
         campaignId: String?,
-    ): DeityDetailView? = withContext(Dispatchers.IO) {
+    ): DeityDetailView? = withContext(dispatchers.io) {
         val publicEntry = catalogRepository.observe().first()
             .firstOrNull { it.kind == CatalogKind.DEITY && it.id == deityId }
             ?: BuiltInCatalog.entries.firstOrNull { it.kind == CatalogKind.DEITY && it.id == deityId }
@@ -177,7 +180,7 @@ class SecuredDeityRepository @Inject constructor(
         DeityDetailView(publicProfile = publicProfile, gmContent = resolvedGm)
     }
 
-    override suspend fun clearUnauthorizedCaches(activeUid: String?) = withContext(Dispatchers.IO) {
+    override suspend fun clearUnauthorizedCaches(activeUid: String?) = withContext(dispatchers.io) {
         if (activeUid.isNullOrBlank()) {
             gmCacheDao.deleteAll()
         } else {

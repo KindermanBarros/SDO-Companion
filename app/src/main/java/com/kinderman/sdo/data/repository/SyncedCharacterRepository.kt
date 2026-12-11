@@ -12,11 +12,11 @@ import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SheetConflictItem
 import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetSyncStatus
+import com.kinderman.sdo.domain.model.AppDispatchers
 import com.kinderman.sdo.domain.model.UserProfile
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.repository.CharacterRepository
 import com.kinderman.sdo.domain.repository.RemoteSyncEvent
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
@@ -30,14 +30,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val SYNC_ENGINE_UNAVAILABLE = "SparkFirestoreSyncEngine indisponível."
+
 class SyncedCharacterRepository(
     private val dao: CharacterDao,
     private val ownerDao: OwnerDao,
     private val campaignDao: CampaignDao,
     private val migrationManager: CharacterMigrationManager = CharacterMigrationManager(),
     private val syncEngine: SparkFirestoreSyncEngine? = null,
+    private val dispatchers: AppDispatchers? = null,
 ) : CharacterRepository {
     private val syncMutex = Mutex()
+
+    private fun <T> Flow<T>.applyDefaultDispatcher(): Flow<T> =
+        dispatchers?.default?.let(::flowOn) ?: this
 
     override fun observeSyncStatus(session: UserSession): Flow<SheetSyncStatus> =
         syncEngine?.observeStatus(session) ?: flowOf(SheetSyncStatus())
@@ -102,7 +108,7 @@ class SyncedCharacterRepository(
                     }
                 }
                 .distinctUntilChanged()
-                .flowOn(Dispatchers.Default),
+                .applyDefaultDispatcher(),
         )
     }
 
@@ -121,38 +127,38 @@ class SyncedCharacterRepository(
                 listener.cancel()
             }
         }
-    }.flowOn(Dispatchers.Default)
+    }.applyDefaultDispatcher()
 
     override fun observeRemoteChanges(session: UserSession, campaignIds: Set<String>): Flow<RemoteSyncEvent> =
         syncEngine?.observeRemoteChanges(session, campaignIds) ?: emptyFlow()
 
     override suspend fun create(session: UserSession, ownerId: String, campaignId: String): Character {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         return engine.create(session, ownerId, campaignId)
     }
 
     override suspend fun save(session: UserSession, character: Character) {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         engine.save(session, character)
     }
 
     override suspend fun setPlayerLocked(session: UserSession, character: Character, locked: Boolean) {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         engine.setPlayerLocked(session, character, locked)
     }
 
     override suspend fun setHistorianLocked(session: UserSession, character: Character, locked: Boolean) {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         engine.setHistorianLocked(session, character, locked)
     }
 
     override suspend fun transferOwnership(session: UserSession, character: Character, owner: UserProfile) {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         engine.transferOwnership(session, character, owner)
     }
 
     override suspend fun delete(session: UserSession, character: Character) {
-        val engine = requireNotNull(syncEngine) { "SparkFirestoreSyncEngine indisponível." }
+        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         engine.delete(session, character)
     }
 

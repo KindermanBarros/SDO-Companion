@@ -34,6 +34,8 @@ import com.kinderman.sdo.ui.sdoClickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,7 +74,7 @@ internal fun IntegerField(
     val deferCommit = collaboration.isSheetContext && collaboration.commitOnBlur
     var focused by remember(fieldKey) { mutableStateOf(false) }
     var input by remember(fieldKey) { mutableStateOf(value.takeUnless { it == 0 }?.toString().orEmpty()) }
-    var committedValue by remember(fieldKey) { mutableStateOf(value) }
+    var committedValue by remember(fieldKey) { mutableIntStateOf(value) }
 
     val parseInput: (String) -> Int? = { normalized ->
         when {
@@ -242,18 +244,20 @@ internal fun TwoFields(
     first: @Composable (Modifier) -> Unit,
     second: @Composable (Modifier) -> Unit,
 ) {
+    val movableFirst = remember(first) { movableContentOf(first) }
+    val movableSecond = remember(second) { movableContentOf(second) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale * LocalSdoPreferences.current.fontScale.multiplier
         val cybergrunge = LocalSdoPreferences.current.visualMode == com.kinderman.sdo.ui.SdoVisualMode.CYBERGRUNGE
         if (maxWidth < (if (cybergrunge) 460.dp else 360.dp) * fontScale) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                first(Modifier.fillMaxWidth())
-                second(Modifier.fillMaxWidth())
+                movableFirst(Modifier.fillMaxWidth())
+                movableSecond(Modifier.fillMaxWidth())
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                first(Modifier.weight(1f))
-                second(Modifier.weight(1f))
+                movableFirst(Modifier.weight(1f))
+                movableSecond(Modifier.weight(1f))
             }
         }
     }
@@ -274,7 +278,7 @@ internal fun <T> ChoiceField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var anchorWidth by remember { mutableStateOf(0) }
+    var anchorWidth by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val labelStyle = MaterialTheme.typography.labelLarge
     val minimumLabelSize = (10 * LocalSdoPreferences.current.fontScale.multiplier).sp

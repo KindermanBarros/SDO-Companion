@@ -3,11 +3,15 @@ package com.kinderman.sdo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import com.kinderman.sdo.domain.model.AppDispatchers
 import com.kinderman.sdo.presentation.SdoApp
+import com.kinderman.sdo.ui.LocalIoDispatcher
 import com.kinderman.sdo.ui.SdoContentDensity
 import com.kinderman.sdo.ui.SdoFontScale
 import com.kinderman.sdo.ui.SdoPreferences
@@ -16,22 +20,27 @@ import com.kinderman.sdo.ui.SdoThemeVariant
 import com.kinderman.sdo.ui.SdoVisualMode
 import com.kinderman.sdo.ui.SdoResponsiveFrame
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var appDispatchers: AppDispatchers
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             var preferences by remember { mutableStateOf(loadPreferences()) }
-            SdoTheme(preferences) {
-                SdoResponsiveFrame { SdoApp(
-                    activity = this,
-                    preferences = preferences,
-                    onPreferencesChange = { updated ->
-                        preferences = updated
-                        savePreferences(updated)
-                    },
-                ) }
+            CompositionLocalProvider(LocalIoDispatcher provides appDispatchers.io) {
+                SdoTheme(preferences) {
+                    SdoResponsiveFrame { SdoApp(
+                        activity = this,
+                        preferences = preferences,
+                        onPreferencesChange = { updated ->
+                            preferences = updated
+                            savePreferences(updated)
+                        },
+                    ) }
+                }
             }
         }
     }
@@ -52,17 +61,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun savePreferences(preferences: SdoPreferences) {
-        getSharedPreferences(PREFERENCES_FILE, MODE_PRIVATE).edit()
-            .putString("visual_mode", preferences.visualMode.name)
-            .putString("theme", preferences.theme.name)
-            .putString("density", preferences.density.name)
-            .putString("font_scale", preferences.fontScale.name)
-            .putBoolean("auto_sync", preferences.autoSync)
-            .putBoolean("notifications", preferences.notifications)
-            .putBoolean("compact_cards", preferences.compactCards)
-            .putBoolean("collapse_long_sections", preferences.collapseLongSections)
-            .putBoolean("show_archived_campaigns", preferences.showArchivedCampaigns)
-            .apply()
+        getSharedPreferences(PREFERENCES_FILE, MODE_PRIVATE).edit {
+            putString("visual_mode", preferences.visualMode.name)
+            putString("theme", preferences.theme.name)
+            putString("density", preferences.density.name)
+            putString("font_scale", preferences.fontScale.name)
+            putBoolean("auto_sync", preferences.autoSync)
+            putBoolean("notifications", preferences.notifications)
+            putBoolean("compact_cards", preferences.compactCards)
+            putBoolean("collapse_long_sections", preferences.collapseLongSections)
+            putBoolean("show_archived_campaigns", preferences.showArchivedCampaigns)
+        }
     }
 
     private inline fun <reified T : Enum<T>> enumValueOrDefault(value: String?, fallback: T): T =
