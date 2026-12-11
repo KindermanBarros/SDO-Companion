@@ -7,6 +7,7 @@ import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterDivineAscension
 import com.kinderman.sdo.domain.model.DivineAscensionActDraft
 import com.kinderman.sdo.domain.model.DivineAscensionDraft
+import com.kinderman.sdo.domain.model.DivineFate
 import com.kinderman.sdo.domain.model.DivineHeraldGiftDraft
 import com.kinderman.sdo.domain.model.DivinePassiveCapability
 import com.kinderman.sdo.domain.model.DivinePillarKind
@@ -108,6 +109,105 @@ object DivineAscensionCreation {
         divineAscension = character.divineAscension.copy(pendingPromotionTier = null),
         divineRuntime = character.divineRuntime.copy(ascensionDraft = null),
     )
+
+    /** Available lower tiers a GM/Admin can roll back a character's divine ascension to. */
+    fun availableRollbackTargets(character: Character): List<DivineTier> {
+        val current = character.divineAscension.tier
+        return DivineTier.entries.filter {
+            it.playableOnCharacterSheet && it.rankOrder < current.rankOrder
+        }.sortedByDescending { it.rankOrder }
+    }
+
+    /**
+     * GM/Admin rollback of a character's divine ascension to a lower playable tier (e.g. Greater God -> Lesser God,
+     * or any divine tier back to Mortal/Avatar/Demigod). Cleans up ascension-created abilities and runtime state.
+     */
+    fun rollbackAscension(character: Character, targetTier: DivineTier): Character {
+        val current = character.divineAscension
+        require(targetTier.playableOnCharacterSheet) {
+            "Categoria de rollback inválida."
+        }
+        require(targetTier.rankOrder < current.tier.rankOrder) {
+            "O rollback exige uma categoria divina inferior à atual (${current.tier.label})."
+        }
+        val nextAscension = buildRolledBackAscension(current, targetTier)
+        val stripsConceptual = targetTier.scale != com.kinderman.sdo.domain.model.DivineScale.CONCEPTUAL_PILLARS
+        val nextAbilities = if (stripsConceptual) {
+            character.allCanonicalAbilitiesSafely().filterNot { ability ->
+                ability.id.startsWith("divine-act:") || ability.id.startsWith("divine-passive:")
+            }
+        } else {
+            character.allCanonicalAbilitiesSafely()
+        }
+        val nextRuntime = buildRolledBackRuntime(character.divineRuntime, stripsConceptual)
+        val updated = character.copy(
+            divineAscension = nextAscension,
+            divineRuntime = nextRuntime,
+            abilities = nextAbilities,
+        )
+        val newCeiling = updated.destinyMaximum
+        return updated.copy(
+            destiny = updated.destiny.copy(
+                current = updated.destiny.current.coerceIn(0, newCeiling),
+                maximum = newCeiling,
+            ),
+        )
+    }
+
+    private fun buildRolledBackAscension(
+        current: CharacterDivineAscension,
+        targetTier: DivineTier,
+    ): CharacterDivineAscension = when (targetTier) {
+        DivineTier.MORTAL -> CharacterDivineAscension(tier = DivineTier.MORTAL)
+        DivineTier.AVATAR -> CharacterDivineAscension(
+            tier = DivineTier.AVATAR,
+            patronDeityId = current.patronDeityId,
+            patronName = current.patronName,
+        )
+        DivineTier.DEMIGOD -> CharacterDivineAscension(
+            tier = DivineTier.DEMIGOD,
+            patronDeityId = current.patronDeityId,
+            patronName = current.patronName,
+            dominio = current.dominio,
+            postura = current.postura,
+            linhaDePensamento = current.linhaDePensamento,
+            tabu = current.tabu,
+        )
+        DivineTier.LESSER_GOD -> current.copy(
+            tier = DivineTier.LESSER_GOD,
+            pillars = rebalancePillarsForLesserGod(current.pillars),
+            passiveCapabilities = current.passiveCapabilities.take(3),
+            materialRestrictionNote = "",
+            pendingPromotionTier = null,
+        )
+        DivineTier.GREATER_GOD, DivineTier.PRIMORDIAL -> error("Unreachable rollback target")
+    }
+
+    private fun rebalancePillarsForLesserGod(pillars: DivinePillars): DivinePillars {
+        var result = pillars.clamped(4)
+        while (result.totalPoints > LESSER_GOD_PILLAR_BUDGET) {
+            val highest = DivinePillarKind.entries.maxBy { result.get(it) }
+            result = result.with(highest, (result.get(highest) - 1).coerceAtLeast(0))
+        }
+        return result
+    }
+
+    private fun buildRolledBackRuntime(
+        runtime: com.kinderman.sdo.domain.model.CharacterDivineRuntime,
+        stripsConceptual: Boolean,
+    ): com.kinderman.sdo.domain.model.CharacterDivineRuntime = if (stripsConceptual) {
+        runtime.copy(
+            ascensionDraft = null,
+            pillarSuppression = DivinePillars(),
+            scenePillarSuppression = DivinePillars(),
+            links = emptyList(),
+            divineFate = DivineFate.ACTIVE,
+            hideVesselTabs = false,
+            vesselActive = false,
+        )
+    } else {
+        runtime.copy(ascensionDraft = null)
+    }
 
     fun currentDraft(character: Character): DivineAscensionDraft {
         val target = targetTier(character) ?: DivineTier.LESSER_GOD

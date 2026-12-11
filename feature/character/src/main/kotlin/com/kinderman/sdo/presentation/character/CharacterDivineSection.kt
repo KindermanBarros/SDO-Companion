@@ -69,7 +69,7 @@ import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.sdoClickable
 
 
-private enum class DivineDialog { ASCENSION, TABU, RESET, CORRUPTION, RECOVER }
+private enum class DivineDialog { ASCENSION, ROLLBACK, TABU, RESET, CORRUPTION, RECOVER }
 
 /**
  * Profile-embedded divine card (pink accent) matching the Race & Level pattern.
@@ -225,6 +225,7 @@ private fun DivineSectionPanel(
                 isDivine = isDivine,
                 onUnlock = actions.onUnlockTier,
                 onOpenEditor = { actions.onOpenDialog(DivineDialog.ASCENSION) },
+                onOpenRollback = { actions.onOpenDialog(DivineDialog.ROLLBACK) },
             )
         }
         if (effects.usesConceptualPillars) {
@@ -303,6 +304,7 @@ private fun DivineAscensionControls(
     isDivine: Boolean,
     onUnlock: (DivineTier) -> Unit,
     onOpenEditor: () -> Unit,
+    onOpenRollback: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tier in setOf(DivineTier.MORTAL, DivineTier.AVATAR, DivineTier.DEMIGOD)) {
@@ -319,6 +321,14 @@ private fun DivineAscensionControls(
             tag = "ascension",
             onClick = onOpenEditor,
         )
+        if (isDivine) {
+            SdoOutlinedButton(
+                onClick = onOpenRollback,
+                modifier = Modifier.fillMaxWidth().testTag("character_divine_rollback"),
+            ) {
+                Text("Reverter Ascensão (Mestre)", color = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }
 
@@ -564,6 +574,9 @@ private fun DivineDialogHost(
                 onChange { it.withDivineAscension(next) }
             }
         }
+        DivineDialog.ROLLBACK -> if (canChangeAscension) {
+            DivineRollbackDialogHost(character, ascension, onDismiss, onChange)
+        }
         DivineDialog.TABU -> DivineConfirmation(
             R.string.character_divine_break_tabu,
             stringResource(R.string.character_divine_tabu_confirm, DivineRules.TABU_VIOLATION_PD_COST),
@@ -585,6 +598,25 @@ private fun DivineDialogHost(
         ) { onChange(Character::convertVitalityOrAnchorToDestiny) }
         null -> Unit
     }
+}
+
+@Composable
+private fun DivineRollbackDialogHost(
+    character: Character,
+    ascension: CharacterDivineAscension,
+    onDismiss: () -> Unit,
+    onChange: ((Character) -> Character) -> Unit,
+) {
+    val targets = DivineAscensionCreation.availableRollbackTargets(character)
+    if (targets.isEmpty()) return
+    DivineRollbackDialog(
+        currentTier = ascension.tier,
+        targets = targets,
+        onDismiss = onDismiss,
+        onConfirm = { targetTier ->
+            onChange { DivineAscensionCreation.rollbackAscension(it, targetTier) }
+        },
+    )
 }
 
 /**

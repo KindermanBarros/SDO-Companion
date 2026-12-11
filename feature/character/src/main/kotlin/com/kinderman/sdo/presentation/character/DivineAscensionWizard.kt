@@ -3,6 +3,8 @@ package com.kinderman.sdo.presentation.character
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +15,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -36,6 +43,7 @@ import com.kinderman.sdo.domain.model.DurationKind
 import com.kinderman.sdo.domain.model.ExecutionKind
 import com.kinderman.sdo.domain.model.RangeBand
 import com.kinderman.sdo.ui.HudTextField
+import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoIconButton
 import com.kinderman.sdo.ui.SdoInsetCard
@@ -52,17 +60,6 @@ private val ascensionSteps = listOf(
     "Pilares Divinos",
     "Capacidades, Atos & Dádiva",
     "Revisão & Despertar",
-)
-
-private val suggestedPostures = listOf(
-    "Preservação",
-    "Cobrança",
-    "Subversão",
-    "Testemunho",
-    "Provação",
-    "Reforja",
-    "Barganha",
-    "Ressonância",
 )
 
 @Composable
@@ -97,8 +94,8 @@ internal fun DivineAscensionWizard(
 
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (step) {
                 1 -> item("step-concept") {
@@ -141,8 +138,8 @@ private fun AscensionWizardHeader(
     onCancel: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -185,6 +182,7 @@ private fun AscensionWizardHeader(
                 modifier = Modifier.testTag("divine-ascension-error"),
             )
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -217,13 +215,15 @@ private fun AscensionWizardNavigation(
     onFinish: () -> Unit,
 ) {
     val canFinish = enabled && DivineAscensionCreation.validateStep(4, character, draft) == null
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(14.dp)
-            .testTag("divine-ascension-navigation"),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("divine-ascension-navigation"),
+        ) {
         val narrow = maxWidth < 420.dp
         val content: @Composable (Modifier, Modifier) -> Unit = { backMod, forwardMod ->
             CharacterActionButton(
@@ -252,7 +252,7 @@ private fun AscensionWizardNavigation(
             }
         }
         if (narrow) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 content(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
             }
         } else {
@@ -260,6 +260,7 @@ private fun AscensionWizardNavigation(
                 content(Modifier.weight(1f), Modifier.weight(1f))
             }
         }
+    }
     }
 }
 
@@ -296,10 +297,11 @@ private fun AscensionConceptStep(
             modifier = Modifier.fillMaxWidth().testTag("ascension-field-santuario"),
             onValue = { onSave(draft.copy(santuario = it)) },
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ChoiceField(
             label = "Postura sugerida",
-            value = draft.postura.takeIf { it in suggestedPostures } ?: suggestedPostures.first(),
-            options = suggestedPostures,
+            value = draft.postura.takeIf { it in suggestedDivinePostures } ?: suggestedDivinePostures.first(),
+            options = suggestedDivinePostures,
             enabled = enabled,
         ) { selected ->
             onSave(draft.copy(postura = selected))
@@ -319,6 +321,15 @@ private fun AscensionConceptStep(
             modifier = Modifier.fillMaxWidth().testTag("ascension-field-thought"),
             onValue = { onSave(draft.copy(linhaDePensamento = it)) },
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ChoiceField(
+            label = "Tabu sugerido",
+            value = draft.tabu.takeIf { it in suggestedDivineTabus } ?: suggestedDivineTabus.first(),
+            options = suggestedDivineTabus,
+            enabled = enabled,
+        ) { selected ->
+            onSave(draft.copy(tabu = selected))
+        }
         HudTextField(
             label = "Tabu Mecânico (violar custa −2 PD e bloqueia Atos na cena)",
             value = draft.tabu,
@@ -375,15 +386,15 @@ private fun AscensionPillarsStep(
             val canRemove = enabled && currentVal > minVal
             SdoInsetCard(
                 accent = DivinePinkAccent.copy(alpha = 0.7f),
-                contentPadding = 12.dp,
-                verticalSpacing = 6.dp,
+                contentPadding = 14.dp,
+                verticalSpacing = 8.dp,
             ) {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SdoCardTitle(pillar.label.uppercase(), color = DivinePinkAccent)
                         Text(
                             descriptions.getValue(pillar),
@@ -432,7 +443,7 @@ private fun AscensionCapabilitiesStep(
     enabled: Boolean,
     onSave: (DivineAscensionDraft) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         AscensionPassivesPanel(targetTier, draft, enabled, onSave)
         AscensionDomainActsPanel(targetTier, draft, enabled, onSave)
         AscensionHeraldGiftPanel(draft, enabled, onSave)
@@ -446,12 +457,11 @@ private fun AscensionPassivesPanel(
     enabled: Boolean,
     onSave: (DivineAscensionDraft) -> Unit,
 ) {
-    val canAddPassive = enabled && (targetTier == DivineTier.GREATER_GOD || draft.passiveCapabilities.size < 3)
-    val hint = if (targetTier == DivineTier.LESSER_GOD) {
-        "Defina de 2 a 3 Capacidades Passivas permanentes ligadas ao seu Domínio ou natureza divina. Elas serão registradas na aba Poderes (Passiva · 0 PD)."
-    } else {
-        "Revise ou expanda suas Capacidades Passivas permanentes (mínimo 2)."
-    }
+    var showCatalog by rememberSaveable { mutableStateOf(false) }
+    val hasBlankSlot = draft.passiveCapabilities.any { it.name.isBlank() && it.description.isBlank() }
+    val canAddNewSlot = enabled && (targetTier == DivineTier.GREATER_GOD || draft.passiveCapabilities.size < 3)
+    val canSelectFromCatalog = enabled && (canAddNewSlot || hasBlankSlot)
+    val hint = passiveStepHint(targetTier)
     TechPanel(accent = DivinePinkAccent) {
         SectionHeader("03A", "Capacidades Passivas (0 PD)")
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -462,22 +472,86 @@ private fun AscensionPassivesPanel(
                 canRemove = draft.passiveCapabilities.size > 2 && enabled,
                 enabled = enabled,
                 onUpdate = { updated ->
-                    val next = draft.passiveCapabilities.mapIndexed { idx, p -> if (idx == index) updated else p }
-                    onSave(draft.copy(passiveCapabilities = next))
+                    onSave(draft.copy(passiveCapabilities = replacePassiveAt(draft.passiveCapabilities, index, updated)))
                 },
                 onRemove = {
                     onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities.filterNot { it.id == passive.id }))
                 },
             )
         }
-        if (canAddPassive) {
-            SdoOutlinedButton(
-                onClick = { onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())) },
-                modifier = Modifier.fillMaxWidth(),
+        if (canSelectFromCatalog || canAddNewSlot) {
+            AscensionPassiveActionsRow(
+                canSelectFromCatalog = canSelectFromCatalog,
+                canAddNewSlot = canAddNewSlot,
+                onOpenCatalog = { showCatalog = true },
+                onAddManual = { onSave(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())) },
+            )
+        }
+    }
+    if (showCatalog && canSelectFromCatalog) {
+        DivinePassivePresetPickerDialog(
+            existingPresetIds = draft.passiveCapabilities.mapNotNull { it.presetId.takeIf(String::isNotBlank) }.toSet(),
+            onDismiss = { showCatalog = false },
+            onSelect = { preset ->
+                onSave(draft.copy(passiveCapabilities = insertPassiveIntoList(draft.passiveCapabilities, preset.toCapability())))
+                showCatalog = false
+            },
+        )
+    }
+}
+
+private fun passiveStepHint(targetTier: DivineTier): String = if (targetTier == DivineTier.LESSER_GOD) {
+    "Defina de 2 a 3 Capacidades Passivas permanentes (do catálogo ou manuais). Elas serão registradas na aba Poderes (Passiva · 0 PD)."
+} else {
+    "Revise ou expanda suas Capacidades Passivas permanentes do catálogo ou manualmente (mínimo 2)."
+}
+
+private fun replacePassiveAt(
+    passives: List<DivinePassiveCapability>,
+    index: Int,
+    updated: DivinePassiveCapability,
+): List<DivinePassiveCapability> = passives.mapIndexed { idx, p -> if (idx == index) updated else p }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AscensionPassiveActionsRow(
+    canSelectFromCatalog: Boolean,
+    canAddNewSlot: Boolean,
+    onOpenCatalog: () -> Unit,
+    onAddManual: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (canSelectFromCatalog) {
+            SdoButton(
+                onClick = onOpenCatalog,
+                modifier = Modifier.testTag("ascension-passive-catalog-btn"),
             ) {
-                Text("+ ADICIONAR CAPACIDADE PASSIVA")
+                Text("Selecionar do catálogo")
             }
         }
+        if (canAddNewSlot) {
+            SdoOutlinedButton(
+                onClick = onAddManual,
+                modifier = Modifier.testTag("ascension-passive-manual-btn"),
+            ) {
+                Text("Criar manualmente")
+            }
+        }
+    }
+}
+
+private fun insertPassiveIntoList(
+    current: List<DivinePassiveCapability>,
+    added: DivinePassiveCapability,
+): List<DivinePassiveCapability> {
+    val blankIndex = current.indexOfFirst { it.name.isBlank() && it.description.isBlank() }
+    return if (blankIndex >= 0) {
+        current.mapIndexed { idx, item -> if (idx == blankIndex) added else item }
+    } else {
+        current + added
     }
 }
 
@@ -490,7 +564,7 @@ private fun AscensionPassiveCard(
     onUpdate: (DivinePassiveCapability) -> Unit,
     onRemove: () -> Unit,
 ) {
-    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
+    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 14.dp, verticalSpacing = 10.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SdoMetadataText(
                 "PASSIVA ${(index + 1).toString().padStart(2, '0')}",
@@ -519,6 +593,7 @@ private fun AscensionPassiveCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AscensionDomainActsPanel(
     targetTier: DivineTier,
@@ -526,12 +601,13 @@ private fun AscensionDomainActsPanel(
     enabled: Boolean,
     onSave: (DivineAscensionDraft) -> Unit,
 ) {
+    var showCatalog by rememberSaveable { mutableStateOf(false) }
     val maxActCost = if (targetTier == DivineTier.GREATER_GOD) 7 else 5
     val erasureHint = if (targetTier == DivineTier.GREATER_GOD) " · 7 PD Apagamento" else ""
     TechPanel(accent = DivinePinkAccent) {
         SectionHeader("03B", "Atos de Domínio Ativos (PD)")
         Text(
-            "Cadastre seus milagres característicos (0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico$erasureHint). Todos serão adicionados como Poderes em PD.",
+            "Selecione do catálogo ou crie manualmente seus milagres (0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico$erasureHint). Todos serão adicionados como Poderes em PD.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -552,13 +628,47 @@ private fun AscensionDomainActsPanel(
             )
         }
         if (enabled) {
-            SdoOutlinedButton(
-                onClick = { onSave(draft.copy(domainActs = draft.domainActs + DivineAscensionActDraft(costPd = 1))) },
-                modifier = Modifier.fillMaxWidth(),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("+ ADICIONAR ATO DE DOMÍNIO")
+                SdoButton(
+                    onClick = { showCatalog = true },
+                    modifier = Modifier.testTag("ascension-act-catalog-btn"),
+                ) {
+                    Text("Selecionar do catálogo")
+                }
+                SdoOutlinedButton(
+                    onClick = { onSave(draft.copy(domainActs = draft.domainActs + DivineAscensionActDraft(costPd = 1))) },
+                    modifier = Modifier.testTag("ascension-act-manual-btn"),
+                ) {
+                    Text("Criar manualmente")
+                }
             }
         }
+    }
+    if (showCatalog && enabled) {
+        DivineDomainActPresetPickerDialog(
+            maxActCost = maxActCost,
+            existingActNames = draft.domainActs.mapNotNull { it.name.trim().lowercase().takeIf(String::isNotBlank) }.toSet(),
+            onDismiss = { showCatalog = false },
+            onSelect = { preset ->
+                onSave(draft.copy(domainActs = insertDomainActIntoList(draft.domainActs, preset.toActDraft())))
+                showCatalog = false
+            },
+        )
+    }
+}
+
+private fun insertDomainActIntoList(
+    current: List<DivineAscensionActDraft>,
+    added: DivineAscensionActDraft,
+): List<DivineAscensionActDraft> {
+    val blankIndex = current.indexOfFirst { it.name.isBlank() && it.description.isBlank() }
+    return if (blankIndex >= 0) {
+        current.mapIndexed { idx, item -> if (idx == blankIndex) added else item }
+    } else {
+        current + added
     }
 }
 
@@ -572,7 +682,7 @@ private fun AscensionDomainActCard(
     onUpdate: (DivineAscensionActDraft) -> Unit,
     onRemove: () -> Unit,
 ) {
-    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
+    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.55f), contentPadding = 14.dp, verticalSpacing = 10.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SdoMetadataText(
                 "ATO ${(index + 1).toString().padStart(2, '0')} // ${act.costPd} PD",

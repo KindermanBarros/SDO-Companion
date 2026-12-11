@@ -123,4 +123,59 @@ class DivineAscensionCreationTest {
         assertEquals(5, finished.destiny.current)
         assertTrue(DivineAscensionCreation.isAuthorizedPlayerPromotionCompletion(unlocked.divineAscension, finished.divineAscension))
     }
+
+    @Test
+    fun rollbackAscensionRevertsGreaterGodToLesserGodAndMortalCleanly() {
+        val greater = Character(
+            id = "char-rb",
+            name = "Vael",
+            divineAscension = CharacterDivineAscension(
+                tier = DivineTier.GREATER_GOD,
+                dominio = "Cinzas",
+                santuario = "Forja Velada",
+                postura = "Reforja",
+                linhaDePensamento = "Tudo renasce do fogo.",
+                tabu = "Jamais apagar a última chama.",
+                pillars = DivinePillars(aspecto = 4, dominio = 4, santuario = 2, presenca = 2),
+                materialRestrictionNote = "Sem permanência livre em Nulvara.",
+                passiveCapabilities = listOf(
+                    DivinePassiveCapability(id = "p1", name = "P1", description = "E1"),
+                    DivinePassiveCapability(id = "p2", name = "P2", description = "E2"),
+                    DivinePassiveCapability(id = "p3", name = "P3", description = "E3"),
+                    DivinePassiveCapability(id = "p4", name = "P4", description = "E4"),
+                ),
+            ),
+            destiny = com.kinderman.sdo.domain.model.ResourceValue(current = 9, maximum = 10),
+        )
+
+        val rolledToLesser = DivineAscensionCreation.rollbackAscension(greater, DivineTier.LESSER_GOD)
+        assertEquals(DivineTier.LESSER_GOD, rolledToLesser.divineAscension.tier)
+        assertEquals(8, rolledToLesser.divineAscension.pillars.totalPoints)
+        assertEquals("", rolledToLesser.divineAscension.materialRestrictionNote)
+        assertEquals(3, rolledToLesser.divineAscension.passiveCapabilities.size)
+        assertEquals(5, rolledToLesser.destiny.maximum)
+        assertEquals(5, rolledToLesser.destiny.current)
+
+        val rolledToMortal = DivineAscensionCreation.rollbackAscension(rolledToLesser, DivineTier.MORTAL)
+        assertEquals(DivineTier.MORTAL, rolledToMortal.divineAscension.tier)
+        assertEquals(0, rolledToMortal.divineAscension.pillars.totalPoints)
+        assertTrue(rolledToMortal.divineAscension.passiveCapabilities.isEmpty())
+        assertTrue(
+            rolledToMortal.allCanonicalAbilitiesSafely().none {
+                it.id.startsWith("divine-act:") || it.id.startsWith("divine-passive:")
+            },
+        )
+    }
+
+    @Test
+    fun domainActCatalogFiltersByMaxPdCostAndConvertsToDraft() {
+        val lesserActs = com.kinderman.sdo.domain.catalog.DivineDomainActCatalog.availableForMaxCost(5)
+        val greaterActs = com.kinderman.sdo.domain.catalog.DivineDomainActCatalog.availableForMaxCost(7)
+        assertTrue(lesserActs.isNotEmpty())
+        assertTrue(lesserActs.all { it.costPd <= 5 })
+        assertTrue(greaterActs.size > lesserActs.size)
+        val draft = greaterActs.first().toActDraft()
+        assertEquals(greaterActs.first().name, draft.name)
+        assertEquals(greaterActs.first().costPd, draft.costPd)
+    }
 }

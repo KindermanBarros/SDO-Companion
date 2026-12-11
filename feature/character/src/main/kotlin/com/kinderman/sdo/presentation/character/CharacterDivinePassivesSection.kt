@@ -146,7 +146,7 @@ private fun filterDivinePassives(
 }
 
 @Composable
-private fun DivinePillarFilterRow(
+internal fun DivinePillarFilterRow(
     selectedPillar: String?,
     spacing: androidx.compose.ui.unit.Dp,
     onSelectPillar: (String?) -> Unit,
@@ -254,7 +254,7 @@ private fun DivinePassiveCard(
 }
 
 @Composable
-private fun DivinePassivePresetPickerDialog(
+internal fun DivinePassivePresetPickerDialog(
     existingPresetIds: Set<String>,
     onDismiss: () -> Unit,
     onSelect: (DivinePassivePreset) -> Unit,

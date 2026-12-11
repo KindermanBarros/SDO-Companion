@@ -639,7 +639,7 @@ private fun CharacterSheetBody(
             modifier = modifier,
             onOpenPhotoPicker = onOpenPhotoPicker,
         )
-        current.hasPendingDivinePromotion -> DivineAscensionWizard(
+        current.hasPendingDivinePromotion && canChangeAscension -> DivineAscensionWizard(
             character = current,
             enabled = editable,
             canCancelPromotion = canChangeAscension,

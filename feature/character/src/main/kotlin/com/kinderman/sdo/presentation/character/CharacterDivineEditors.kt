@@ -1,6 +1,9 @@
 package com.kinderman.sdo.presentation.character
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -42,6 +45,7 @@ import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.ExecutionKind
 import com.kinderman.sdo.domain.model.applyDivineCorruption
 import com.kinderman.sdo.ui.HudTextField
+import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoField
 import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoInsetCard
@@ -101,7 +105,7 @@ private fun AscensionDraftSections(
 ) {
     val conceptual = draft.tier.scale == DivineScale.CONCEPTUAL_PILLARS
     val usesPatron = draft.tier == DivineTier.AVATAR || draft.tier == DivineTier.DEMIGOD
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (usesPatron) {
             DivineDeityPicker(
                 title = R.string.character_divine_choose_patron,
@@ -146,7 +150,7 @@ private fun AscensionPillarsEditorSection(
     onDraftChange: (CharacterDivineAscension) -> Unit,
 ) {
     val maximum = if (draft.tier == DivineTier.LESSER_GOD) 4 else 5
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.character_divine_pillar_range, maximum))
         Text(stringResource(R.string.character_divine_pillar_budget, draft.pillars.totalPoints))
         if (draft.tier == ascension.tier) {
@@ -178,22 +182,36 @@ private fun AscensionIdentityFields(
     draft: CharacterDivineAscension,
     onDraftChange: (CharacterDivineAscension) -> Unit,
 ) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         DivineField(R.string.character_divine_domain, draft.dominio) { onDraftChange(draft.copy(dominio = it)) }
+        ChoiceField(
+            label = "Postura sugerida",
+            value = draft.postura.takeIf { it in suggestedDivinePostures } ?: suggestedDivinePostures.first(),
+            options = suggestedDivinePostures,
+            enabled = true,
+        ) { onDraftChange(draft.copy(postura = it)) }
         DivineField(R.string.character_divine_posture, draft.postura) { onDraftChange(draft.copy(postura = it)) }
         DivineField(R.string.character_divine_thought, draft.linhaDePensamento) {
             onDraftChange(draft.copy(linhaDePensamento = it))
         }
+        ChoiceField(
+            label = "Tabu sugerido",
+            value = draft.tabu.takeIf { it in suggestedDivineTabus } ?: suggestedDivineTabus.first(),
+            options = suggestedDivineTabus,
+            enabled = true,
+        ) { onDraftChange(draft.copy(tabu = it)) }
         DivineField(R.string.character_divine_tabu, draft.tabu) { onDraftChange(draft.copy(tabu = it)) }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AscensionPassivesEditorSection(
     draft: CharacterDivineAscension,
     onDraftChange: (CharacterDivineAscension) -> Unit,
 ) {
-    Column {
+    var showCatalog by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             stringResource(R.string.character_divine_powers_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -213,9 +231,30 @@ private fun AscensionPassivesEditorSection(
                 },
             )
         }
-        DivineAction(R.string.character_divine_add_passive, "add_passive") {
-            onDraftChange(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability()))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SdoButton(onClick = { showCatalog = true }) {
+                Text("Selecionar do catálogo")
+            }
+            SdoOutlinedButton(
+                onClick = { onDraftChange(draft.copy(passiveCapabilities = draft.passiveCapabilities + DivinePassiveCapability())) },
+                modifier = Modifier.testTag("character_divine_add_passive"),
+            ) {
+                Text("Criar manualmente")
+            }
         }
+    }
+    if (showCatalog) {
+        DivinePassivePresetPickerDialog(
+            existingPresetIds = draft.passiveCapabilities.mapNotNull { it.presetId.takeIf(String::isNotBlank) }.toSet(),
+            onDismiss = { showCatalog = false },
+            onSelect = { preset ->
+                onDraftChange(draft.copy(passiveCapabilities = draft.passiveCapabilities + preset.toCapability()))
+                showCatalog = false
+            },
+        )
     }
 }
 
