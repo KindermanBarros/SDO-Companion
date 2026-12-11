@@ -841,11 +841,13 @@ internal fun DivineEditorDialog(
     AlertDialog(
         modifier = modifier.imePadding(),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(stringResource(title), color = DivinePinkAccent) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { content() }
         },
         confirmButton = {

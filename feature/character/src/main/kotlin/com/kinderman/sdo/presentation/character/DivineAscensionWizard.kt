@@ -271,82 +271,106 @@ private fun AscensionConceptStep(
     enabled: Boolean,
     onSave: (DivineAscensionDraft) -> Unit,
 ) {
-    TechPanel(accent = DivinePinkAccent) {
-        SectionHeader("01", "Conceito Divino, Postura & Tabu")
-        Text(
-            if (targetTier == DivineTier.LESSER_GOD) {
-                "Ao ascender a Deus Menor, sua ficha converte-se para a escala conceitual: defina o conceito governado, seu território sagrado e a filosofia inquebrável que sustenta seus milagres."
-            } else {
-                "Ao ascender a Deus Maior, consolide seu Domínio pleno no Plano Onírico, seu assento planar e sua Restrição Material irreversível."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HudTextField(
-            label = "Domínio (ex.: Bruma, Ferrugem, Escassez, Último Sono)",
-            value = draft.dominio,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().testTag("ascension-field-dominio"),
-            onValue = { onSave(draft.copy(dominio = it)) },
-        )
-        HudTextField(
-            label = "Santuário / Âncora Planar (território ou refúgio consagrado)",
-            value = draft.santuario,
-            enabled = enabled,
-            multiline = true,
-            modifier = Modifier.fillMaxWidth().testTag("ascension-field-santuario"),
-            onValue = { onSave(draft.copy(santuario = it)) },
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ChoiceField(
-            label = "Postura sugerida",
-            value = draft.postura.takeIf { it in suggestedDivinePostures } ?: suggestedDivinePostures.first(),
-            options = suggestedDivinePostures,
-            enabled = enabled,
-        ) { selected ->
-            onSave(draft.copy(postura = selected))
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TechPanel(accent = DivinePinkAccent) {
+            SectionHeader("01", "Conceito Divino, Postura & Tabu")
+            Text(
+                if (targetTier == DivineTier.LESSER_GOD) {
+                    "Ao ascender a Deus Menor, sua ficha converte-se para a escala conceitual: defina o conceito governado, seu território sagrado e a filosofia inquebrável que sustenta seus milagres."
+                } else {
+                    "Ao ascender a Deus Maior, consolide seu Domínio pleno no Plano Onírico, seu assento planar e sua Restrição Material irreversível."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        HudTextField(
-            label = "Postura diante do Domínio",
-            value = draft.postura,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().testTag("ascension-field-postura"),
-            onValue = { onSave(draft.copy(postura = it)) },
-        )
-        HudTextField(
-            label = "Linha de Pensamento (filosofia divina)",
-            value = draft.linhaDePensamento,
-            enabled = enabled,
-            multiline = true,
-            modifier = Modifier.fillMaxWidth().testTag("ascension-field-thought"),
-            onValue = { onSave(draft.copy(linhaDePensamento = it)) },
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ChoiceField(
-            label = "Tabu sugerido",
-            value = draft.tabu.takeIf { it in suggestedDivineTabus } ?: suggestedDivineTabus.first(),
-            options = suggestedDivineTabus,
-            enabled = enabled,
-        ) { selected ->
-            onSave(draft.copy(tabu = selected))
-        }
-        HudTextField(
-            label = "Tabu Mecânico (violar custa −2 PD e bloqueia Atos na cena)",
-            value = draft.tabu,
-            enabled = enabled,
-            multiline = true,
-            modifier = Modifier.fillMaxWidth().testTag("ascension-field-tabu"),
-            onValue = { onSave(draft.copy(tabu = it)) },
-        )
-        if (targetTier == DivineTier.GREATER_GOD) {
+
+        SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.7f), contentPadding = 16.dp, verticalSpacing = 14.dp) {
+            SdoMetadataText("DOMÍNIO & SANTUÁRIO", color = DivinePinkAccent)
+            DivineSuggestionSelector(
+                label = "Domínio sugerido",
+                currentValue = draft.dominio,
+                options = suggestedDivineDomains,
+                enabled = enabled,
+                onSelect = { onSave(draft.copy(dominio = it)) },
+                modifier = Modifier.testTag("ascension-suggest-dominio"),
+            )
             HudTextField(
-                label = "Restrição Material (atuação em Nulvara e Intervenção Direta)",
-                value = draft.materialRestrictionNote,
+                label = "Domínio (conceito governado)",
+                value = draft.dominio,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("ascension-field-dominio"),
+                onValue = { onSave(draft.copy(dominio = it)) },
+            )
+            HudTextField(
+                label = "Santuário / Âncora Planar (território ou refúgio consagrado)",
+                value = draft.santuario,
                 enabled = enabled,
                 multiline = true,
-                modifier = Modifier.fillMaxWidth().testTag("ascension-field-restriction"),
-                onValue = { onSave(draft.copy(materialRestrictionNote = it)) },
+                modifier = Modifier.fillMaxWidth().testTag("ascension-field-santuario"),
+                onValue = { onSave(draft.copy(santuario = it)) },
             )
+        }
+
+        SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.7f), contentPadding = 16.dp, verticalSpacing = 14.dp) {
+            SdoMetadataText("POSTURA & FILOSOFIA DIVINA", color = DivinePinkAccent)
+            DivineSuggestionSelector(
+                label = "Postura sugerida",
+                currentValue = draft.postura,
+                options = suggestedDivinePostures,
+                enabled = enabled,
+                onSelect = { onSave(draft.copy(postura = it)) },
+                modifier = Modifier.testTag("ascension-suggest-postura"),
+            )
+            HudTextField(
+                label = "Postura diante do Domínio",
+                value = draft.postura,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("ascension-field-postura"),
+                onValue = { onSave(draft.copy(postura = it)) },
+            )
+            HudTextField(
+                label = "Linha de Pensamento (filosofia divina)",
+                value = draft.linhaDePensamento,
+                enabled = enabled,
+                multiline = true,
+                modifier = Modifier.fillMaxWidth().testTag("ascension-field-thought"),
+                onValue = { onSave(draft.copy(linhaDePensamento = it)) },
+            )
+        }
+
+        SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.7f), contentPadding = 16.dp, verticalSpacing = 14.dp) {
+            SdoMetadataText("TABU MECÂNICO (−2 PD & BLOQUEIO NA CENA)", color = DivinePinkAccent)
+            DivineSuggestionSelector(
+                label = "Tabu sugerido",
+                currentValue = draft.tabu,
+                options = suggestedDivineTabus,
+                enabled = enabled,
+                onSelect = { onSave(draft.copy(tabu = it)) },
+                modifier = Modifier.testTag("ascension-suggest-tabu"),
+            )
+            HudTextField(
+                label = "Tabu Mecânico",
+                value = draft.tabu,
+                enabled = enabled,
+                multiline = true,
+                modifier = Modifier.fillMaxWidth().testTag("ascension-field-tabu"),
+                onValue = { onSave(draft.copy(tabu = it)) },
+            )
+        }
+
+        if (targetTier == DivineTier.GREATER_GOD) {
+            SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.7f), contentPadding = 16.dp, verticalSpacing = 14.dp) {
+                SdoMetadataText("RESTRIÇÃO MATERIAL (DEUS MAIOR)", color = DivinePinkAccent)
+                HudTextField(
+                    label = "Restrição Material (atuação em Nulvara e Intervenção Direta)",
+                    value = draft.materialRestrictionNote,
+                    enabled = enabled,
+                    multiline = true,
+                    modifier = Modifier.fillMaxWidth().testTag("ascension-field-restriction"),
+                    onValue = { onSave(draft.copy(materialRestrictionNote = it)) },
+                )
+            }
         }
     }
 }

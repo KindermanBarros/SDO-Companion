@@ -4,11 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -35,14 +43,41 @@ import com.kinderman.sdo.domain.model.RangeBand
 import com.kinderman.sdo.domain.model.RangeSpec
 import com.kinderman.sdo.domain.model.Source
 import com.kinderman.sdo.domain.model.SpendableResource
-import java.util.UUID
+import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
+import com.kinderman.sdo.ui.SdoShapeTokens
 import com.kinderman.sdo.ui.SdoTextButton
+import com.kinderman.sdo.ui.SdoVisualMode
 import com.kinderman.sdo.ui.TelemetryTag
+import com.kinderman.sdo.ui.sdoClickable
+import java.util.UUID
+
+internal val suggestedDivineDomains = listOf(
+    "Bruma",
+    "Ferrugem",
+    "Último Sono",
+    "Cinzas",
+    "Escassez",
+    "Limiar",
+    "Juramentos",
+    "Ecos",
+    "Tempestade",
+    "Colheita",
+    "Silêncio",
+    "Memória",
+    "Sombras",
+    "Forja",
+    "Marés",
+    "Destino",
+    "Labirinto",
+    "Aurora",
+    "Ruína",
+    "Vínculos",
+)
 
 internal val suggestedDivinePostures = listOf(
     "Preservação",
@@ -53,6 +88,18 @@ internal val suggestedDivinePostures = listOf(
     "Reforja",
     "Barganha",
     "Ressonância",
+    "Vigilância",
+    "Exílio",
+    "Redenção",
+    "Consagração",
+    "Ruptura",
+    "Equilíbrio",
+    "Dominação",
+    "Sussurro",
+    "Sacrifício",
+    "Revelação",
+    "Colheita",
+    "Transcendência",
 )
 
 internal val suggestedDivineTabus = listOf(
@@ -64,7 +111,165 @@ internal val suggestedDivineTabus = listOf(
     "Jamais mentir diante de um testemunho ou julgamento formal",
     "Jamais poupar quem profanou deliberadamente seu Santuário",
     "Jamais interferir diretamente no livre-arbítrio fora do seu Domínio",
+    "Jamais conceder um milagre sem exigir sacrifício ou contrapartida justa",
+    "Jamais permitir que uma dívida sagrada permaneça impaga após o prazo",
+    "Jamais negar descanso final a quem pede o encerramento de seu ciclo",
+    "Jamais destruir uma relíquia ou memória consagrada ao seu conceito",
+    "Jamais abandonar um Arauto fiel que clama em perigo mortal",
+    "Jamais atravessar o Santuário de outra divindade sem licença ou desafio",
+    "Jamais silenciar uma verdade testemunhada sob sua Presença",
+    "Jamais recuar diante de um desafio aberto à autoridade do seu Domínio",
+    "Jamais aceitar oferenda obtida por traição contra um protegido seu",
+    "Jamais permanecer oculto quando seu nome verdadeiro é invocado em rito",
+    "Jamais corromper deliberadamente um inocente fora de provação consentida",
+    "Jamais quebrar a hospitalidade após partilhar fogo, pão ou abrigo",
 )
+
+@Composable
+internal fun divineDialogShape() =
+    if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
+        CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp)
+    } else {
+        SdoShapeTokens.panel
+    }
+
+@Composable
+internal fun DivineSuggestionSelector(
+    label: String,
+    currentValue: String,
+    options: List<String>,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by rememberSaveable(label) { mutableStateOf(false) }
+    val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
+    val shape = if (cybergrunge) CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) else SdoShapeTokens.control
+    val summary = currentValue.takeIf(String::isNotBlank) ?: "Escolher entre ${options.size} sugestões..."
+
+    SdoOutlinedButton(
+        onClick = { open = true },
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SdoMetadataText(
+                    text = "${label.uppercase()} (${options.size} SUGESTÕES)",
+                    color = DivinePinkAccent,
+                )
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (currentValue.isNotBlank()) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = DivinePinkAccent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+
+    if (open && enabled) {
+        DivineSuggestionPickerDialog(
+            label = label,
+            currentValue = currentValue,
+            options = options,
+            onDismiss = { open = false },
+            onSelect = { chosen ->
+                onSelect(chosen)
+                open = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun DivineSuggestionPickerDialog(
+    label: String,
+    currentValue: String,
+    options: List<String>,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    var search by rememberSaveable(label) { mutableStateOf("") }
+    val query = search.trim()
+    val filtered = if (query.isBlank()) options else options.filter { it.contains(query, ignoreCase = true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, color = DivinePinkAccent, style = MaterialTheme.typography.titleMedium)
+                SdoMetadataText(
+                    "${filtered.size} DE ${options.size} OPÇÕES",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SheetTextField(
+                    label = "Buscar sugestão",
+                    value = search,
+                    onValue = { search = it },
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    filtered.forEach { option ->
+                        DivineSuggestionOptionCard(
+                            option = option,
+                            selected = option.equals(currentValue.trim(), ignoreCase = true),
+                            onSelect = { onSelect(option) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { SdoTextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
+}
+
+@Composable
+private fun DivineSuggestionOptionCard(
+    option: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    SdoInsetCard(
+        modifier = Modifier.fillMaxWidth().sdoClickable(onClick = onSelect),
+        accent = if (selected) DivinePinkAccent else MaterialTheme.colorScheme.outlineVariant,
+        contentPadding = 12.dp,
+        verticalSpacing = 4.dp,
+    ) {
+        Text(
+            text = option,
+            style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            color = if (selected) DivinePinkAccent else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
 
 @Composable
 internal fun DivineDomainActPresetPickerDialog(
@@ -79,6 +284,8 @@ internal fun DivineDomainActPresetPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Catálogo de Atos de Domínio", color = DivinePinkAccent) },
         text = {
             Column(
@@ -172,6 +379,8 @@ internal fun DivineRollbackDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Reverter Ascensão Divina", color = MaterialTheme.colorScheme.error) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -236,6 +445,8 @@ internal fun DivineManualDomainActDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Novo Ato de Domínio", color = DivinePinkAccent) },
         text = {
             Column(

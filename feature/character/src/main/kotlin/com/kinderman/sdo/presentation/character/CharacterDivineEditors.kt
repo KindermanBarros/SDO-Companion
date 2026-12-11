@@ -182,24 +182,33 @@ private fun AscensionIdentityFields(
     draft: CharacterDivineAscension,
     onDraftChange: (CharacterDivineAscension) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        DivineSuggestionSelector(
+            label = "Domínio sugerido",
+            currentValue = draft.dominio,
+            options = suggestedDivineDomains,
+            enabled = true,
+            onSelect = { onDraftChange(draft.copy(dominio = it)) },
+        )
         DivineField(R.string.character_divine_domain, draft.dominio) { onDraftChange(draft.copy(dominio = it)) }
-        ChoiceField(
+        DivineSuggestionSelector(
             label = "Postura sugerida",
-            value = draft.postura.takeIf { it in suggestedDivinePostures } ?: suggestedDivinePostures.first(),
+            currentValue = draft.postura,
             options = suggestedDivinePostures,
             enabled = true,
-        ) { onDraftChange(draft.copy(postura = it)) }
+            onSelect = { onDraftChange(draft.copy(postura = it)) },
+        )
         DivineField(R.string.character_divine_posture, draft.postura) { onDraftChange(draft.copy(postura = it)) }
         DivineField(R.string.character_divine_thought, draft.linhaDePensamento) {
             onDraftChange(draft.copy(linhaDePensamento = it))
         }
-        ChoiceField(
+        DivineSuggestionSelector(
             label = "Tabu sugerido",
-            value = draft.tabu.takeIf { it in suggestedDivineTabus } ?: suggestedDivineTabus.first(),
+            currentValue = draft.tabu,
             options = suggestedDivineTabus,
             enabled = true,
-        ) { onDraftChange(draft.copy(tabu = it)) }
+            onSelect = { onDraftChange(draft.copy(tabu = it)) },
+        )
         DivineField(R.string.character_divine_tabu, draft.tabu) { onDraftChange(draft.copy(tabu = it)) }
     }
 }

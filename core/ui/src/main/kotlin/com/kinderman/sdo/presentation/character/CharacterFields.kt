@@ -1,5 +1,6 @@
 package com.kinderman.sdo.presentation.character
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
@@ -315,6 +318,8 @@ fun <T> ChoiceField(
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var anchorWidth by remember { mutableIntStateOf(0) }
+    val cybergrunge = LocalSdoPreferences.current.visualMode == com.kinderman.sdo.ui.SdoVisualMode.CYBERGRUNGE
+    val controlShape = if (cybergrunge) CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) else com.kinderman.sdo.ui.SdoShapeTokens.control
     val labelStyle = MaterialTheme.typography.labelLarge
     val minimumLabelSize = (10 * LocalSdoPreferences.current.fontScale.multiplier).sp
     val minFontSize = if (minimumLabelSize.value <= labelStyle.fontSize.value) minimumLabelSize else labelStyle.fontSize
@@ -323,15 +328,27 @@ fun <T> ChoiceField(
             onClick = { expanded = true },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).onSizeChanged { anchorWidth = it.width },
-            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            shape = controlShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            SdoMetadataText(
-                text = "$label // ${display(value)}",
-                color = LocalContentColor.current,
-                style = labelStyle,
-                autoSize = TextAutoSize.StepBased(minFontSize = minFontSize, maxFontSize = labelStyle.fontSize),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SdoMetadataText(
+                    text = "$label // ${display(value)}",
+                    color = LocalContentColor.current,
+                    style = labelStyle,
+                    modifier = Modifier.weight(1f),
+                    autoSize = TextAutoSize.StepBased(minFontSize = minFontSize, maxFontSize = labelStyle.fontSize),
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         if (searchable && expanded) {
             SearchableChoiceDialog(
@@ -379,11 +396,15 @@ private fun <T> SearchableChoiceDialog(
     onDismiss: () -> Unit,
 ) {
     val visibleOptions = if (query.isBlank()) options else options.filter { display(it).contains(query, ignoreCase = true) }
+    val cybergrunge = LocalSdoPreferences.current.visualMode == com.kinderman.sdo.ui.SdoVisualMode.CYBERGRUNGE
+    val dialogShape = if (cybergrunge) CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp) else com.kinderman.sdo.ui.SdoShapeTokens.panel
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(label.uppercase()) },
+        shape = dialogShape,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(label.uppercase(), color = MaterialTheme.colorScheme.primary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HudTextField("Buscar em $label", query, Modifier.fillMaxWidth(), onValue = onQueryChange)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     if (visibleOptions.isEmpty()) {
@@ -442,15 +463,23 @@ private fun <T> ChoiceDropdownMenu(
     onDismiss: () -> Unit,
 ) {
     val density = LocalDensity.current
+    val cybergrunge = LocalSdoPreferences.current.visualMode == com.kinderman.sdo.ui.SdoVisualMode.CYBERGRUNGE
+    val menuShape = if (cybergrunge) CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) else com.kinderman.sdo.ui.SdoShapeTokens.panel
     val widthModifier = if (anchorWidth > 0) Modifier.requiredWidth(with(density) { anchorWidth.toDp() }) else Modifier
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         offset = DpOffset(0.dp, 4.dp),
+        shape = menuShape,
+        containerColor = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = widthModifier.heightIn(max = 360.dp),
     ) {
         options.forEach { option ->
-            DropdownMenuItem(text = { Text(display(option)) }, onClick = { onSelect(option) })
+            DropdownMenuItem(
+                text = { Text(display(option), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface) },
+                onClick = { onSelect(option) },
+            )
         }
     }
 }

@@ -1688,19 +1688,20 @@ private data class CharacterCardVisuals(
 private fun rememberCharacterCardVisuals(character: Character): CharacterCardVisuals {
     val isDeity = character.isConceptualDeity()
     val pendingAscension = character.divineAscension.pendingPromotionTier
+    val hasDivineStyle = isDeity || pendingAscension != null
     val deityMagenta = Color(0xFFD81B8A)
     val deityGold = Color(0xFFD4AF37)
     val deityContainer = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF280A20) else Color(0xFFFCE8F3)
-    val cardAccent = resolveCharacterCardAccent(character, isDeity, pendingAscension, deityGold, deityMagenta)
+    val cardAccent = resolveCharacterCardAccent(character, isDeity, pendingAscension, deityGold)
     return CharacterCardVisuals(
         isDeity = isDeity,
         pendingAscension = pendingAscension,
         deityGold = deityGold,
         deityMagenta = deityMagenta,
         cardAccent = cardAccent,
-        borderWidth = if (isDeity) 1.5.dp else 1.dp,
-        borderAlpha = if (isDeity) 0.92f else 0.72f,
-        containerColor = if (isDeity) deityContainer else MaterialTheme.colorScheme.surface.copy(alpha = .96f),
+        borderWidth = if (hasDivineStyle) 1.5.dp else 1.dp,
+        borderAlpha = if (hasDivineStyle) 0.92f else 0.72f,
+        containerColor = if (hasDivineStyle) deityContainer else MaterialTheme.colorScheme.surface.copy(alpha = .96f),
     )
 }
 
@@ -1739,15 +1740,14 @@ private fun resolveCharacterCardAccent(
     isDeity: Boolean,
     pendingAscension: com.kinderman.sdo.domain.model.DivineTier?,
     deityGold: Color,
-    deityMagenta: Color,
 ): Color = when {
     character.isLocked -> MaterialTheme.colorScheme.error
-    isDeity -> deityGold
-    pendingAscension != null -> deityMagenta
+    isDeity || pendingAscension != null -> deityGold
     character.dirty -> MaterialTheme.colorScheme.primary
     else -> MaterialTheme.colorScheme.secondary
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CharacterAccessCardTopTags(
     character: Character,
@@ -1757,13 +1757,21 @@ private fun CharacterAccessCardTopTags(
     deityMagenta: Color,
     cardAccent: Color,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    val hasDivineStyle = isDeity || pendingAscension != null
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         when {
             isDeity -> TelemetryTag(
                 "${character.divineAscension.tier.label.uppercase()} · ${character.destiny.current}/${character.destinyMaximum} PD",
                 deityGold,
             )
-            pendingAscension != null -> TelemetryTag("ASCENSÃO LIBERADA · ${pendingAscension.label.uppercase()}", deityMagenta)
+            pendingAscension != null -> TelemetryTag(
+                "ASCENSÃO LIBERADA · ${pendingAscension.label.uppercase()}",
+                deityMagenta,
+            )
             else -> TelemetryTag("NV.${character.level}", MaterialTheme.colorScheme.secondary)
         }
         TelemetryTag(
@@ -1773,7 +1781,7 @@ private fun CharacterAccessCardTopTags(
                 character.dirty -> "LOCAL_DELTA"
                 else -> "SYNC_OK"
             },
-            if (isDeity && !character.isLocked) deityMagenta else cardAccent,
+            if (hasDivineStyle && !character.isLocked) deityMagenta else cardAccent,
         )
     }
 }
