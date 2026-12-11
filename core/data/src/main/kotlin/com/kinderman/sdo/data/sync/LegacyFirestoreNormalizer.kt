@@ -68,28 +68,50 @@ object LegacyFirestoreNormalizer {
     )
 
     fun normalizeToRecord(sheetId: String, rawRoot: Map<String, Any?>): CharacterRecord {
+        val unrecognizedJson = collectUnrecognizedJson(rawRoot)
+        val normalizedLockType = resolveNormalizedLockType(rawRoot)
+        val parsedPersonalNotes = decodePersonalNotes(sheetId, rawRoot)
+        val base = buildBaseLegacyRecord(sheetId, rawRoot, unrecognizedJson, normalizedLockType)
+        val record = applyLegacySheetSections(base, rawRoot, parsedPersonalNotes)
+        return migrationManager.migrate(record, markDirty = false)
+    }
+
+    private fun collectUnrecognizedJson(rawRoot: Map<String, Any?>): String {
         val unrecognized = linkedMapOf<String, Any?>()
         rawRoot.keys.sorted().forEach { key ->
             if (key !in KNOWN_LEGACY_KEYS) unrecognized[key] = rawRoot[key]
         }
         val existingUnrecognized = asString(rawRoot["unrecognizedFieldsPayload"])
             .ifBlank { asString(rawRoot["unrecognizedFieldsJson"]) }
-        val unrecognizedJson = mergeUnrecognizedFields(existingUnrecognized, unrecognized)
+        return mergeUnrecognizedFields(existingUnrecognized, unrecognized)
+    }
 
+    private fun resolveNormalizedLockType(rawRoot: Map<String, Any?>): String {
         val lockTypeRaw = asString(rawRoot["lockType"]).ifBlank {
             if (asBoolean(rawRoot["isLocked"]) == true) "HISTORIAN" else "NONE"
         }
-        val normalizedLockType = if (lockTypeRaw in setOf("NONE", "PLAYER", "HISTORIAN")) lockTypeRaw else "NONE"
-        val isLocked = normalizedLockType != "NONE"
+        return if (lockTypeRaw in setOf("NONE", "PLAYER", "HISTORIAN")) lockTypeRaw else "NONE"
+    }
 
+    private fun decodePersonalNotes(sheetId: String, rawRoot: Map<String, Any?>): List<PersonalNote> {
         val legacyNotes = asString(rawRoot["notes"])
-        val parsedPersonalNotes = decodeTypedList<PersonalNote>(rawRoot["personalNotes"]).ifEmpty {
+        return decodeTypedList<PersonalNote>(rawRoot["personalNotes"]).ifEmpty {
             if (legacyNotes.isNotBlank()) {
                 listOf(PersonalNote(id = "legacy-$sheetId", title = "Registro Pessoal 1", text = legacyNotes))
-            } else emptyList()
+            } else {
+                emptyList()
+            }
         }
+    }
 
-        val record = CharacterRecord(
+    private fun buildBaseLegacyRecord(
+        sheetId: String,
+        rawRoot: Map<String, Any?>,
+        unrecognizedJson: String,
+        normalizedLockType: String,
+    ): CharacterRecord {
+        val isLocked = normalizedLockType != "NONE"
+        return CharacterRecord(
             id = asString(rawRoot["id"]).ifBlank { sheetId },
             ownerId = asString(rawRoot["ownerId"]),
             campaignId = normalizeCampaignId(asString(rawRoot["campaignId"])),
@@ -99,6 +121,10 @@ object LegacyFirestoreNormalizer {
             raceAttribute = asString(rawRoot["raceAttribute"]),
             occupation = asString(rawRoot["occupation"]),
             age = asString(rawRoot["age"]),
+            height = asString(rawRoot["height"]),
+            sex = asString(rawRoot["sex"]),
+            size = asString(rawRoot["size"]),
+            photoUri = asString(rawRoot["photoUri"]),
             level = (asInt(rawRoot["level"]) ?: 1).coerceIn(1, 20),
             creationStatus = asString(rawRoot["creationStatus"]).ifBlank { CharacterCreationStatus.COMPLETED.name },
             creationStep = (asInt(rawRoot["creationStep"]) ?: 1).coerceIn(1, 20),
@@ -116,52 +142,10 @@ object LegacyFirestoreNormalizer {
             canonicalItemsPayload = asString(rawRoot["canonicalItemsPayload"]),
             scopedItemCatalogPayload = asString(rawRoot["scopedItemCatalogPayload"]),
             canonicalProgressionPayload = asString(rawRoot["canonicalProgressionPayload"]),
-            progressionLifeBonus = (asInt(rawRoot["progressionLifeBonus"]) ?: 0).coerceAtLeast(0),
-            progressionSanityBonus = (asInt(rawRoot["progressionSanityBonus"]) ?: 0).coerceAtLeast(0),
-            progressionArcaneBonus = (asInt(rawRoot["progressionArcaneBonus"]) ?: 0).coerceAtLeast(0),
-            progressionEnergyBonus = (asInt(rawRoot["progressionEnergyBonus"]) ?: 0).coerceAtLeast(0),
-            progressionHistory = decodeTypedList(rawRoot["progressionHistory"]),
-            money = (asInt(rawRoot["money"]) ?: 0).coerceAtLeast(0),
-            life = decodeResource(rawRoot["life"]),
-            sanity = decodeResource(rawRoot["sanity"]),
-            arcane = decodeResource(rawRoot["arcane"]),
-            energy = decodeResource(rawRoot["energy"]),
-            destiny = decodeResource(rawRoot["destiny"], ResourceValue(5, 5)),
-            exhaustion = decodeResource(rawRoot["exhaustion"], ResourceValue(0, 10)),
-            corruption = decodeResource(rawRoot["corruption"], ResourceValue(0, 100)),
-            attributes = decodeTypedList<AttributeValue>(rawRoot["attributes"]).ifEmpty { defaultAttributes() },
-            protectionAdjustments = decodeIntMap(rawRoot["protectionAdjustments"]),
-            positiveTraits = decodeStringList(rawRoot["positiveTraits"]),
-            negativeTraits = decodeStringList(rawRoot["negativeTraits"]),
-            pathName = asString(rawRoot["pathName"]),
-            pathMotto = asString(rawRoot["pathMotto"]),
-            powers = decodeTypedList<Power>(rawRoot["powers"]),
-            inventory = decodeTypedList<InventoryItem>(rawRoot["inventory"]),
-            itemCreationDraft = decodeItemCreationDraft(rawRoot["itemCreationDraft"]),
-            story = asString(rawRoot["story"]),
-            notes = "",
-            transports = decodeTransports(rawRoot["transports"]),
-            familiars = decodeFamiliars(rawRoot["familiars"]),
             divineAscensionPayload = asString(rawRoot["divineAscensionPayload"]),
             divineRuntimePayload = asString(rawRoot["divineRuntimePayload"]),
-            personalNotes = parsedPersonalNotes,
             updatedAt = asLong(rawRoot["updatedAt"]) ?: 0L,
             lastEditedBy = asString(rawRoot["lastEditedBy"]).ifBlank { asString(rawRoot["updatedBy"]) },
-            height = asString(rawRoot["height"]),
-            sex = asString(rawRoot["sex"]),
-            size = asString(rawRoot["size"]),
-            photoUri = asString(rawRoot["photoUri"]),
-            learnedKnowledges = decodeTypedList(rawRoot["learnedKnowledges"]),
-            arcaneKnowledges = decodeTypedList(rawRoot["arcaneKnowledges"]),
-            battleTechniques = decodeTypedList(rawRoot["battleTechniques"]),
-            pathKeywords = decodeStringList(rawRoot["pathKeywords"]),
-            pathPillars = decodeStringList(rawRoot["pathPillars"]),
-            containerCapacity = (asInt(rawRoot["containerCapacity"]) ?: 0).coerceAtLeast(0),
-            bodyRegions = decodeTypedList<BodyRegion>(rawRoot["bodyRegions"]),
-            agilityLimit = asString(rawRoot["agilityLimit"]),
-            organs = decodeTypedList<OrganStatus>(rawRoot["organs"]),
-            mysticAbilities = decodeTypedList<MysticAbility>(rawRoot["mysticAbilities"]),
-            conditions = decodeTypedList<ConditionEffect>(rawRoot["conditions"]),
             isLocked = isLocked,
             lockType = normalizedLockType,
             lockedBy = if (isLocked) asString(rawRoot["lockedBy"]) else "",
@@ -169,8 +153,52 @@ object LegacyFirestoreNormalizer {
             deleted = asBoolean(rawRoot["deleted"]) ?: false,
             appliedDeliveryIds = decodeStringList(rawRoot["appliedDeliveryIds"]),
         )
-        return migrationManager.migrate(record, markDirty = false)
     }
+
+    private fun applyLegacySheetSections(
+        base: CharacterRecord,
+        rawRoot: Map<String, Any?>,
+        parsedPersonalNotes: List<PersonalNote>,
+    ): CharacterRecord = base.copy(
+        progressionLifeBonus = (asInt(rawRoot["progressionLifeBonus"]) ?: 0).coerceAtLeast(0),
+        progressionSanityBonus = (asInt(rawRoot["progressionSanityBonus"]) ?: 0).coerceAtLeast(0),
+        progressionArcaneBonus = (asInt(rawRoot["progressionArcaneBonus"]) ?: 0).coerceAtLeast(0),
+        progressionEnergyBonus = (asInt(rawRoot["progressionEnergyBonus"]) ?: 0).coerceAtLeast(0),
+        progressionHistory = decodeTypedList(rawRoot["progressionHistory"]),
+        money = (asInt(rawRoot["money"]) ?: 0).coerceAtLeast(0),
+        life = decodeResource(rawRoot["life"]),
+        sanity = decodeResource(rawRoot["sanity"]),
+        arcane = decodeResource(rawRoot["arcane"]),
+        energy = decodeResource(rawRoot["energy"]),
+        destiny = decodeResource(rawRoot["destiny"], ResourceValue(5, 5)),
+        exhaustion = decodeResource(rawRoot["exhaustion"], ResourceValue(0, 10)),
+        corruption = decodeResource(rawRoot["corruption"], ResourceValue(0, 100)),
+        attributes = decodeTypedList<AttributeValue>(rawRoot["attributes"]).ifEmpty { defaultAttributes() },
+        protectionAdjustments = decodeIntMap(rawRoot["protectionAdjustments"]),
+        positiveTraits = decodeStringList(rawRoot["positiveTraits"]),
+        negativeTraits = decodeStringList(rawRoot["negativeTraits"]),
+        pathName = asString(rawRoot["pathName"]),
+        pathMotto = asString(rawRoot["pathMotto"]),
+        pathKeywords = decodeStringList(rawRoot["pathKeywords"]),
+        pathPillars = decodeStringList(rawRoot["pathPillars"]),
+        powers = decodeTypedList<Power>(rawRoot["powers"]),
+        inventory = decodeTypedList<InventoryItem>(rawRoot["inventory"]),
+        itemCreationDraft = decodeItemCreationDraft(rawRoot["itemCreationDraft"]),
+        story = asString(rawRoot["story"]),
+        notes = "",
+        transports = decodeTransports(rawRoot["transports"]),
+        familiars = decodeFamiliars(rawRoot["familiars"]),
+        personalNotes = parsedPersonalNotes,
+        learnedKnowledges = decodeTypedList(rawRoot["learnedKnowledges"]),
+        arcaneKnowledges = decodeTypedList(rawRoot["arcaneKnowledges"]),
+        battleTechniques = decodeTypedList(rawRoot["battleTechniques"]),
+        containerCapacity = (asInt(rawRoot["containerCapacity"]) ?: 0).coerceAtLeast(0),
+        bodyRegions = decodeTypedList<BodyRegion>(rawRoot["bodyRegions"]),
+        agilityLimit = asString(rawRoot["agilityLimit"]),
+        organs = decodeTypedList<OrganStatus>(rawRoot["organs"]),
+        mysticAbilities = decodeTypedList<MysticAbility>(rawRoot["mysticAbilities"]),
+        conditions = decodeTypedList<ConditionEffect>(rawRoot["conditions"]),
+    )
 
     fun normalizeToSparkDocuments(sheetId: String, rawRoot: Map<String, Any?>): SparkSheetDocuments {
         val migrated = normalizeToRecord(sheetId, rawRoot)

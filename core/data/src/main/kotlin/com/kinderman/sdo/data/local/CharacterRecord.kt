@@ -49,6 +49,7 @@ import com.kinderman.sdo.domain.catalog.withMigratedCreationRules
 import com.kinderman.sdo.domain.catalog.withNormalizedInventory
 
 private val canonicalConverters = CharacterConverters()
+private val extendedConverters = CharacterExtendedConverters()
 
 private fun Character.abilitiesForPersistence(): List<Ability> {
     val projected = allCanonicalAbilitiesSafely()
@@ -204,35 +205,109 @@ data class CharacterRecord(
     val appliedDeliveryIds: List<String> = emptyList(),
 )
 
-fun CharacterRecord.toDomain(): Character {
-    val decodedAbilities = canonicalAbilitiesPayload
-        .takeIf { it.isNotBlank() && canonicalConverters.isCanonicalAbilitiesPayloadValid(it) }
-        ?.let(canonicalConverters::stringToCanonicalAbilities)
-    val decodedBody = canonicalBodyPayload
-        .takeIf { it.isNotBlank() && canonicalConverters.isCanonicalBodyPayloadValid(it) }
-        ?.let(canonicalConverters::stringToCanonicalBody)
-    val decodedConditions = canonicalConditionsPayload
-        .takeIf { it.isNotBlank() && canonicalConverters.isCanonicalConditionsPayloadValid(it) }
-        ?.let(canonicalConverters::stringToCanonicalConditions)
-    val decodedModifiers = activeModifiersPayload
-        .takeIf(canonicalConverters::isActiveModifiersPayloadValid)
-        ?.let(canonicalConverters::stringToActiveModifiers)
-        .orEmpty()
-    val decodedItems = canonicalItemsPayload
-        .takeIf(canonicalConverters::isCanonicalItemsPayloadValid)
-        ?.let(canonicalConverters::stringToCanonicalItems)
-        .orEmpty()
-    val decodedItemCatalog = scopedItemCatalogPayload
-        .takeIf(canonicalConverters::isScopedItemCatalogPayloadValid)
-        ?.let(canonicalConverters::stringToScopedItemCatalog)
-        .orEmpty()
-    val decodedProgression = canonicalProgressionPayload
-        .takeIf(canonicalConverters::isProgressionPayloadValid)
-        ?.let(canonicalConverters::stringToCanonicalProgression)
-        ?: com.kinderman.sdo.domain.model.CharacterProgression()
-    val legacyConditionSummaries = conditions.associate { it.id to it.summary }
+private data class DecodedCanonicalState(
+    val abilities: List<Ability>?,
+    val body: BodyState?,
+    val conditions: List<ConditionInstance>?,
+    val modifiers: List<ActiveModifier>,
+    val items: List<com.kinderman.sdo.domain.model.ItemState>,
+    val itemCatalog: List<com.kinderman.sdo.domain.model.ScopedItemDefinition>,
+    val progression: com.kinderman.sdo.domain.model.CharacterProgression,
+)
 
-    return Character(
+private fun CharacterRecord.decodeCanonicalState(): DecodedCanonicalState = DecodedCanonicalState(
+    abilities = canonicalAbilitiesPayload
+        .takeIf { it.isNotBlank() && CharacterPayloadCodec.isCanonicalAbilitiesPayloadValid(it) }
+        ?.let(canonicalConverters::stringToCanonicalAbilities),
+    body = canonicalBodyPayload
+        .takeIf { it.isNotBlank() && CharacterPayloadCodec.isCanonicalBodyPayloadValid(it) }
+        ?.let(extendedConverters::stringToCanonicalBody),
+    conditions = canonicalConditionsPayload
+        .takeIf { it.isNotBlank() && CharacterPayloadCodec.isCanonicalConditionsPayloadValid(it) }
+        ?.let(canonicalConverters::stringToCanonicalConditions),
+    modifiers = activeModifiersPayload
+        .takeIf(CharacterPayloadCodec::isActiveModifiersPayloadValid)
+        ?.let(extendedConverters::stringToActiveModifiers)
+        .orEmpty(),
+    items = canonicalItemsPayload
+        .takeIf(CharacterPayloadCodec::isCanonicalItemsPayloadValid)
+        ?.let(canonicalConverters::stringToCanonicalItems)
+        .orEmpty(),
+    itemCatalog = scopedItemCatalogPayload
+        .takeIf(CharacterPayloadCodec::isScopedItemCatalogPayloadValid)
+        ?.let(CharacterPayloadCodec::stringToScopedItemCatalog)
+        .orEmpty(),
+    progression = canonicalProgressionPayload
+        .takeIf(CharacterPayloadCodec::isProgressionPayloadValid)
+        ?.let(CharacterPayloadCodec::stringToCanonicalProgression)
+        ?: com.kinderman.sdo.domain.model.CharacterProgression(),
+)
+
+private fun CharacterRecord.resolveLegacyBodyRegions(decodedBody: BodyState?): List<BodyRegion> =
+    (decodedBody?.regions?.map { it.toLegacyRegion() } ?: normalizeBodyRegions(bodyRegions)).map { region ->
+        if (canonicalSchemaVersion >= 2) {
+            region
+        } else {
+            region.copy(state = legacyIntegrityForFailures(region.failures, destroyedThreshold = 4))
+        }
+    }
+
+private fun CharacterRecord.resolveLegacyOrgans(decodedBody: BodyState?): List<OrganStatus> =
+    (decodedBody?.organs?.map { it.toLegacyStatus() } ?: organs).map { organ ->
+        if (canonicalSchemaVersion >= 2) {
+            organ
+        } else {
+            organ.copy(state = legacyIntegrityForFailures(organ.failures, destroyedThreshold = 3))
+        }
+    }
+
+private fun legacyIntegrityForFailures(
+    failures: Int,
+    destroyedThreshold: Int,
+): com.kinderman.sdo.domain.model.BodyIntegrity = when {
+    failures >= destroyedThreshold -> com.kinderman.sdo.domain.model.BodyIntegrity.Destroyed
+    failures > 0 -> com.kinderman.sdo.domain.model.BodyIntegrity.Damaged
+    else -> com.kinderman.sdo.domain.model.BodyIntegrity.Intact
+}
+
+private fun CharacterRecord.resolveLegacyConditions(
+    decodedConditions: List<ConditionInstance>?,
+): List<ConditionEffect> {
+    val legacyConditionSummaries = conditions.associate { it.id to it.summary }
+    return decodedConditions?.map { instance ->
+        val legacy = instance.toLegacyEffect()
+        val savedSummary = legacyConditionSummaries[legacy.id]
+        if (!savedSummary.isNullOrBlank()) legacy.copy(summary = savedSummary) else legacy
+    } ?: conditions
+}
+
+private fun CharacterRecord.resolveLegacyAbilities(decodedAbilities: List<Ability>?): List<Ability> =
+    decodedAbilities ?: (
+        powers.mapNotNull { runCatching { it.toCanonicalAbility() }.getOrNull() } +
+            mysticAbilities.mapNotNull { runCatching { it.toCanonicalAbility() }.getOrNull() }
+        )
+
+private fun CharacterRecord.resolveLegacyPersonalNotes(): List<PersonalNote> = personalNotes.ifEmpty {
+    notes.takeIf(String::isNotBlank)?.let { legacyText ->
+        listOf(PersonalNote(id = "legacy-$id", title = "Registro Pessoal 1", text = legacyText))
+    }.orEmpty()
+}
+
+private fun CharacterRecord.resolveLockType(): CharacterLock = if (lockType == "NONE" && isLocked) {
+    CharacterLock.HISTORIAN
+} else {
+    runCatching { CharacterLock.valueOf(lockType) }.getOrDefault(CharacterLock.NONE)
+}
+
+private fun CharacterRecord.resolveInventoryItems(): List<InventoryItem> = inventory.map { item ->
+    if (itemSchemaVersion < com.kinderman.sdo.domain.model.CURRENT_ITEM_DATA_VERSION) {
+        item.copy(dataVersion = minOf(item.dataVersion, itemSchemaVersion))
+    } else {
+        item
+    }
+}
+
+private fun CharacterRecord.buildBaseDomainCharacter(state: DecodedCanonicalState): Character = Character(
     id = id,
     ownerId = ownerId,
     campaignId = normalizeCampaignId(campaignId),
@@ -253,16 +328,15 @@ fun CharacterRecord.toDomain(): Character {
     creationRulesVersion = creationRulesVersion,
     itemSchemaVersion = com.kinderman.sdo.domain.model.CURRENT_ITEM_DATA_VERSION,
     canonicalSchemaVersion = canonicalSchemaVersion,
-    abilities = decodedAbilities
-        ?: (powers.mapNotNull { runCatching { it.toCanonicalAbility() }.getOrNull() } + mysticAbilities.mapNotNull { runCatching { it.toCanonicalAbility() }.getOrNull() }),
-    bodyState = decodedBody
+    abilities = resolveLegacyAbilities(state.abilities),
+    bodyState = state.body
         ?: runCatching { Character(bodyRegions = normalizeBodyRegions(bodyRegions), organs = organs).canonicalBodyState() }.getOrNull(),
-    conditionInstances = decodedConditions
+    conditionInstances = state.conditions
         ?: conditions.mapNotNull { runCatching { it.toCanonicalInstance() }.getOrNull() },
-    activeModifiers = decodedModifiers,
-    itemStates = decodedItems,
-    customItemCatalog = decodedItemCatalog,
-    progression = decodedProgression,
+    activeModifiers = state.modifiers,
+    itemStates = state.items,
+    customItemCatalog = state.itemCatalog,
+    progression = state.progression,
     migrationReviews = runCatching { MigrationReviewCodec.decode(migrationReviewPayload) }.getOrDefault(emptyList()),
     unrecognizedFieldsJson = unrecognizedFieldsJson,
     achievements = AchievementCodec.decode(achievementsPayload),
@@ -278,86 +352,79 @@ fun CharacterRecord.toDomain(): Character {
     energy = energy,
     destiny = destiny,
     exhaustion = exhaustion,
-    corruption = corruption.copy(
-        current = corruption.current.coerceIn(0, 100),
-        maximum = 100,
-    ),
-    attributes = attributes.ifEmpty { defaultAttributes() },
-    protections = protections.ifEmpty { defaultProtections() },
-    protectionAdjustments = resolveProtectionAdjustments(
-        attributes = attributes.ifEmpty { defaultAttributes() },
-        storedProtections = protections.ifEmpty { defaultProtections() },
-        storedAdjustments = protectionAdjustments,
-    ),
-    positiveTraits = positiveTraits.ifEmpty { listOf("") },
-    negativeTraits = negativeTraits.ifEmpty { listOf("") },
-    learnedKnowledges = learnedKnowledges,
-    arcaneKnowledges = arcaneKnowledges,
-    battleTechniques = battleTechniques,
-    pathName = pathName,
-    pathMotto = pathMotto,
-    pathKeywords = pathKeywords.ifEmpty { listOf("", "", "") },
-    pathPillars = pathPillars.ifEmpty { listOf("", "", "") },
-    powers = powers.map(Power::canonicalized),
-    inventory = inventory.map { item ->
-        if (itemSchemaVersion < com.kinderman.sdo.domain.model.CURRENT_ITEM_DATA_VERSION) {
-            item.copy(dataVersion = minOf(item.dataVersion, itemSchemaVersion))
-        } else item
-    },
-    itemCreationDraft = itemCreationDraft,
-    bodyRegions = (decodedBody?.regions?.map { it.toLegacyRegion() } ?: normalizeBodyRegions(bodyRegions)).map { region ->
-        if (canonicalSchemaVersion >= 2) region else region.copy(state = when {
-            region.failures >= 4 -> com.kinderman.sdo.domain.model.BodyIntegrity.Destroyed
-            region.failures > 0 -> com.kinderman.sdo.domain.model.BodyIntegrity.Damaged
-            else -> com.kinderman.sdo.domain.model.BodyIntegrity.Intact
-        })
-    },
-    agilityLimit = agilityLimit,
-    organs = (decodedBody?.organs?.map { it.toLegacyStatus() } ?: organs).map { organ ->
-        if (canonicalSchemaVersion >= 2) organ else organ.copy(state = when {
-            organ.failures >= 3 -> com.kinderman.sdo.domain.model.BodyIntegrity.Destroyed
-            organ.failures > 0 -> com.kinderman.sdo.domain.model.BodyIntegrity.Damaged
-            else -> com.kinderman.sdo.domain.model.BodyIntegrity.Intact
-        })
-    },
-    mysticAbilities = mysticAbilities.map(MysticAbility::canonicalized),
-    conditions = decodedConditions?.map { instance ->
-        val legacy = instance.toLegacyEffect()
-        val savedSummary = legacyConditionSummaries[legacy.id]
-        if (!savedSummary.isNullOrBlank()) legacy.copy(summary = savedSummary) else legacy
-    } ?: conditions,
-    story = story,
-    notes = notes,
-    transports = transports,
-    familiars = familiars,
-    divineAscension = canonicalConverters.stringToDivineAscension(divineAscensionPayload),
-    divineRuntime = canonicalConverters.stringToDivineRuntime(divineRuntimePayload),
-    personalNotes = personalNotes.ifEmpty {
-        notes.takeIf(String::isNotBlank)?.let { legacyText ->
-            listOf(PersonalNote(id = "legacy-$id", title = "Registro Pessoal 1", text = legacyText))
-        }.orEmpty()
-    },
-    lockType = if (lockType == "NONE" && isLocked) {
-        CharacterLock.HISTORIAN
-    } else {
-        runCatching { CharacterLock.valueOf(lockType) }.getOrDefault(CharacterLock.NONE)
-    },
-    lockedBy = lockedBy,
-    lockedAt = lockedAt,
-    updatedAt = updatedAt,
-    lastEditedBy = lastEditedBy,
-    fieldUpdatedAt = fieldUpdatedAt,
-    dirty = dirty,
-    lastSyncedAt = lastSyncedAt,
-    deleted = deleted,
-    appliedDeliveryIds = appliedDeliveryIds,
-    ).withMigratedCreationRules().withRefreshedPresetPowers().withNormalizedInventory().synchronizeItemPowers()
+    corruption = corruption.copy(current = corruption.current.coerceIn(0, 100), maximum = 100),
+)
+
+private fun Character.applyRecordSheetDetails(
+    record: CharacterRecord,
+    state: DecodedCanonicalState,
+): Character {
+    val resolvedAttributes = record.attributes.ifEmpty { defaultAttributes() }
+    val resolvedProtections = record.protections.ifEmpty { defaultProtections() }
+    return copy(
+        attributes = resolvedAttributes,
+        protections = resolvedProtections,
+        protectionAdjustments = resolveProtectionAdjustments(
+            attributes = resolvedAttributes,
+            storedProtections = resolvedProtections,
+            storedAdjustments = record.protectionAdjustments,
+        ),
+        positiveTraits = record.positiveTraits.ifEmpty { listOf("") },
+        negativeTraits = record.negativeTraits.ifEmpty { listOf("") },
+        learnedKnowledges = record.learnedKnowledges,
+        arcaneKnowledges = record.arcaneKnowledges,
+        battleTechniques = record.battleTechniques,
+        pathName = record.pathName,
+        pathMotto = record.pathMotto,
+        pathKeywords = record.pathKeywords.ifEmpty { listOf("", "", "") },
+        pathPillars = record.pathPillars.ifEmpty { listOf("", "", "") },
+        powers = record.powers.map(Power::canonicalized),
+        inventory = record.resolveInventoryItems(),
+        itemCreationDraft = record.itemCreationDraft,
+        bodyRegions = record.resolveLegacyBodyRegions(state.body),
+        agilityLimit = record.agilityLimit,
+        organs = record.resolveLegacyOrgans(state.body),
+        mysticAbilities = record.mysticAbilities.map(MysticAbility::canonicalized),
+        conditions = record.resolveLegacyConditions(state.conditions),
+        story = record.story,
+        notes = record.notes,
+        transports = record.transports,
+        familiars = record.familiars,
+        divineAscension = CharacterPayloadCodec.stringToDivineAscension(record.divineAscensionPayload),
+        divineRuntime = CharacterPayloadCodec.stringToDivineRuntime(record.divineRuntimePayload),
+        personalNotes = record.resolveLegacyPersonalNotes(),
+        lockType = record.resolveLockType(),
+        lockedBy = record.lockedBy,
+        lockedAt = record.lockedAt,
+        updatedAt = record.updatedAt,
+        lastEditedBy = record.lastEditedBy,
+        fieldUpdatedAt = record.fieldUpdatedAt,
+        dirty = record.dirty,
+        lastSyncedAt = record.lastSyncedAt,
+        deleted = record.deleted,
+        appliedDeliveryIds = record.appliedDeliveryIds,
+    )
 }
 
-fun Character.toRecord(): CharacterRecord {
-    if (canonicalSchemaVersion != com.kinderman.sdo.domain.model.CURRENT_CHARACTER_SCHEMA_VERSION) {
-        throw com.kinderman.sdo.domain.model.DomainError.LegacyWriteRejected()
-    }
+fun CharacterRecord.toDomain(): Character {
+    val state = decodeCanonicalState()
+    return buildBaseDomainCharacter(state)
+        .applyRecordSheetDetails(this, state)
+        .withMigratedCreationRules()
+        .withRefreshedPresetPowers()
+        .withNormalizedInventory()
+        .synchronizeItemPowers()
+}
+
+private data class PersistedRecordFlags(
+    val persistedBody: BodyState?,
+    val persistedConditions: List<ConditionInstance>,
+    val canStripBodyRegions: Boolean,
+    val canStripOrgans: Boolean,
+    val canStripConditions: Boolean,
+)
+
+private fun Character.resolvePersistedRecordFlags(): PersistedRecordFlags {
     val persistedBody = bodyStateForPersistence()
     val persistedConditions = conditionsForPersistence()
     val normalizedRegions = normalizeBodyRegions(bodyRegions)
@@ -372,101 +439,123 @@ fun Character.toRecord(): CharacterRecord {
         )
     val canStripConditions = conditions.isEmpty() ||
         persistedConditions.map { it.toLegacyEffect() } == conditions
+    return PersistedRecordFlags(
+        persistedBody = persistedBody,
+        persistedConditions = persistedConditions,
+        canStripBodyRegions = canStripBodyRegions,
+        canStripOrgans = canStripOrgans,
+        canStripConditions = canStripConditions,
+    )
+}
+
+private fun Character.buildBaseRecord(flags: PersistedRecordFlags): CharacterRecord {
+    val (persistedItems, persistedCatalog) = itemsForPersistence()
     return CharacterRecord(
-    id = id,
-    ownerId = ownerId,
-    campaignId = normalizeCampaignId(campaignId),
-    name = name,
-    race = race,
-    subRace = subRace,
-    raceAttribute = raceAttribute,
-    occupation = occupation,
-    age = age,
-    level = level,
-    creationStatus = creationStatus.name,
-    creationStep = creationStep,
-    creationCompletedAt = creationCompletedAt,
-    creationRulesVersion = creationRulesVersion,
-    itemSchemaVersion = itemSchemaVersion,
-    canonicalSchemaVersion = canonicalSchemaVersion,
-    migrationReviewPayload = MigrationReviewCodec.encode(migrationReviews),
-    unrecognizedFieldsJson = unrecognizedFieldsJson,
-    achievementsPayload = AchievementCodec.encode(achievements),
-    canonicalAbilitiesPayload = canonicalConverters.canonicalAbilitiesToString(abilitiesForPersistence()),
-    canonicalBodyPayload = canonicalConverters.canonicalBodyToString(persistedBody).orEmpty(),
-    canonicalConditionsPayload = canonicalConverters.canonicalConditionsToString(persistedConditions),
-    activeModifiersPayload = canonicalConverters.activeModifiersToString(activeModifiers),
-    canonicalItemsPayload = canonicalConverters.canonicalItemsToString(itemsForPersistence().first),
-    scopedItemCatalogPayload = canonicalConverters.scopedItemCatalogToString(itemsForPersistence().second),
-    canonicalProgressionPayload = canonicalConverters.progressionToString(progression),
-    progressionLifeBonus = progressionLifeBonus,
-    progressionSanityBonus = progressionSanityBonus,
-    progressionArcaneBonus = progressionArcaneBonus,
-    progressionEnergyBonus = progressionEnergyBonus,
-    progressionHistory = progressionHistory,
-    money = money,
-    // Maximums are projections of the canonical formulas, never persisted authority.
-    life = life.copy(maximum = 0),
-    sanity = sanity.copy(maximum = 0),
-    arcane = arcane.copy(maximum = 0),
-    energy = energy.copy(maximum = 0),
-    destiny = destiny.copy(maximum = 0),
-    exhaustion = exhaustion,
-    corruption = corruption.copy(
-        current = corruption.current.coerceIn(0, 100),
-        maximum = 100,
-    ),
-    attributes = attributes,
+        id = id,
+        ownerId = ownerId,
+        campaignId = normalizeCampaignId(campaignId),
+        name = name,
+        race = race,
+        subRace = subRace,
+        raceAttribute = raceAttribute,
+        occupation = occupation,
+        age = age,
+        level = level,
+        creationStatus = creationStatus.name,
+        creationStep = creationStep,
+        creationCompletedAt = creationCompletedAt,
+        creationRulesVersion = creationRulesVersion,
+        itemSchemaVersion = itemSchemaVersion,
+        canonicalSchemaVersion = canonicalSchemaVersion,
+        migrationReviewPayload = MigrationReviewCodec.encode(migrationReviews),
+        unrecognizedFieldsJson = unrecognizedFieldsJson,
+        achievementsPayload = AchievementCodec.encode(achievements),
+        canonicalAbilitiesPayload = canonicalConverters.canonicalAbilitiesToString(abilitiesForPersistence()),
+        canonicalBodyPayload = extendedConverters.canonicalBodyToString(flags.persistedBody).orEmpty(),
+        canonicalConditionsPayload = canonicalConverters.canonicalConditionsToString(flags.persistedConditions),
+        activeModifiersPayload = extendedConverters.activeModifiersToString(activeModifiers),
+        canonicalItemsPayload = canonicalConverters.canonicalItemsToString(persistedItems),
+        scopedItemCatalogPayload = CharacterPayloadCodec.scopedItemCatalogToString(persistedCatalog),
+        canonicalProgressionPayload = CharacterPayloadCodec.progressionToString(progression),
+        progressionLifeBonus = progressionLifeBonus,
+        progressionSanityBonus = progressionSanityBonus,
+        progressionArcaneBonus = progressionArcaneBonus,
+        progressionEnergyBonus = progressionEnergyBonus,
+        progressionHistory = progressionHistory,
+        money = money,
+        // Maximums are projections of the canonical formulas, never persisted authority.
+        life = life.copy(maximum = 0),
+        sanity = sanity.copy(maximum = 0),
+        arcane = arcane.copy(maximum = 0),
+        energy = energy.copy(maximum = 0),
+        destiny = destiny.copy(maximum = 0),
+        exhaustion = exhaustion,
+        corruption = corruption.copy(current = corruption.current.coerceIn(0, 100), maximum = 100),
+    )
+}
+
+private fun CharacterRecord.applyCharacterSheetDetails(
+    character: Character,
+    flags: PersistedRecordFlags,
+): CharacterRecord = copy(
+    attributes = character.attributes,
     // Protection totals are derived from attributes, equipment and adjustments on read.
     protections = emptyMap(),
-    protectionAdjustments = protectionAdjustments,
-    positiveTraits = positiveTraits,
-    negativeTraits = negativeTraits,
-    pathName = pathName,
-    pathMotto = pathMotto,
-    powers = powers.map(Power::canonicalized),
-    inventory = withNormalizedInventory().inventory,
-    itemCreationDraft = itemCreationDraft,
-    story = story,
+    protectionAdjustments = character.protectionAdjustments,
+    positiveTraits = character.positiveTraits,
+    negativeTraits = character.negativeTraits,
+    pathName = character.pathName,
+    pathMotto = character.pathMotto,
+    powers = character.powers.map(Power::canonicalized),
+    inventory = character.withNormalizedInventory().inventory,
+    itemCreationDraft = character.itemCreationDraft,
+    story = character.story,
     notes = "",
-    transports = transports,
-    familiars = familiars,
-    divineAscensionPayload = canonicalConverters.divineAscensionToString(divineAscension),
-    divineRuntimePayload = canonicalConverters.divineRuntimeToString(divineRuntime),
-    personalNotes = personalNotes,
-    updatedAt = updatedAt,
-    lastEditedBy = lastEditedBy,
-    fieldUpdatedAt = fieldUpdatedAt,
-    dirty = dirty,
-    lastSyncedAt = lastSyncedAt,
-    height = height,
-    sex = sex,
-    size = size,
-    photoUri = photoUri,
-    learnedKnowledges = learnedKnowledges,
-    arcaneKnowledges = arcaneKnowledges,
-    battleTechniques = battleTechniques,
-    pathKeywords = pathKeywords,
-    pathPillars = pathPillars,
-    bodyRegions = if (canStripBodyRegions) emptyList() else bodyRegions,
-    agilityLimit = agilityLimit,
-    organs = if (canStripOrgans) emptyList() else organs,
-    mysticAbilities = mysticAbilities.map(MysticAbility::canonicalized),
-    conditions = if (canStripConditions) emptyList() else conditions,
-    isLocked = isLocked,
-    lockType = lockType.name,
-    lockedBy = lockedBy,
-    lockedAt = lockedAt,
-    deleted = deleted,
-    appliedDeliveryIds = appliedDeliveryIds,
-    )
+    transports = character.transports,
+    familiars = character.familiars,
+    divineAscensionPayload = CharacterPayloadCodec.divineAscensionToString(character.divineAscension),
+    divineRuntimePayload = CharacterPayloadCodec.divineRuntimeToString(character.divineRuntime),
+    personalNotes = character.personalNotes,
+    updatedAt = character.updatedAt,
+    lastEditedBy = character.lastEditedBy,
+    fieldUpdatedAt = character.fieldUpdatedAt,
+    dirty = character.dirty,
+    lastSyncedAt = character.lastSyncedAt,
+    height = character.height,
+    sex = character.sex,
+    size = character.size,
+    photoUri = character.photoUri,
+    learnedKnowledges = character.learnedKnowledges,
+    arcaneKnowledges = character.arcaneKnowledges,
+    battleTechniques = character.battleTechniques,
+    pathKeywords = character.pathKeywords,
+    pathPillars = character.pathPillars,
+    bodyRegions = if (flags.canStripBodyRegions) emptyList() else character.bodyRegions,
+    agilityLimit = character.agilityLimit,
+    organs = if (flags.canStripOrgans) emptyList() else character.organs,
+    mysticAbilities = character.mysticAbilities.map(MysticAbility::canonicalized),
+    conditions = if (flags.canStripConditions) emptyList() else character.conditions,
+    isLocked = character.isLocked,
+    lockType = character.lockType.name,
+    lockedBy = character.lockedBy,
+    lockedAt = character.lockedAt,
+    deleted = character.deleted,
+    appliedDeliveryIds = character.appliedDeliveryIds,
+)
+
+fun Character.toRecord(): CharacterRecord {
+    if (canonicalSchemaVersion != com.kinderman.sdo.domain.model.CURRENT_CHARACTER_SCHEMA_VERSION) {
+        throw com.kinderman.sdo.domain.model.DomainError.LegacyWriteRejected()
+    }
+    val flags = resolvePersistedRecordFlags()
+    return buildBaseRecord(flags).applyCharacterSheetDetails(this, flags)
 }
 
 fun CharacterRecord.hasRedundantLegacyProjections(): Boolean {
     if (protections.isNotEmpty() || notes.isNotBlank()) return true
     val decodedBody = canonicalBodyPayload
-        .takeIf { it.isNotBlank() && canonicalConverters.isCanonicalBodyPayloadValid(it) }
-        ?.let(canonicalConverters::stringToCanonicalBody)
+        .takeIf { it.isNotBlank() && CharacterPayloadCodec.isCanonicalBodyPayloadValid(it) }
+        ?.let(extendedConverters::stringToCanonicalBody)
     if (decodedBody != null) {
         val normalizedRegions = normalizeBodyRegions(bodyRegions)
         val defaultRegions = normalizeBodyRegions(defaultBodyRegions())
@@ -482,7 +571,7 @@ fun CharacterRecord.hasRedundantLegacyProjections(): Boolean {
         }
     }
     val decodedConditions = canonicalConditionsPayload
-        .takeIf { it.isNotBlank() && canonicalConverters.isCanonicalConditionsPayloadValid(it) }
+        .takeIf { it.isNotBlank() && CharacterPayloadCodec.isCanonicalConditionsPayloadValid(it) }
         ?.let(canonicalConverters::stringToCanonicalConditions)
     if (decodedConditions != null && conditions.isNotEmpty() && decodedConditions.map { it.toLegacyEffect() } == conditions) {
         return true
@@ -511,85 +600,111 @@ fun firestoreCharacterPatch(
     existingDocumentKeys: Set<String> = emptySet(),
     deleteValue: Any? = null,
 ): Map<String, Any?> = buildMap {
-    fun <T> diff(key: String, oldVal: T, newVal: T) {
-        if (oldVal != newVal) put(key, newVal)
-    }
-    diff("ownerId", before.ownerId, after.ownerId)
-    diff("campaignId", before.campaignId, after.campaignId)
-    diff("name", before.name, after.name)
-    diff("race", before.race, after.race)
-    diff("subRace", before.subRace, after.subRace)
-    diff("raceAttribute", before.raceAttribute, after.raceAttribute)
-    diff("occupation", before.occupation, after.occupation)
-    diff("age", before.age, after.age)
-    diff("level", before.level, after.level)
-    diff("creationStatus", before.creationStatus, after.creationStatus)
-    diff("creationStep", before.creationStep, after.creationStep)
-    diff("creationCompletedAt", before.creationCompletedAt, after.creationCompletedAt)
-    diff("creationRulesVersion", before.creationRulesVersion, after.creationRulesVersion)
-    diff("itemSchemaVersion", before.itemSchemaVersion, after.itemSchemaVersion)
-    diff("canonicalSchemaVersion", before.canonicalSchemaVersion, after.canonicalSchemaVersion)
-    diff("migrationReviewPayload", before.migrationReviewPayload, after.migrationReviewPayload)
-    diff("unrecognizedFieldsPayload", before.unrecognizedFieldsJson, after.unrecognizedFieldsJson)
-    diff("achievementsPayload", before.achievementsPayload, after.achievementsPayload)
-    diff("canonicalAbilitiesPayload", before.canonicalAbilitiesPayload, after.canonicalAbilitiesPayload)
-    diff("canonicalBodyPayload", before.canonicalBodyPayload, after.canonicalBodyPayload)
-    diff("canonicalConditionsPayload", before.canonicalConditionsPayload, after.canonicalConditionsPayload)
-    diff("activeModifiersPayload", before.activeModifiersPayload, after.activeModifiersPayload)
-    diff("canonicalItemsPayload", before.canonicalItemsPayload, after.canonicalItemsPayload)
-    diff("scopedItemCatalogPayload", before.scopedItemCatalogPayload, after.scopedItemCatalogPayload)
-    diff("canonicalProgressionPayload", before.canonicalProgressionPayload, after.canonicalProgressionPayload)
-    diff("progressionLifeBonus", before.progressionLifeBonus, after.progressionLifeBonus)
-    diff("progressionSanityBonus", before.progressionSanityBonus, after.progressionSanityBonus)
-    diff("progressionArcaneBonus", before.progressionArcaneBonus, after.progressionArcaneBonus)
-    diff("progressionEnergyBonus", before.progressionEnergyBonus, after.progressionEnergyBonus)
-    diff("progressionHistory", before.progressionHistory, after.progressionHistory)
-    diff("money", before.money, after.money)
-    diff("life", before.life, after.life)
-    diff("sanity", before.sanity, after.sanity)
-    diff("arcane", before.arcane, after.arcane)
-    diff("energy", before.energy, after.energy)
-    diff("destiny", before.destiny, after.destiny)
-    diff("exhaustion", before.exhaustion, after.exhaustion)
-    diff("corruption", before.corruption, after.corruption)
-    diff("attributes", before.attributes, after.attributes)
-    diff("protectionAdjustments", before.protectionAdjustments, after.protectionAdjustments)
-    diff("positiveTraits", before.positiveTraits, after.positiveTraits)
-    diff("negativeTraits", before.negativeTraits, after.negativeTraits)
-    diff("pathName", before.pathName, after.pathName)
-    diff("pathMotto", before.pathMotto, after.pathMotto)
-    diff("powers", before.powers, after.powers)
-    diff("inventory", before.inventory, after.inventory)
-    diff("itemCreationDraft", before.itemCreationDraft, after.itemCreationDraft)
-    diff("story", before.story, after.story)
-    diff("transports", before.transports, after.transports)
-    diff("familiars", before.familiars, after.familiars)
-    diff("personalNotes", before.personalNotes, after.personalNotes)
-    diff("updatedAt", before.updatedAt, after.updatedAt)
-    diff("lastEditedBy", before.lastEditedBy, after.lastEditedBy)
-    diff("fieldUpdatedAt", before.fieldUpdatedAt, after.fieldUpdatedAt)
-    diff("height", before.height, after.height)
-    diff("sex", before.sex, after.sex)
-    diff("size", before.size, after.size)
-    diff("photoUri", before.photoUri, after.photoUri)
-    diff("learnedKnowledges", before.learnedKnowledges, after.learnedKnowledges)
-    diff("arcaneKnowledges", before.arcaneKnowledges, after.arcaneKnowledges)
-    diff("battleTechniques", before.battleTechniques, after.battleTechniques)
-    diff("pathKeywords", before.pathKeywords, after.pathKeywords)
-    diff("pathPillars", before.pathPillars, after.pathPillars)
-    diff("containerCapacity", before.containerCapacity, after.containerCapacity)
-    diff("agilityLimit", before.agilityLimit, after.agilityLimit)
-    diff("mysticAbilities", before.mysticAbilities, after.mysticAbilities)
-    diff("isLocked", before.isLocked, after.isLocked)
-    diff("lockType", before.lockType, after.lockType)
-    diff("lockedBy", before.lockedBy, after.lockedBy)
-    diff("lockedAt", before.lockedAt, after.lockedAt)
-    diff("deleted", before.deleted, after.deleted)
-    diff("appliedDeliveryIds", before.appliedDeliveryIds, after.appliedDeliveryIds)
+    diffIdentityAndCanonicalFields(before, after)
+    diffStatsAndSheetFields(before, after)
+    diffLegacyFields(before, after, existingDocumentKeys, deleteValue)
+}
 
+private fun <T> MutableMap<String, Any?>.putDiff(key: String, oldVal: T, newVal: T) {
+    if (oldVal != newVal) put(key, newVal)
+}
+
+private fun MutableMap<String, Any?>.diffIdentityAndCanonicalFields(
+    before: CharacterRecord,
+    after: CharacterRecord,
+) {
+    putDiff("ownerId", before.ownerId, after.ownerId)
+    putDiff("campaignId", before.campaignId, after.campaignId)
+    putDiff("name", before.name, after.name)
+    putDiff("race", before.race, after.race)
+    putDiff("subRace", before.subRace, after.subRace)
+    putDiff("raceAttribute", before.raceAttribute, after.raceAttribute)
+    putDiff("occupation", before.occupation, after.occupation)
+    putDiff("age", before.age, after.age)
+    putDiff("level", before.level, after.level)
+    putDiff("creationStatus", before.creationStatus, after.creationStatus)
+    putDiff("creationStep", before.creationStep, after.creationStep)
+    putDiff("creationCompletedAt", before.creationCompletedAt, after.creationCompletedAt)
+    putDiff("creationRulesVersion", before.creationRulesVersion, after.creationRulesVersion)
+    putDiff("itemSchemaVersion", before.itemSchemaVersion, after.itemSchemaVersion)
+    putDiff("canonicalSchemaVersion", before.canonicalSchemaVersion, after.canonicalSchemaVersion)
+    putDiff("migrationReviewPayload", before.migrationReviewPayload, after.migrationReviewPayload)
+    putDiff("unrecognizedFieldsPayload", before.unrecognizedFieldsJson, after.unrecognizedFieldsJson)
+    putDiff("achievementsPayload", before.achievementsPayload, after.achievementsPayload)
+    putDiff("canonicalAbilitiesPayload", before.canonicalAbilitiesPayload, after.canonicalAbilitiesPayload)
+    putDiff("canonicalBodyPayload", before.canonicalBodyPayload, after.canonicalBodyPayload)
+    putDiff("canonicalConditionsPayload", before.canonicalConditionsPayload, after.canonicalConditionsPayload)
+    putDiff("activeModifiersPayload", before.activeModifiersPayload, after.activeModifiersPayload)
+    putDiff("canonicalItemsPayload", before.canonicalItemsPayload, after.canonicalItemsPayload)
+    putDiff("scopedItemCatalogPayload", before.scopedItemCatalogPayload, after.scopedItemCatalogPayload)
+    putDiff("canonicalProgressionPayload", before.canonicalProgressionPayload, after.canonicalProgressionPayload)
+    putDiff("progressionLifeBonus", before.progressionLifeBonus, after.progressionLifeBonus)
+    putDiff("progressionSanityBonus", before.progressionSanityBonus, after.progressionSanityBonus)
+    putDiff("progressionArcaneBonus", before.progressionArcaneBonus, after.progressionArcaneBonus)
+    putDiff("progressionEnergyBonus", before.progressionEnergyBonus, after.progressionEnergyBonus)
+    putDiff("progressionHistory", before.progressionHistory, after.progressionHistory)
+    putDiff("money", before.money, after.money)
+    putDiff("life", before.life, after.life)
+    putDiff("sanity", before.sanity, after.sanity)
+    putDiff("arcane", before.arcane, after.arcane)
+    putDiff("energy", before.energy, after.energy)
+    putDiff("destiny", before.destiny, after.destiny)
+    putDiff("exhaustion", before.exhaustion, after.exhaustion)
+    putDiff("corruption", before.corruption, after.corruption)
+}
+
+private fun MutableMap<String, Any?>.diffStatsAndSheetFields(
+    before: CharacterRecord,
+    after: CharacterRecord,
+) {
+    putDiff("attributes", before.attributes, after.attributes)
+    putDiff("protectionAdjustments", before.protectionAdjustments, after.protectionAdjustments)
+    putDiff("positiveTraits", before.positiveTraits, after.positiveTraits)
+    putDiff("negativeTraits", before.negativeTraits, after.negativeTraits)
+    putDiff("pathName", before.pathName, after.pathName)
+    putDiff("pathMotto", before.pathMotto, after.pathMotto)
+    putDiff("powers", before.powers, after.powers)
+    putDiff("inventory", before.inventory, after.inventory)
+    putDiff("itemCreationDraft", before.itemCreationDraft, after.itemCreationDraft)
+    putDiff("story", before.story, after.story)
+    putDiff("transports", before.transports, after.transports)
+    putDiff("familiars", before.familiars, after.familiars)
+    putDiff("personalNotes", before.personalNotes, after.personalNotes)
+    putDiff("updatedAt", before.updatedAt, after.updatedAt)
+    putDiff("lastEditedBy", before.lastEditedBy, after.lastEditedBy)
+    putDiff("fieldUpdatedAt", before.fieldUpdatedAt, after.fieldUpdatedAt)
+    putDiff("height", before.height, after.height)
+    putDiff("sex", before.sex, after.sex)
+    putDiff("size", before.size, after.size)
+    putDiff("photoUri", before.photoUri, after.photoUri)
+    putDiff("learnedKnowledges", before.learnedKnowledges, after.learnedKnowledges)
+    putDiff("arcaneKnowledges", before.arcaneKnowledges, after.arcaneKnowledges)
+    putDiff("battleTechniques", before.battleTechniques, after.battleTechniques)
+    putDiff("pathKeywords", before.pathKeywords, after.pathKeywords)
+    putDiff("pathPillars", before.pathPillars, after.pathPillars)
+    putDiff("containerCapacity", before.containerCapacity, after.containerCapacity)
+    putDiff("agilityLimit", before.agilityLimit, after.agilityLimit)
+    putDiff("mysticAbilities", before.mysticAbilities, after.mysticAbilities)
+    putDiff("isLocked", before.isLocked, after.isLocked)
+    putDiff("lockType", before.lockType, after.lockType)
+    putDiff("lockedBy", before.lockedBy, after.lockedBy)
+    putDiff("lockedAt", before.lockedAt, after.lockedAt)
+    putDiff("deleted", before.deleted, after.deleted)
+    putDiff("appliedDeliveryIds", before.appliedDeliveryIds, after.appliedDeliveryIds)
+}
+
+private fun MutableMap<String, Any?>.diffLegacyFields(
+    before: CharacterRecord,
+    after: CharacterRecord,
+    existingDocumentKeys: Set<String>,
+    deleteValue: Any?,
+) {
     fun diffLegacy(key: String, isEmpty: Boolean, oldVal: Any?, newVal: Any?) {
-        if (isEmpty && key in existingDocumentKeys && deleteValue != null) put(key, deleteValue)
-        else if (oldVal != newVal) put(key, newVal)
+        if (isEmpty && key in existingDocumentKeys && deleteValue != null) {
+            put(key, deleteValue)
+        } else if (oldVal != newVal) {
+            put(key, newVal)
+        }
     }
     diffLegacy("protections", after.protections.isEmpty(), before.protections, after.protections)
     diffLegacy("notes", after.notes.isBlank(), before.notes, after.notes)

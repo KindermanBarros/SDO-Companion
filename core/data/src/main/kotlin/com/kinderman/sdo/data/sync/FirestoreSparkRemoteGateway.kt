@@ -1,117 +1,31 @@
 package com.kinderman.sdo.data.sync
 
-import android.content.Context
-import android.util.Log
-import androidx.room.withTransaction
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.google.firebase.Firebase
-import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.firestore
-import com.google.gson.GsonBuilder
-import com.google.gson.JsonElement
-import com.google.gson.JsonParser
-import com.google.gson.reflect.TypeToken
-import com.kinderman.sdo.data.local.AccountSheetRecord
-import com.kinderman.sdo.data.local.AppDatabase
-import com.kinderman.sdo.data.local.CampaignMemberRecord
-import com.kinderman.sdo.data.local.CampaignRecord
-import com.kinderman.sdo.data.local.CharacterConverters
-import com.kinderman.sdo.data.local.CharacterRecord
-import com.kinderman.sdo.data.local.SessionOperationRecord
-import com.kinderman.sdo.data.local.SheetConflictRecord
-import com.kinderman.sdo.data.local.SheetIntentRecord
-import com.kinderman.sdo.data.local.SheetOutboxRecord
-import com.kinderman.sdo.data.local.SheetRouteRecord
-import com.kinderman.sdo.data.local.normalizedForSparkV2
-import com.kinderman.sdo.data.local.toDomain
-import com.kinderman.sdo.data.local.toRecord
 import com.kinderman.sdo.data.repository.FirestoreCollections
-import com.kinderman.sdo.domain.model.Ability
-import com.kinderman.sdo.domain.model.AccountSheetSnapshot
-import com.kinderman.sdo.domain.model.AttributeValue
-import com.kinderman.sdo.domain.model.CampaignMemberState
-import com.kinderman.sdo.domain.model.CampaignRole
 import com.kinderman.sdo.domain.model.CampaignState
-import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterLock
-import com.kinderman.sdo.domain.model.ConditionEffect
-import com.kinderman.sdo.domain.model.ConditionInstance
-import com.kinderman.sdo.domain.model.ConflictResolutionStatus
-import com.kinderman.sdo.domain.model.CURRENT_CHARACTER_SCHEMA_VERSION
-import com.kinderman.sdo.domain.model.DomainError
-import com.kinderman.sdo.domain.model.IdempotencyMatchResult
-import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.OperationReceipt
-import com.kinderman.sdo.domain.model.OperationType
-import com.kinderman.sdo.domain.model.ProgressionRecord
-import com.kinderman.sdo.domain.model.ResourceValue
-import com.kinderman.sdo.domain.model.SessionCommand
-import com.kinderman.sdo.domain.model.SessionOperationType
-import com.kinderman.sdo.domain.model.SessionResource
 import com.kinderman.sdo.domain.model.SheetConflictItem
-import com.kinderman.sdo.domain.model.SheetIntent
-import com.kinderman.sdo.domain.model.SheetIntentStatus
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
-import com.kinderman.sdo.domain.model.SheetSyncStatus
 import com.kinderman.sdo.domain.model.SparkTargetSpec
-import com.kinderman.sdo.domain.model.SpecialKnowledge
-import com.kinderman.sdo.domain.model.TargetKind
-import com.kinderman.sdo.domain.model.TargetOp
-import com.kinderman.sdo.domain.model.UserProfile
-import com.kinderman.sdo.domain.model.UserSession
-import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
-import com.kinderman.sdo.domain.model.applyCharacterEditKeys
-import com.kinderman.sdo.domain.model.applyPendingIntentsOnConfirmed
-import com.kinderman.sdo.domain.model.applySessionCommand
-import com.kinderman.sdo.domain.model.buildConflictResolutionIntent
-import com.kinderman.sdo.domain.model.characterEditKeys
-import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
-import com.kinderman.sdo.domain.model.decodeWireElementId
-import com.kinderman.sdo.domain.model.normalizeCampaignId
-import com.kinderman.sdo.domain.model.resourceMaximum
-import com.kinderman.sdo.domain.model.resourceValue
-import com.kinderman.sdo.domain.model.toSyncStatus
-import com.kinderman.sdo.domain.model.validateAtomicSparkActionBudget
-import com.kinderman.sdo.domain.policy.CharacterAccessPolicy
 import com.kinderman.sdo.domain.repository.RemoteSyncEvent
-import java.util.Date
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
-import kotlinx.serialization.json.Json
-
 
 class FirestoreSparkRemoteGateway(
     private val firestoreProvider: () -> FirebaseFirestore = { Firebase.firestore },
@@ -125,25 +39,47 @@ class FirestoreSparkRemoteGateway(
                 block(FirestoreTransactionContext(store, tx, clock))
             }.await()
         } catch (error: FirebaseFirestoreException) {
-            when (error.code) {
-                FirebaseFirestoreException.Code.PERMISSION_DENIED,
-                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
-                    throw SparkPermissionDeniedException(error.message ?: "PermissÃ£o negada.", error)
-                FirebaseFirestoreException.Code.UNAVAILABLE,
-                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
-                FirebaseFirestoreException.Code.ABORTED,
-                FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
-                    throw SparkTransientNetworkException(error.message ?: "Falha temporÃ¡ria de rede.", error)
-                else -> throw error
-            }
+            throw mapTransactionError(error)
         }
+    }
+
+    private fun mapTransactionError(error: FirebaseFirestoreException): Throwable = when (error.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED,
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+            SparkPermissionDeniedException(error.message ?: "PermissÃ£o negada.", error)
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+        FirebaseFirestoreException.Code.ABORTED,
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
+            SparkTransientNetworkException(error.message ?: "Falha temporÃ¡ria de rede.", error)
+        else -> error
     }
 
     override suspend fun fetchSheetDocuments(sheetId: String): SparkSheetDocuments? {
         if (sheetId.isBlank()) return null
-        val store = firestoreProvider()
-        val charRef = store.collection(FirestoreCollections.CHARACTERS).document(sheetId)
-        val rootSnap = try {
+        val charRef = firestoreProvider().collection(FirestoreCollections.CHARACTERS).document(sheetId)
+        val rootSnap = fetchRootSnapshotOrNull(charRef) ?: return null
+        val rootData = normalizeFirestoreMap(rootSnap.data.orEmpty())
+        val protocolVersion = (rootData["protocolVersion"] as? Number)?.toInt() ?: 0
+        if (protocolVersion < SparkWireCodec.PROTOCOL_VERSION) {
+            return LegacyFirestoreNormalizer.normalizeToSparkDocuments(sheetId, rootData)
+        }
+        val (fieldsSnap, itemsSnap, avatarSnap) = fetchSheetSubcollections(charRef)
+        val fields = fieldsSnap.documents.associateTo(linkedMapOf()) { doc ->
+            doc.id to normalizeFirestoreMap(doc.data.orEmpty())
+        }
+        val items = fetchItemBundles(itemsSnap)
+        val mediaAvatar = avatarSnap?.takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
+        return SparkSheetDocuments(
+            root = rootData,
+            fields = fields,
+            items = items,
+            mediaAvatar = mediaAvatar,
+        )
+    }
+
+    private suspend fun fetchRootSnapshotOrNull(charRef: DocumentReference): DocumentSnapshot? {
+        val snapshot = try {
             charRef.get().await()
         } catch (error: FirebaseFirestoreException) {
             if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
@@ -153,32 +89,26 @@ class FirestoreSparkRemoteGateway(
             }
             throw error
         }
-        if (!rootSnap.exists()) return null
-        val rootData = normalizeFirestoreMap(rootSnap.data.orEmpty())
-        val protocolVersion = (rootData["protocolVersion"] as? Number)?.toInt() ?: 0
-        if (protocolVersion < SparkWireCodec.PROTOCOL_VERSION) {
-            return LegacyFirestoreNormalizer.normalizeToSparkDocuments(sheetId, rootData)
-        }
-        val (fieldsSnap, itemsSnap, avatarSnap) = coroutineScope {
-            val fieldsJob = async { charRef.collection(FirestoreCollections.CHARACTER_FIELDS).get().await() }
-            val itemsJob = async { charRef.collection(FirestoreCollections.CHARACTER_ITEMS).get().await() }
-            val avatarJob = async {
-                runCatching {
-                    charRef.collection(FirestoreCollections.CHARACTER_MEDIA)
-                        .document(FirestoreCollections.AVATAR_DOCUMENT)
-                        .get()
-                        .await()
-                }.getOrNull()
-            }
-            Triple(fieldsJob.await(), itemsJob.await(), avatarJob.await())
-        }
+        return snapshot.takeIf { it.exists() }
+    }
 
-        val fields = linkedMapOf<String, Map<String, Any?>>()
-        fieldsSnap.documents.forEach { doc ->
-            fields[doc.id] = normalizeFirestoreMap(doc.data.orEmpty())
+    private suspend fun fetchSheetSubcollections(
+        charRef: DocumentReference,
+    ): Triple<QuerySnapshot, QuerySnapshot, DocumentSnapshot?> = coroutineScope {
+        val fieldsJob = async { charRef.collection(FirestoreCollections.CHARACTER_FIELDS).get().await() }
+        val itemsJob = async { charRef.collection(FirestoreCollections.CHARACTER_ITEMS).get().await() }
+        val avatarJob = async {
+            runCatching {
+                charRef.collection(FirestoreCollections.CHARACTER_MEDIA)
+                    .document(FirestoreCollections.AVATAR_DOCUMENT)
+                    .get()
+                    .await()
+            }.getOrNull()
         }
+        Triple(fieldsJob.await(), itemsJob.await(), avatarJob.await())
+    }
 
-        val items = linkedMapOf<String, SparkItemBundle>()
+    private suspend fun fetchItemBundles(itemsSnap: QuerySnapshot): Map<String, SparkItemBundle> {
         val itemFieldMaps = coroutineScope {
             itemsSnap.documents.map { itemDoc ->
                 async {
@@ -187,25 +117,14 @@ class FirestoreSparkRemoteGateway(
                         .collection(FirestoreCollections.CHARACTER_FIELDS)
                         .get()
                         .await()
-                    val itemFields = linkedMapOf<String, Map<String, Any?>>()
-                    itemFieldsSnap.documents.forEach { f ->
-                        itemFields[f.id] = normalizeFirestoreMap(f.data.orEmpty())
+                    val itemFields = itemFieldsSnap.documents.associateTo(linkedMapOf()) { fieldDoc ->
+                        fieldDoc.id to normalizeFirestoreMap(fieldDoc.data.orEmpty())
                     }
                     itemDoc.id to SparkItemBundle(document = itemData, fields = itemFields)
                 }
             }.awaitAll()
         }
-        itemFieldMaps.forEach { (itemId, bundle) ->
-            items[itemId] = bundle
-        }
-
-        val mediaAvatar = avatarSnap?.takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
-        return SparkSheetDocuments(
-            root = rootData,
-            fields = fields,
-            items = items,
-            mediaAvatar = mediaAvatar,
-        )
+        return itemFieldMaps.toMap(linkedMapOf())
     }
 
     private suspend fun pagedSheetIds(query: Query): Set<String> {
@@ -225,7 +144,7 @@ class FirestoreSparkRemoteGateway(
         ownedActiveCampaignIds: Set<String>,
         isAdmin: Boolean,
     ): Set<String> {
-        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID) return emptySet()
+        if (isInactiveAccount(uid)) return emptySet()
         val store = firestoreProvider()
         val characters = store.collection(FirestoreCollections.CHARACTERS)
         if (isAdmin) {
@@ -318,12 +237,8 @@ class FirestoreSparkRemoteGateway(
         ownPresenceId: String,
         ownUid: String,
     ): Flow<Map<String, String>> = callbackFlow {
-        if (sheetId.isBlank() || ownUid.isBlank() || ownUid == DEMO_ACCOUNT_ID) {
-            trySend(emptyMap())
-            awaitClose {}
-            return@callbackFlow
-        }
-        val store = runCatching { firestoreProvider() }.getOrNull() ?: run {
+        val store = resolveObserverStore(sheetId, ownUid)
+        if (store == null) {
             trySend(emptyMap())
             awaitClose {}
             return@callbackFlow
@@ -332,26 +247,46 @@ class FirestoreSparkRemoteGateway(
             .document(sheetId)
             .collection(FirestoreCollections.CHARACTER_PRESENCE)
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) {
-                    trySend(emptyMap())
-                    return@addSnapshotListener
-                }
-                val now = clock.nowMillis()
-                val active = linkedMapOf<String, String>()
-                snapshot.documents.forEach { doc ->
-                    if (doc.id == ownPresenceId) return@forEach
-                    val expiresAtMs = doc.getTimestamp("expiresAt")?.toDate()?.time
-                        ?: doc.getLong("expiresAt")
-                        ?: 0L
-                    if (expiresAtMs <= now) return@forEach
-                    val fieldKey = doc.getString("fieldKey").orEmpty()
-                    if (fieldKey.isBlank()) return@forEach
-                    val uid = doc.getString("uid").orEmpty()
-                    active[fieldKey] = if (uid == ownUid) "Outro dispositivo" else "Outro participante"
+                val active = if (error != null || snapshot == null) {
+                    emptyMap()
+                } else {
+                    extractActivePresence(snapshot.documents, ownPresenceId, ownUid)
                 }
                 trySend(active)
             }
         awaitClose { registration.remove() }
+    }
+
+    private fun extractActivePresence(
+        documents: List<DocumentSnapshot>,
+        ownPresenceId: String,
+        ownUid: String,
+    ): Map<String, String> {
+        val now = clock.nowMillis()
+        val active = linkedMapOf<String, String>()
+        documents.forEach { doc ->
+            resolvePresenceEntry(doc, ownPresenceId, ownUid, now)?.let { (fieldKey, label) ->
+                active[fieldKey] = label
+            }
+        }
+        return active
+    }
+
+    private fun resolvePresenceEntry(
+        doc: DocumentSnapshot,
+        ownPresenceId: String,
+        ownUid: String,
+        now: Long,
+    ): Pair<String, String>? {
+        if (doc.id == ownPresenceId) return null
+        val expiresAtMs = doc.getTimestamp("expiresAt")?.toDate()?.time
+            ?: doc.getLong("expiresAt")
+            ?: 0L
+        if (expiresAtMs <= now) return null
+        val fieldKey = doc.getString("fieldKey").orEmpty()
+        if (fieldKey.isBlank()) return null
+        val label = if (doc.getString("uid").orEmpty() == ownUid) "Outro dispositivo" else "Outro participante"
+        return fieldKey to label
     }
 
     override fun observeRemoteChanges(
@@ -360,102 +295,130 @@ class FirestoreSparkRemoteGateway(
         isAdmin: Boolean,
         isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent> = callbackFlow {
-        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID) {
+        val store = if (isInactiveAccount(uid)) null else resolveFirestoreOrNull()
+        if (store == null) {
             awaitClose {}
             return@callbackFlow
         }
-        val store = runCatching { firestoreProvider() }.getOrNull() ?: run {
-            awaitClose {}
-            return@callbackFlow
-        }
-        val registrations = mutableListOf<ListenerRegistration>()
-
+        val campaignIds = ownedActiveCampaignIds.filter(String::isNotBlank).distinct()
         // Dashboard listeners are bounded, root-level only. Per-sheet receipt listeners are attached
         // exclusively for OPEN sheets through [observeSheetReceipts].
-        fun listenCharactersQuery(query: Query) {
-            val initialized = AtomicBoolean(false)
-            registrations += query.limit(ROOT_QUERY_LIMIT).addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) {
-                    initialized.compareAndSet(false, true)
-                    return@addSnapshotListener
-                }
-                if (!initialized.compareAndSet(false, true)) {
-                    val changedIds = snapshot.documentChanges
-                        .filterNot { change ->
-                            val lastOpId = change.document.getString("lastOperationId")
-                            !lastOpId.isNullOrBlank() && isLocalOperation(lastOpId)
-                        }
-                        .mapTo(linkedSetOf()) { it.document.id }
-                    if (changedIds.isNotEmpty()) {
-                        trySend(
-                            RemoteSyncEvent(
-                                fromCloud = true,
-                                characterIds = changedIds,
-                                fullSync = false,
-                            ),
-                        )
-                    }
-                }
-            }
+        val registrations = buildList {
+            addAll(attachCharacterListeners(store, uid, campaignIds, isAdmin, isLocalOperation))
+            addAll(attachCampaignAndAccountListeners(store, uid, campaignIds))
         }
-
-        fun listenCollection(query: Query) {
-            val initialized = AtomicBoolean(false)
-            registrations += query.addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) {
-                    initialized.compareAndSet(false, true)
-                    return@addSnapshotListener
-                }
-                if (!initialized.compareAndSet(false, true) && snapshot.documentChanges.isNotEmpty()) {
-                    trySend(RemoteSyncEvent(fromCloud = true, fullSync = true))
-                }
-            }
-        }
-
-        val characters = store.collection(FirestoreCollections.CHARACTERS)
-        if (isAdmin) {
-            listenCharactersQuery(characters.orderBy("updatedAt", Query.Direction.DESCENDING))
-        } else {
-            // Strict Spark v2 ACL: listen ONLY to own sheets + active campaigns owned as GM.
-            listenCharactersQuery(characters.whereEqualTo("ownerId", uid))
-            ownedActiveCampaignIds.filter(String::isNotBlank).distinct().forEach { campaignId ->
-                listenCharactersQuery(characters.whereEqualTo("campaignId", campaignId))
-            }
-        }
-        ownedActiveCampaignIds.filter(String::isNotBlank).distinct().forEach { campaignId ->
-            listenCollection(store.collection(FirestoreCollections.CAMPAIGN_LIBRARY).whereEqualTo("campaignId", campaignId))
-            listenCollection(store.collection(FirestoreCollections.CAMPAIGN_AUDIT).whereEqualTo("campaignId", campaignId))
-        }
-        listenCollection(
-            store.collectionGroup(FirestoreCollections.CAMPAIGN_MEMBERS_SUBCOLLECTION)
-                .whereEqualTo("userId", uid),
-        )
-        listenCollection(
-            store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES)
-                .whereEqualTo("recipientId", uid),
-        )
-
         awaitClose {
             registrations.forEach(ListenerRegistration::remove)
         }
     }
 
+    private fun ProducerScope<RemoteSyncEvent>.attachCharacterListeners(
+        store: FirebaseFirestore,
+        uid: String,
+        campaignIds: List<String>,
+        isAdmin: Boolean,
+        isLocalOperation: (String) -> Boolean,
+    ): List<ListenerRegistration> {
+        val characters = store.collection(FirestoreCollections.CHARACTERS)
+        if (isAdmin) {
+            return listOf(
+                attachCharactersQuery(
+                    characters.orderBy("updatedAt", Query.Direction.DESCENDING),
+                    isLocalOperation,
+                ),
+            )
+        }
+        // Strict Spark v2 ACL: listen ONLY to own sheets + active campaigns owned as GM.
+        return buildList {
+            add(attachCharactersQuery(characters.whereEqualTo("ownerId", uid), isLocalOperation))
+            campaignIds.forEach { campaignId ->
+                add(attachCharactersQuery(characters.whereEqualTo("campaignId", campaignId), isLocalOperation))
+            }
+        }
+    }
+
+    private fun ProducerScope<RemoteSyncEvent>.attachCampaignAndAccountListeners(
+        store: FirebaseFirestore,
+        uid: String,
+        campaignIds: List<String>,
+    ): List<ListenerRegistration> = buildList {
+        campaignIds.forEach { campaignId ->
+            add(
+                attachCollectionListener(
+                    store.collection(FirestoreCollections.CAMPAIGN_LIBRARY).whereEqualTo("campaignId", campaignId),
+                ),
+            )
+            add(
+                attachCollectionListener(
+                    store.collection(FirestoreCollections.CAMPAIGN_AUDIT).whereEqualTo("campaignId", campaignId),
+                ),
+            )
+        }
+        add(
+            attachCollectionListener(
+                store.collectionGroup(FirestoreCollections.CAMPAIGN_MEMBERS_SUBCOLLECTION)
+                    .whereEqualTo("userId", uid),
+            ),
+        )
+        add(
+            attachCollectionListener(
+                store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES)
+                    .whereEqualTo("recipientId", uid),
+            ),
+        )
+    }
+
+    private fun ProducerScope<RemoteSyncEvent>.attachCharactersQuery(
+        query: Query,
+        isLocalOperation: (String) -> Boolean,
+    ): ListenerRegistration {
+        val initialized = AtomicBoolean(false)
+        return query.limit(ROOT_QUERY_LIMIT).addSnapshotListener { snapshot, error ->
+            if (!isServerSnapshotUpdate(snapshot, error, initialized)) return@addSnapshotListener
+            val changedIds = extractRemoteChangedIds(requireNotNull(snapshot), isLocalOperation)
+            if (changedIds.isNotEmpty()) {
+                trySend(RemoteSyncEvent(fromCloud = true, characterIds = changedIds, fullSync = false))
+            }
+        }
+    }
+
+    private fun extractRemoteChangedIds(
+        snapshot: QuerySnapshot,
+        isLocalOperation: (String) -> Boolean,
+    ): Set<String> = snapshot.documentChanges
+        .filterNot { change ->
+            val lastOpId = change.document.getString("lastOperationId")
+            !lastOpId.isNullOrBlank() && isLocalOperation(lastOpId)
+        }
+        .mapTo(linkedSetOf()) { it.document.id }
+
+    private fun ProducerScope<RemoteSyncEvent>.attachCollectionListener(query: Query): ListenerRegistration {
+        val initialized = AtomicBoolean(false)
+        return query.addSnapshotListener { snapshot, error ->
+            if (!isServerSnapshotUpdate(snapshot, error, initialized)) return@addSnapshotListener
+            if (requireNotNull(snapshot).documentChanges.isNotEmpty()) {
+                trySend(RemoteSyncEvent(fromCloud = true, fullSync = true))
+            }
+        }
+    }
+
+    private fun isServerSnapshotUpdate(
+        snapshot: QuerySnapshot?,
+        error: FirebaseFirestoreException?,
+        initialized: AtomicBoolean,
+    ): Boolean {
+        if (error != null || snapshot == null) return false
+        if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) {
+            initialized.compareAndSet(false, true)
+            return false
+        }
+        return !initialized.compareAndSet(false, true)
+    }
+
     override suspend fun fetchSheetHead(sheetId: String): SparkSheetHead? {
         if (sheetId.isBlank()) return null
         val charRef = firestoreProvider().collection(FirestoreCollections.CHARACTERS).document(sheetId)
-        val root = try {
-            charRef.get().await()
-        } catch (error: FirebaseFirestoreException) {
-            if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
-                error.code == FirebaseFirestoreException.Code.NOT_FOUND
-            ) {
-                return null
-            }
-            throw error
-        }
-        if (!root.exists()) return null
+        val root = fetchRootSnapshotOrNull(charRef) ?: return null
         val latest = charRef.collection(FirestoreCollections.CHARACTER_OPERATIONS)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(1)
@@ -477,8 +440,8 @@ class FirestoreSparkRemoteGateway(
         ownUid: String,
         isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent> = callbackFlow {
-        val store = runCatching { firestoreProvider() }.getOrNull()
-        if (store == null || sheetId.isBlank() || ownUid.isBlank() || ownUid == DEMO_ACCOUNT_ID) {
+        val store = resolveObserverStore(sheetId, ownUid)
+        if (store == null) {
             awaitClose {}
             return@callbackFlow
         }
@@ -489,19 +452,23 @@ class FirestoreSparkRemoteGateway(
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(1)
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) {
-                    initialized.compareAndSet(false, true)
-                    return@addSnapshotListener
-                }
-                if (!initialized.compareAndSet(false, true) &&
-                    snapshot.documentChanges.any { !isLocalOperation(it.document.id) }
-                ) {
+                if (!isServerSnapshotUpdate(snapshot, error, initialized)) return@addSnapshotListener
+                val hasRemoteChange = requireNotNull(snapshot).documentChanges.any { !isLocalOperation(it.document.id) }
+                if (hasRemoteChange) {
                     trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
                 }
             }
         awaitClose { registration.remove() }
     }
+
+    private fun resolveObserverStore(sheetId: String, ownUid: String): FirebaseFirestore? {
+        if (sheetId.isBlank() || isInactiveAccount(ownUid)) return null
+        return resolveFirestoreOrNull()
+    }
+
+    private fun resolveFirestoreOrNull(): FirebaseFirestore? = runCatching { firestoreProvider() }.getOrNull()
+
+    private fun isInactiveAccount(uid: String): Boolean = uid.isBlank() || uid == DEMO_ACCOUNT_ID
 
     private class FirestoreTransactionContext(
         private val store: FirebaseFirestore,
@@ -614,10 +581,3 @@ internal sealed interface DrainTxOutcome {
         val remoteRoot: Map<String, Any?>?,
     ) : DrainTxOutcome
 }
-
-/**
- * Single Spark Firestore Protocol v2 synchronization engine.
- * Owns durable account-scoped intents (`sheet_intents`), confirmed caches (`account_sheets`),
- * structured conflicts (`sheet_conflicts`), WorkManager drain, ephemeral Firestore presence,
- * and <= 64 KiB avatar thumbnail media sync.
- */

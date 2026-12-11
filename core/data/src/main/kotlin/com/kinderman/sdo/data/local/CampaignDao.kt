@@ -6,7 +6,7 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface CampaignDao {
+interface CampaignDao : CampaignInviteDao {
     @Query(
         """
         SELECT DISTINCT c.* FROM campaigns c
@@ -26,32 +26,17 @@ interface CampaignDao {
     @Query("SELECT * FROM campaign_members WHERE userId = :userId AND state = 'ACTIVE'")
     fun observeMemberships(userId: String): Flow<List<CampaignMemberRecord>>
 
-    @Query("SELECT * FROM campaign_invites WHERE campaignId = :campaignId ORDER BY createdAt DESC")
-    fun observeInvites(campaignId: String): Flow<List<CampaignInviteRecord>>
-
-    @Query("SELECT * FROM campaign_invites ORDER BY createdAt ASC")
-    fun observeAllInvites(): Flow<List<CampaignInviteRecord>>
-
     @Query("SELECT * FROM campaigns WHERE id = :id LIMIT 1")
     suspend fun campaign(id: String): CampaignRecord?
 
     @Query("SELECT * FROM campaign_members WHERE campaignId = :campaignId AND userId = :userId LIMIT 1")
     suspend fun member(campaignId: String, userId: String): CampaignMemberRecord?
 
-    @Query("SELECT * FROM campaign_invites WHERE code = :code LIMIT 1")
-    suspend fun inviteByCode(code: String): CampaignInviteRecord?
-
-    @Query("SELECT * FROM campaign_invites WHERE campaignId = :campaignId ORDER BY createdAt ASC LIMIT 1")
-    suspend fun canonicalInvite(campaignId: String): CampaignInviteRecord?
-
     @Query("SELECT * FROM campaigns WHERE dirty = 1")
     suspend fun dirtyCampaigns(): List<CampaignRecord>
 
     @Query("SELECT * FROM campaign_members WHERE dirty = 1")
     suspend fun dirtyMembers(): List<CampaignMemberRecord>
-
-    @Query("SELECT * FROM campaign_invites WHERE dirty = 1")
-    suspend fun dirtyInvites(): List<CampaignInviteRecord>
 
     @Query("SELECT * FROM campaigns")
     suspend fun allCampaigns(): List<CampaignRecord>
@@ -62,21 +47,14 @@ interface CampaignDao {
     @Query("SELECT * FROM campaigns WHERE ownerId = :userId")
     suspend fun ownedCampaigns(userId: String): List<CampaignRecord>
 
-    @Query("SELECT * FROM campaign_invites")
-    suspend fun allInvites(): List<CampaignInviteRecord>
-
     @Upsert suspend fun upsertCampaign(value: CampaignRecord)
     @Upsert suspend fun upsertMember(value: CampaignMemberRecord)
-    @Upsert suspend fun upsertInvite(value: CampaignInviteRecord)
 
     @Query("UPDATE campaigns SET dirty = 0, lastSyncedAt = :updatedAt WHERE id = :id")
     suspend fun markCampaignSynced(id: String, updatedAt: Long)
 
     @Query("UPDATE campaign_members SET dirty = 0, lastSyncedAt = :updatedAt WHERE campaignId = :campaignId AND userId = :userId")
     suspend fun markMemberSynced(campaignId: String, userId: String, updatedAt: Long)
-
-    @Query("UPDATE campaign_invites SET dirty = 0, lastSyncedAt = :updatedAt WHERE id = :id")
-    suspend fun markInviteSynced(id: String, updatedAt: Long)
 
     @Query("DELETE FROM campaigns WHERE id = :id")
     suspend fun purgeCampaign(id: String)
@@ -86,10 +64,4 @@ interface CampaignDao {
 
     @Query("DELETE FROM campaign_members WHERE campaignId = :campaignId")
     suspend fun purgeMembersForCampaign(campaignId: String)
-
-    @Query("DELETE FROM campaign_invites WHERE id = :id")
-    suspend fun purgeInvite(id: String)
-
-    @Query("DELETE FROM campaign_invites WHERE campaignId = :campaignId")
-    suspend fun purgeInvitesForCampaign(campaignId: String)
 }

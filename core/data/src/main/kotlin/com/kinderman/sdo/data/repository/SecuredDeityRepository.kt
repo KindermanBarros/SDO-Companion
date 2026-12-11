@@ -1,7 +1,9 @@
 package com.kinderman.sdo.data.repository
 
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import com.kinderman.sdo.data.local.CampaignDao
@@ -58,51 +60,88 @@ class FirestoreDeityGmRemoteDataSource @Inject constructor(
         if (session.uid == "demo-player" || deityId.isBlank()) return@withContext null
         val store = runCatching { Firebase.firestore }.getOrNull() ?: return@withContext null
         val normalizedCampaignId = normalizeCampaignId(campaignId.orEmpty())
-
         if (!session.isAdmin && normalizedCampaignId.isBlank()) return@withContext null
+        fetchGmContentWithContext(store, session, deityId, normalizedCampaignId)
+    }
+
+    private suspend fun fetchGmContentWithContext(
+        store: FirebaseFirestore,
+        session: UserSession,
+        deityId: String,
+        normalizedCampaignId: String,
+    ): DeityGmContent? {
         val context = store.collection(FirestoreCollections.GM_ACTIVE_CONTEXT).document(session.uid)
-        try {
-            if (normalizedCampaignId.isNotBlank()) {
-                val campaignDoc = runCatching {
-                    store.collection(FirestoreCollections.CAMPAIGNS)
-                        .document(normalizedCampaignId)
-                        .collection(FirestoreCollections.CAMPAIGN_DEITY_SECRETS_SUBCOLLECTION)
-                        .document(deityId)
-                        .get(Source.SERVER)
-                        .await()
-                }.getOrNull()
-                val overrideJson = campaignDoc?.takeIf { it.exists() }?.getString("payloadJson")
-                if (!overrideJson.isNullOrBlank()) {
-                    return@withContext runCatching { json.decodeFromString<DeityGmContent>(overrideJson) }.getOrNull()
-                }
-            }
-
-            if (!session.isAdmin) {
-                context.set(
-                    mapOf(
-                        "uid" to session.uid,
-                        "activeCampaignId" to normalizedCampaignId,
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    ),
-                ).await()
-            }
-
-            val globalDoc = runCatching {
-                store.collection(FirestoreCollections.DEITY_GM_CATALOG)
-                    .document(deityId)
-                    .get(Source.SERVER)
-                    .await()
+        return try {
+            runCatching {
+                fetchCampaignOverride(store, normalizedCampaignId, deityId)
+                    ?: fetchGlobalGmWithContext(store, context, session, normalizedCampaignId, deityId)
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
             }.getOrNull()
-            val payloadJson = globalDoc?.takeIf { it.exists() }?.getString("payloadJson") ?: return@withContext null
-            runCatching { json.decodeFromString<DeityGmContent>(payloadJson) }.getOrNull()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
         } finally {
             if (!session.isAdmin) context.delete()
         }
     }
+
+    private suspend fun fetchGlobalGmWithContext(
+        store: FirebaseFirestore,
+        context: DocumentReference,
+        session: UserSession,
+        normalizedCampaignId: String,
+        deityId: String,
+    ): DeityGmContent? {
+        if (!session.isAdmin) publishGmContext(context, session, normalizedCampaignId)
+        return fetchGlobalGmContent(store, deityId)
+    }
+
+    private suspend fun fetchCampaignOverride(
+        store: FirebaseFirestore,
+        campaignId: String,
+        deityId: String,
+    ): DeityGmContent? {
+        if (campaignId.isBlank()) return null
+        val campaignDoc = runCatching {
+            store.collection(FirestoreCollections.CAMPAIGNS)
+                .document(campaignId)
+                .collection(FirestoreCollections.CAMPAIGN_DEITY_SECRETS_SUBCOLLECTION)
+                .document(deityId)
+                .get(Source.SERVER)
+                .await()
+        }.getOrNull()
+        return decodeGmContent(campaignDoc?.takeIf { it.exists() }?.getString("payloadJson"))
+    }
+
+    private suspend fun publishGmContext(
+        context: DocumentReference,
+        session: UserSession,
+        campaignId: String,
+    ) {
+        context.set(
+            mapOf(
+                "uid" to session.uid,
+                "activeCampaignId" to campaignId,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
+    }
+
+    private suspend fun fetchGlobalGmContent(
+        store: FirebaseFirestore,
+        deityId: String,
+    ): DeityGmContent? {
+        val globalDoc = runCatching {
+            store.collection(FirestoreCollections.DEITY_GM_CATALOG)
+                .document(deityId)
+                .get(Source.SERVER)
+                .await()
+        }.getOrNull()
+        return decodeGmContent(globalDoc?.takeIf { it.exists() }?.getString("payloadJson"))
+    }
+
+    private fun decodeGmContent(payloadJson: String?): DeityGmContent? =
+        payloadJson?.takeIf(String::isNotBlank)?.let { raw ->
+            runCatching { json.decodeFromString<DeityGmContent>(raw) }.getOrNull()
+        }
 }
 
 @Singleton

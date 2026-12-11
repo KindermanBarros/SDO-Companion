@@ -1,6 +1,7 @@
 package com.kinderman.sdo.data.repository
 
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
@@ -175,6 +176,14 @@ class SyncedOperationsRepository(
         val library = store.collection(FirestoreCollections.CAMPAIGN_LIBRARY)
         val deliveries = store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES)
 
+        pushDirtyOperations(session, operations)
+        pushDirtyLibrary(writableCampaignIds, library)
+        pushDirtyDeliveries(session, deliveries)
+        pullReadableAuditAndLibrary(readableCampaignIds, operations, library)
+        pullRemoteDeliveries(session, writableCampaignIds, deliveries)
+    }
+
+    private suspend fun pushDirtyOperations(session: UserSession, operations: CollectionReference) {
         dao.dirtyOperations().filter { it.actorId == session.uid }.forEach { local ->
             val reference = operations.document(local.id)
             try {
@@ -189,7 +198,9 @@ class SyncedOperationsRepository(
             }
             dao.markOperationSynced(local.id, local.createdAt)
         }
+    }
 
+    private suspend fun pushDirtyLibrary(writableCampaignIds: Set<String>, library: CollectionReference) {
         dao.dirtyLibrary().filter { it.campaignId in writableCampaignIds }.forEach { original ->
             val reference = library.document(original.id)
             val remote = reference.get().await().toObject(CampaignLibraryRecord::class.java)
@@ -201,7 +212,9 @@ class SyncedOperationsRepository(
             reference.set(local.copy(dirty = false), SetOptions.merge()).await()
             dao.markLibrarySynced(local.id, local.updatedAt)
         }
+    }
 
+    private suspend fun pushDirtyDeliveries(session: UserSession, deliveries: CollectionReference) {
         // Accepted deliveries are committed atomically inside SparkFirestoreSyncEngine (ACCEPT_DELIVERY).
         // Drain pending Spark intents before checking delivery state so accepted deliveries settle cleanly.
         syncEngine?.drain(session.uid)
@@ -218,30 +231,48 @@ class SyncedOperationsRepository(
                 dao.markDeliverySynced(local.id, local.updatedAt)
             }
         }
+    }
 
+    private suspend fun pullReadableAuditAndLibrary(
+        readableCampaignIds: Set<String>,
+        operations: CollectionReference,
+        library: CollectionReference,
+    ) {
         val readableSnapshots = coroutineScope {
             readableCampaignIds.map { campaignId ->
-                async {
-                    val lastAuditSync = dao.maxSyncedAuditAt(campaignId)
-                    val lastLibrarySync = dao.maxSyncedLibraryAt(campaignId)
-                    val auditQuery = operations.whereEqualTo("campaignId", campaignId)
-                        .let { if (lastAuditSync > 0L) it.whereGreaterThan("createdAt", lastAuditSync) else it }
-                        .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(AUDIT_SYNC_LIMIT)
-                    val libraryQuery = library.whereEqualTo("campaignId", campaignId)
-                        .let { if (lastLibrarySync > 0L) it.whereGreaterThan("updatedAt", lastLibrarySync) else it }
-                        .orderBy("updatedAt", Query.Direction.DESCENDING)
-                    val remoteAudit = auditQuery.get().await().documents.mapNotNull { it.toObject(SessionOperationRecord::class.java) }
-                    val remoteLibrary = libraryQuery.get().await().documents.mapNotNull { it.toObject(CampaignLibraryRecord::class.java) }
-                    remoteAudit to remoteLibrary
-                }
+                async { fetchCampaignOperationsSnapshot(campaignId, operations, library) }
             }.awaitAll()
         }
         readableSnapshots.forEach { (remoteAudit, remoteLibrary) ->
             remoteAudit.forEach { dao.upsertOperation(it.copy(dirty = false, lastSyncedAt = it.createdAt)) }
             remoteLibrary.forEach { dao.upsertLibrary(it.copy(dirty = false, lastSyncedAt = it.updatedAt)) }
         }
+    }
 
+    private suspend fun fetchCampaignOperationsSnapshot(
+        campaignId: String,
+        operations: CollectionReference,
+        library: CollectionReference,
+    ): Pair<List<SessionOperationRecord>, List<CampaignLibraryRecord>> {
+        val lastAuditSync = dao.maxSyncedAuditAt(campaignId)
+        val lastLibrarySync = dao.maxSyncedLibraryAt(campaignId)
+        val auditQuery = operations.whereEqualTo("campaignId", campaignId)
+            .let { if (lastAuditSync > 0L) it.whereGreaterThan("createdAt", lastAuditSync) else it }
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(AUDIT_SYNC_LIMIT)
+        val libraryQuery = library.whereEqualTo("campaignId", campaignId)
+            .let { if (lastLibrarySync > 0L) it.whereGreaterThan("updatedAt", lastLibrarySync) else it }
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
+        val remoteAudit = auditQuery.get().await().documents.mapNotNull { it.toObject(SessionOperationRecord::class.java) }
+        val remoteLibrary = libraryQuery.get().await().documents.mapNotNull { it.toObject(CampaignLibraryRecord::class.java) }
+        return remoteAudit to remoteLibrary
+    }
+
+    private suspend fun pullRemoteDeliveries(
+        session: UserSession,
+        writableCampaignIds: Set<String>,
+        deliveries: CollectionReference,
+    ) {
         val remoteDeliveries = coroutineScope {
             val campaignJobs = writableCampaignIds.map { campaignId ->
                 async {

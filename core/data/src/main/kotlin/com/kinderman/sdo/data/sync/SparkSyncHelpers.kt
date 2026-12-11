@@ -2,126 +2,44 @@ package com.kinderman.sdo.data.sync
 
 import android.content.Context
 import android.util.Log
-import androidx.room.withTransaction
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.Transaction
-import com.google.firebase.firestore.firestore
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonParser
-import com.google.gson.reflect.TypeToken
-import com.kinderman.sdo.data.local.AccountSheetRecord
-import com.kinderman.sdo.data.local.AppDatabase
-import com.kinderman.sdo.data.local.CampaignMemberRecord
-import com.kinderman.sdo.data.local.CampaignRecord
 import com.kinderman.sdo.data.local.CharacterConverters
 import com.kinderman.sdo.data.local.CharacterRecord
-import com.kinderman.sdo.data.local.SessionOperationRecord
-import com.kinderman.sdo.data.local.SheetConflictRecord
-import com.kinderman.sdo.data.local.SheetIntentRecord
-import com.kinderman.sdo.data.local.SheetOutboxRecord
-import com.kinderman.sdo.data.local.SheetRouteRecord
 import com.kinderman.sdo.data.local.normalizedForSparkV2
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.data.local.toRecord
-import com.kinderman.sdo.data.repository.FirestoreCollections
-import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.AccountSheetSnapshot
-import com.kinderman.sdo.domain.model.AttributeValue
-import com.kinderman.sdo.domain.model.CampaignMemberState
-import com.kinderman.sdo.domain.model.CampaignRole
-import com.kinderman.sdo.domain.model.CampaignState
-import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterLock
-import com.kinderman.sdo.domain.model.ConditionEffect
-import com.kinderman.sdo.domain.model.ConditionInstance
-import com.kinderman.sdo.domain.model.ConflictResolutionStatus
 import com.kinderman.sdo.domain.model.CURRENT_CHARACTER_SCHEMA_VERSION
 import com.kinderman.sdo.domain.model.DomainError
-import com.kinderman.sdo.domain.model.IdempotencyMatchResult
-import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.OperationReceipt
 import com.kinderman.sdo.domain.model.OperationType
-import com.kinderman.sdo.domain.model.ProgressionRecord
-import com.kinderman.sdo.domain.model.ResourceValue
-import com.kinderman.sdo.domain.model.SessionCommand
-import com.kinderman.sdo.domain.model.SessionOperationType
-import com.kinderman.sdo.domain.model.SessionResource
 import com.kinderman.sdo.domain.model.SheetConflictItem
 import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetIntentStatus
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
-import com.kinderman.sdo.domain.model.SheetSyncStatus
 import com.kinderman.sdo.domain.model.SparkTargetSpec
-import com.kinderman.sdo.domain.model.SpecialKnowledge
 import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
-import com.kinderman.sdo.domain.model.UserProfile
-import com.kinderman.sdo.domain.model.UserSession
-import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
-import com.kinderman.sdo.domain.model.applyCharacterEditKeys
 import com.kinderman.sdo.domain.model.applyPendingIntentsOnConfirmed
-import com.kinderman.sdo.domain.model.applySessionCommand
 import com.kinderman.sdo.domain.model.buildConflictResolutionIntent
-import com.kinderman.sdo.domain.model.characterEditKeys
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
-import com.kinderman.sdo.domain.model.decodeWireElementId
 import com.kinderman.sdo.domain.model.normalizeCampaignId
-import com.kinderman.sdo.domain.model.resourceMaximum
-import com.kinderman.sdo.domain.model.resourceValue
-import com.kinderman.sdo.domain.model.toSyncStatus
-import com.kinderman.sdo.domain.model.validateAtomicSparkActionBudget
-import com.kinderman.sdo.domain.policy.CharacterAccessPolicy
-import com.kinderman.sdo.domain.repository.RemoteSyncEvent
-import java.util.Date
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.Json
-
 
 interface SparkSyncEngineProvider {
     val sparkSyncEngine: SparkFirestoreSyncEngine
 }
 
 class SparkSheetSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = try {
+    override suspend fun doWork(): Result = runCatching {
         val provider = applicationContext as SparkSyncEngineProvider
         if (provider.sparkSyncEngine.drain()) Result.success() else Result.retry()
-    } catch (error: Exception) {
+    }.getOrElse { error ->
         if (error is CancellationException) throw error
         Log.e("SDO_SYNC", "SparkSheetSyncWorker failed", error)
         Result.retry()
@@ -256,24 +174,13 @@ internal fun computeFieldDelta(
     maxValue: Int?,
 ): Result<Any> {
     if (key == "money") {
-        val current = asLong(prevValue)
-            ?: return Result.failure(DomainError.ValidationError("Saldo monetÃ¡rio invÃ¡lido."))
-        val min = (minValue ?: 0).toLong()
-        val max = (maxValue ?: Int.MAX_VALUE).toLong()
-        val next = current + delta
-        return if (next < min || next > max) {
-            Result.failure(DomainError.InsufficientResource("Dinheiro insuficiente (atual=$current, delta=$delta)."))
-        } else {
-            Result.success(next)
-        }
+        return computeMoneyDelta(prevValue, delta, minValue, maxValue)
     }
     val map = (prevValue as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }?.toMutableMap()
         ?: return Result.failure(DomainError.ValidationError("Recurso $key invÃ¡lido."))
     val current = asLong(map["current"]) ?: 0L
     val min = (minValue ?: 0).toLong()
-    val maxBound = minOf(if (delta > 0) maxValue?.toLong() ?: Int.MAX_VALUE.toLong() else Int.MAX_VALUE.toLong(),
-        if (delta > 0) asLong(map["maximum"]) ?: 0L else Int.MAX_VALUE.toLong(),
-        if (key == "corruption") 100L else Int.MAX_VALUE.toLong())
+    val maxBound = computeResourceMaxBound(key, delta, maxValue, asLong(map["maximum"]))
     val next = current + delta
     if (next < min || next > maxBound) {
         return Result.failure(DomainError.InsufficientResource("Recurso $key insuficiente (atual=$current, delta=$delta)."))
@@ -281,6 +188,44 @@ internal fun computeFieldDelta(
     map["current"] = next
     return Result.success(map)
 }
+
+private fun computeMoneyDelta(
+    prevValue: Any?,
+    delta: Int,
+    minValue: Int?,
+    maxValue: Int?,
+): Result<Any> {
+    val current = asLong(prevValue)
+        ?: return Result.failure(DomainError.ValidationError("Saldo monetÃ¡rio invÃ¡lido."))
+    val min = (minValue ?: 0).toLong()
+    val max = (maxValue ?: Int.MAX_VALUE).toLong()
+    val next = current + delta
+    return if (next < min || next > max) {
+        Result.failure(DomainError.InsufficientResource("Dinheiro insuficiente (atual=$current, delta=$delta)."))
+    } else {
+        Result.success(next)
+    }
+}
+
+private fun computeResourceMaxBound(
+    key: String,
+    delta: Int,
+    maxValue: Int?,
+    mapMax: Long?,
+): Long {
+    val explicitCap = if (delta > 0) (maxValue ?: Int.MAX_VALUE).toLong() else Int.MAX_VALUE.toLong()
+    val resourceCap = if (delta > 0) mapMax ?: 0L else Int.MAX_VALUE.toLong()
+    val corruptionCap = if (key == "corruption") 100L else Int.MAX_VALUE.toLong()
+    return minOf(explicitCap, resourceCap, corruptionCap)
+}
+
+private data class RootDocMeta(
+    val operationId: String,
+    val nextRevision: Long,
+    val actorUid: String,
+    val serverTimestampToken: Any,
+    val deliveryId: String,
+)
 
 internal fun buildUpdatedRootDoc(
     sheetId: String,
@@ -293,32 +238,16 @@ internal fun buildUpdatedRootDoc(
     deliveryId: String,
 ): Map<String, Any?> {
     val desired = jsonToPlainValue(target.valueJson) as? Map<*, *> ?: emptyMap<String, Any?>()
+    val meta = RootDocMeta(
+        operationId = operationId,
+        nextRevision = nextRevision,
+        actorUid = actorUid,
+        serverTimestampToken = serverTimestampToken,
+        deliveryId = deliveryId,
+    )
     if (target.op == TargetOp.CREATE || remoteRoot == null) {
-        val lockType = desired["lockType"]?.toString() ?: "NONE"
-        val isLocked = lockType != "NONE"
-        val deliveries = (desired["appliedDeliveryIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
-        return linkedMapOf(
-            "id" to sheetId,
-            "ownerId" to (desired["ownerId"]?.toString()?.ifBlank { actorUid } ?: actorUid),
-            "campaignId" to normalizeCampaignId(desired["campaignId"]?.toString().orEmpty()),
-            "authorizedCampaignId" to normalizeCampaignId(desired["authorizedCampaignId"]?.toString().orEmpty()),
-            "deleted" to false,
-            "schemaVersion" to SparkWireCodec.SCHEMA_VERSION,
-            "canonicalSchemaVersion" to (asInt(desired["canonicalSchemaVersion"]) ?: CURRENT_CHARACTER_SCHEMA_VERSION),
-            "itemSchemaVersion" to (asInt(desired["itemSchemaVersion"]) ?: 0),
-            "protocolVersion" to SparkWireCodec.PROTOCOL_VERSION,
-            "lockType" to lockType,
-            "isLocked" to isLocked,
-            "lockedBy" to if (isLocked) actorUid else "",
-            "lockedAt" to if (isLocked) serverTimestampToken else null,
-            "revision" to nextRevision,
-            "lastOperationId" to operationId,
-            "updatedBy" to actorUid,
-            "updatedAt" to serverTimestampToken,
-            "appliedDeliveryIds" to deliveries,
-        )
+        return buildCreatedRootDoc(sheetId, desired, meta)
     }
-
     val result = LinkedHashMap<String, Any?>(remoteRoot)
     result["id"] = sheetId
     result["schemaVersion"] = SparkWireCodec.SCHEMA_VERSION
@@ -327,24 +256,57 @@ internal fun buildUpdatedRootDoc(
     result["lastOperationId"] = operationId
     result["updatedBy"] = actorUid
     result["updatedAt"] = serverTimestampToken
+    applyRootTargetOp(result, remoteRoot, target, desired, meta)
+    return result
+}
+
+private fun buildCreatedRootDoc(
+    sheetId: String,
+    desired: Map<*, *>,
+    meta: RootDocMeta,
+): Map<String, Any?> {
+    val lockType = desired["lockType"]?.toString() ?: "NONE"
+    val isLocked = lockType != "NONE"
+    val deliveries = (desired["appliedDeliveryIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+    val ownerId = desired["ownerId"]?.toString()?.ifBlank { meta.actorUid } ?: meta.actorUid
+    return linkedMapOf(
+        "id" to sheetId,
+        "ownerId" to ownerId,
+        "campaignId" to normalizeCampaignId(desired["campaignId"]?.toString().orEmpty()),
+        "authorizedCampaignId" to normalizeCampaignId(desired["authorizedCampaignId"]?.toString().orEmpty()),
+        "deleted" to false,
+        "schemaVersion" to SparkWireCodec.SCHEMA_VERSION,
+        "canonicalSchemaVersion" to (asInt(desired["canonicalSchemaVersion"]) ?: CURRENT_CHARACTER_SCHEMA_VERSION),
+        "itemSchemaVersion" to (asInt(desired["itemSchemaVersion"]) ?: 0),
+        "protocolVersion" to SparkWireCodec.PROTOCOL_VERSION,
+        "lockType" to lockType,
+        "isLocked" to isLocked,
+        "lockedBy" to if (isLocked) meta.actorUid else "",
+        "lockedAt" to if (isLocked) meta.serverTimestampToken else null,
+        "revision" to meta.nextRevision,
+        "lastOperationId" to meta.operationId,
+        "updatedBy" to meta.actorUid,
+        "updatedAt" to meta.serverTimestampToken,
+        "appliedDeliveryIds" to deliveries,
+    )
+}
+
+private fun applyRootTargetOp(
+    result: MutableMap<String, Any?>,
+    remoteRoot: Map<String, Any?>,
+    target: SparkTargetSpec,
+    desired: Map<*, *>,
+    meta: RootDocMeta,
+) {
     when (target.op) {
-        TargetOp.LOCK -> {
-            val lockType = desired["lockType"]?.toString() ?: "NONE"
-            val locked = lockType != "NONE"
-            result["lockType"] = lockType
-            result["isLocked"] = locked
-            result["lockedBy"] = if (locked) actorUid else ""
-            result["lockedAt"] = if (locked) serverTimestampToken else null
-        }
+        TargetOp.LOCK -> applyLockFields(result, desired, meta)
         TargetOp.TRANSFER -> {
             result["ownerId"] = desired["ownerId"]?.toString() ?: result["ownerId"]
             result["authorizedCampaignId"] = ""
         }
         TargetOp.LINK -> {
-            val nextCid = normalizeCampaignId(desired["campaignId"]?.toString().orEmpty())
-            val authCid = normalizeCampaignId(desired["authorizedCampaignId"]?.toString().orEmpty())
-            result["campaignId"] = nextCid
-            result["authorizedCampaignId"] = authCid
+            result["campaignId"] = normalizeCampaignId(desired["campaignId"]?.toString().orEmpty())
+            result["authorizedCampaignId"] = normalizeCampaignId(desired["authorizedCampaignId"]?.toString().orEmpty())
         }
         TargetOp.UNLINK -> {
             result["campaignId"] = ""
@@ -354,282 +316,58 @@ internal fun buildUpdatedRootDoc(
             result["deleted"] = true
             result["authorizedCampaignId"] = ""
         }
-        TargetOp.RESTORE -> {
-            result["deleted"] = false
-        }
-        TargetOp.DELIVERY -> {
-            val prev = (remoteRoot["appliedDeliveryIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
-            result["appliedDeliveryIds"] = if (deliveryId.isNotBlank() && deliveryId !in prev) {
-                prev + deliveryId
-            } else {
-                prev
-            }
-        }
-        TargetOp.SET, TargetOp.CREATE, TargetOp.DELTA -> {
-            desired["canonicalSchemaVersion"]?.let { result["canonicalSchemaVersion"] = asInt(it) ?: 0 }
-            desired["itemSchemaVersion"]?.let { result["itemSchemaVersion"] = asInt(it) ?: 0 }
-        }
+        TargetOp.RESTORE -> result["deleted"] = false
+        TargetOp.DELIVERY -> applyRootDeliveryOp(result, remoteRoot, meta.deliveryId)
+        TargetOp.SET, TargetOp.CREATE, TargetOp.DELTA -> applyRootSchemaVersions(result, desired)
     }
-    return result
 }
 
-internal fun applyExtendedTargetProjection(
-    character: Character,
-    target: SparkTargetSpec,
-    absoluteForDelta: Boolean = true,
-): Character {
-    if (target.op == TargetOp.DELTA && !absoluteForDelta) return character
-    val raw = target.valueJson.orEmpty()
-    if (target.kind == TargetKind.FIELD) {
-        val plain = jsonToPlainValue(raw)
-        return when (target.key) {
-            "creationStatus" -> character.copy(
-                creationStatus = runCatching {
-                    com.kinderman.sdo.domain.model.CharacterCreationStatus.valueOf(plain?.toString().orEmpty())
-                }.getOrDefault(character.creationStatus),
-            )
-            "creationRulesVersion" -> character.copy(creationRulesVersion = asInt(plain) ?: character.creationRulesVersion)
-            "creationCompletedAt" -> character.copy(creationCompletedAt = asLong(plain))
-            "progressionLifeBonus" -> character.copy(progressionLifeBonus = asInt(plain) ?: character.progressionLifeBonus)
-            "progressionSanityBonus" -> character.copy(progressionSanityBonus = asInt(plain) ?: character.progressionSanityBonus)
-            "progressionArcaneBonus" -> character.copy(progressionArcaneBonus = asInt(plain) ?: character.progressionArcaneBonus)
-            "progressionEnergyBonus" -> character.copy(progressionEnergyBonus = asInt(plain) ?: character.progressionEnergyBonus)
-            "canonicalBodyPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(canonicalBodyPayload = payload).toDomain()
-                character.copy(bodyState = rec.bodyState, bodyRegions = rec.bodyRegions, organs = rec.organs)
-            }
-            "activeModifiersPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(activeModifiersPayload = payload).toDomain()
-                character.copy(activeModifiers = rec.activeModifiers)
-            }
-            "scopedItemCatalogPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(scopedItemCatalogPayload = payload).toDomain()
-                character.copy(customItemCatalog = rec.customItemCatalog)
-            }
-            "canonicalProgressionPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(canonicalProgressionPayload = payload).toDomain()
-                character.copy(progression = rec.progression)
-            }
-            "migrationReviewPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(migrationReviewPayload = payload).toDomain()
-                character.copy(migrationReviews = rec.migrationReviews)
-            }
-            "unrecognizedFieldsPayload" -> {
-                character.copy(unrecognizedFieldsJson = plain?.toString().orEmpty())
-            }
-            "achievementsPayload" -> {
-                val payload = plain?.toString().orEmpty()
-                val rec = character.toRecord().copy(achievementsPayload = payload).toDomain()
-                character.copy(achievements = rec.achievements)
-            }
-            "itemCreationDraft" -> {
-                val payload = plain?.toString().orEmpty()
-                character.copy(itemCreationDraft = sharedConverters.stringToItemCreationDraft(payload))
-            }
-            "learnedKnowledges" -> character.copy(learnedKnowledges = decodeListViaGson<SpecialKnowledge>(plain))
-            "transports" -> character.copy(transports = sharedConverters.stringToTransports(plain?.toString().orEmpty()))
-            "familiars" -> character.copy(familiars = sharedConverters.stringToFamiliars(plain?.toString().orEmpty()))
-            "arcaneKnowledges" -> character.copy(arcaneKnowledges = decodeListViaGson<SpecialKnowledge>(plain))
-            "battleTechniques" -> character.copy(battleTechniques = decodeListViaGson<SpecialKnowledge>(plain))
-            "progressionHistory" -> character.copy(progressionHistory = decodeListViaGson<ProgressionRecord>(plain))
-            "money" -> if (target.op == TargetOp.DELTA && target.valueJson == null) {
-                character
-            } else {
-                character.copy(money = asInt(plain) ?: character.money)
-            }
-            "life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption" -> {
-                val map = plain as? Map<*, *> ?: return character
-                val res = ResourceValue(
-                    current = asInt(map["current"]) ?: 0,
-                    maximum = asInt(map["maximum"]) ?: 0,
-                    adjustment = asInt(map["adjustment"]) ?: 0,
-                )
-                when (target.key) {
-                    "life" -> character.copy(life = res)
-                    "sanity" -> character.copy(sanity = res)
-                    "arcane" -> character.copy(arcane = res)
-                    "energy" -> character.copy(energy = res)
-                    "destiny" -> character.copy(destiny = res)
-                    "exhaustion" -> character.copy(exhaustion = res)
-                    "corruption" -> character.copy(corruption = res)
-                    else -> character
-                }
-            }
-            else -> character
-        }
-    }
-    if (target.kind == TargetKind.ITEM && target.op == TargetOp.TOMBSTONE) {
-        return when {
-            target.itemId.startsWith("abil_") -> {
-                val id = decodeWireElementId("abil", target.itemId)
-                character.copy(abilities = character.abilities.filterNot { it.id == id })
-            }
-            target.itemId.startsWith("cond_") -> {
-                val id = decodeWireElementId("cond", target.itemId)
-                character.copy(
-                    conditionInstances = character.conditionInstances.filterNot { it.instanceId.value == id },
-                    conditions = character.conditions.filterNot { it.id == id },
-                )
-            }
-            target.itemId.startsWith("lcond_") -> {
-                val id = decodeWireElementId("lcond", target.itemId)
-                character.copy(conditions = character.conditions.filterNot { it.id == id })
-            }
-            target.itemId.startsWith("istate_") -> {
-                val id = decodeWireElementId("istate", target.itemId)
-                character.copy(itemStates = character.itemStates.filterNot { it.id.value == id })
-            }
-            else -> character
-        }
-    }
-    if (target.kind == TargetKind.ITEM_FIELD) {
-        val plain = jsonToPlainValue(raw)
-        if (target.op == TargetOp.DELTA && target.itemId.startsWith("inv_") && target.key == "quantity" && target.valueJson != null) {
-            val invId = decodeWireElementId("inv", target.itemId)
-            val newQty = asInt(plain) ?: return character
-            return character.copy(
-                inventory = character.inventory.map { item ->
-                    if (item.id == invId) item.copy(quantity = newQty) else item
-                },
-            )
-        }
-        if (target.itemId.startsWith("cond_") && target.key == "summary") {
-            val id = decodeWireElementId("cond", target.itemId)
-            val nextSummary = plain?.toString().orEmpty()
-            val exists = character.conditions.any { it.id == id }
-            val updatedConditions = if (exists) {
-                character.conditions.map { if (it.id == id) it.copy(summary = nextSummary) else it }
-            } else {
-                val base = character.conditionInstances.firstOrNull { it.instanceId.value == id }
-                    ?.let { com.kinderman.sdo.data.local.CharacterRecord(canonicalConditionsPayload = sharedConverters.canonicalConditionsToString(listOf(it))).toDomain().conditions.firstOrNull() }
-                    ?: ConditionEffect(id = id)
-                character.conditions + base.copy(summary = nextSummary)
-            }
-            return character.copy(conditions = updatedConditions)
-        }
-        if (target.itemId.startsWith("cond_") && target.key == "payload") {
-            val instance = runCatching {
-                sharedJson.decodeFromString(ConditionInstance.serializer(), sharedPlainGson.toJson(plain))
-            }.getOrNull() ?: return character
-            val existing = character.conditionInstances.any { it.instanceId == instance.instanceId }
-            val nextInstances = if (existing) {
-                character.conditionInstances.map { if (it.instanceId == instance.instanceId) instance else it }
-            } else {
-                character.conditionInstances + instance
-            }
-            val summaries = character.conditions.associate { it.id to it.summary }
-            val syncedLegacy = nextInstances.map { inst ->
-                val baseEffect = with(inst) { com.kinderman.sdo.domain.model.ConditionEffect(id = instanceId.value) }
-                val canonicalEffect = com.kinderman.sdo.domain.model.Character().let {
-                    com.kinderman.sdo.data.local.CharacterRecord(
-                        canonicalConditionsPayload = sharedConverters.canonicalConditionsToString(listOf(inst)),
-                    ).toDomain().conditions.firstOrNull()
-                } ?: baseEffect
-                val existingSummary = summaries[inst.instanceId.value]
-                if (!existingSummary.isNullOrBlank()) canonicalEffect.copy(summary = existingSummary) else canonicalEffect
-            }
-            return character.copy(conditionInstances = nextInstances, conditions = syncedLegacy)
-        }
-        if (target.itemId.startsWith("lcond_")) {
-            val id = decodeWireElementId("lcond", target.itemId)
-            val existing = character.conditions.firstOrNull { it.id == id } ?: ConditionEffect(id = id)
-            val text = plain?.toString().orEmpty()
-            val updated = when (target.key) {
-                "name" -> existing.copy(name = text)
-                "intensity" -> existing.copy(intensity = text)
-                "duration" -> existing.copy(duration = text)
-                "summary" -> existing.copy(summary = text)
-                "origin" -> existing.copy(origin = text)
-                else -> existing
-            }
-            val exists = character.conditions.any { it.id == id }
-            return character.copy(
-                conditions = if (exists) character.conditions.map { if (it.id == id) updated else it } else character.conditions + updated,
-            )
-        }
-        if (target.itemId.startsWith("abil_")) {
-            val id = decodeWireElementId("abil", target.itemId)
-            val existing = character.abilities.firstOrNull { it.id == id }
-                ?: Ability(
-                    id = id,
-                    name = id.ifBlank { "Habilidade" },
-                    kind = com.kinderman.sdo.domain.model.AbilityKind.POWER,
-                    cost = com.kinderman.sdo.domain.model.AbilityCost.PowerCost(0),
-                )
-            val updated = when (target.key) {
-                "name" -> plain?.toString()?.takeIf { it.isNotBlank() }?.let { existing.copy(name = it) } ?: existing
-                "effect" -> existing.copy(effect = plain?.toString().orEmpty())
-                "favorite" -> existing.copy(favorite = plain as? Boolean ?: existing.favorite)
-                "available" -> existing.copy(available = plain as? Boolean ?: existing.available)
-                "cost" -> runCatching {
-                    sharedJson.decodeFromString(
-                        com.kinderman.sdo.domain.model.AbilityCost.serializer(),
-                        sharedPlainGson.toJson(plain),
-                    )
-                }.getOrNull()?.let { existing.copy(cost = it) } ?: existing
-                "action" -> runCatching {
-                    sharedJson.decodeFromString(
-                        com.kinderman.sdo.domain.model.Execution.serializer(),
-                        sharedPlainGson.toJson(plain),
-                    )
-                }.getOrNull()?.let { existing.copy(execution = it) } ?: existing
-                "range" -> runCatching {
-                    sharedJson.decodeFromString(
-                        com.kinderman.sdo.domain.model.RangeSpec.serializer(),
-                        sharedPlainGson.toJson(plain),
-                    )
-                }.getOrNull()?.let { existing.copy(range = it) } ?: existing
-                "duration" -> if (plain == null) {
-                    existing.copy(duration = null)
-                } else {
-                    runCatching {
-                        sharedJson.decodeFromString(
-                            com.kinderman.sdo.domain.model.Duration.serializer(),
-                            sharedPlainGson.toJson(plain),
-                        )
-                    }.getOrNull()?.let { existing.copy(duration = it) } ?: existing
-                }
-                "meta" -> {
-                    val meta = (plain as? Map<*, *>)?.entries
-                        ?.associate { it.key.toString() to it.value }
-                        ?.toMutableMap()
-                        ?: return character
-                    val kindVal = runCatching {
-                        com.kinderman.sdo.domain.model.AbilityKind.valueOf(meta["kind"]?.toString().orEmpty())
-                    }.getOrDefault(existing.kind)
-                    existing.copy(kind = kindVal)
-                }
-                else -> existing
-            }
-            val exists = character.abilities.any { it.id == id }
-            return character.copy(
-                abilities = if (exists) {
-                    character.abilities.map { if (it.id == id) updated else it }
-                } else {
-                    character.abilities + updated
-                },
-            )
-        }
-    }
-    return character
+private fun applyRootDeliveryOp(
+    result: MutableMap<String, Any?>,
+    remoteRoot: Map<String, Any?>,
+    deliveryId: String,
+) {
+    val prev = (remoteRoot["appliedDeliveryIds"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+    result["appliedDeliveryIds"] = if (deliveryId.isNotBlank() && deliveryId !in prev) prev + deliveryId else prev
 }
 
-private inline fun <reified T> decodeListViaGson(plain: Any?): List<T> {
-    val list = plain as? List<*> ?: return emptyList()
-    val type = TypeToken.getParameterized(List::class.java, T::class.java).type
-    return runCatching {
-        sharedPlainGson.fromJson<List<T>>(sharedPlainGson.toJson(list), type)
-    }.getOrDefault(emptyList())
+private fun applyRootSchemaVersions(result: MutableMap<String, Any?>, desired: Map<*, *>) {
+    desired["canonicalSchemaVersion"]?.let { result["canonicalSchemaVersion"] = asInt(it) ?: 0 }
+    desired["itemSchemaVersion"]?.let { result["itemSchemaVersion"] = asInt(it) ?: 0 }
+}
+
+private fun applyLockFields(
+    result: MutableMap<String, Any?>,
+    desired: Map<*, *>,
+    meta: RootDocMeta,
+) {
+    val lockType = desired["lockType"]?.toString() ?: "NONE"
+    val locked = lockType != "NONE"
+    result["lockType"] = lockType
+    result["isLocked"] = locked
+    result["lockedBy"] = if (locked) meta.actorUid else ""
+    result["lockedAt"] = if (locked) meta.serverTimestampToken else null
 }
 
 internal data class CoalescedBatchPlan(
     val upserts: List<SheetIntent>,
     val deletedIds: Set<String>,
+)
+
+private data class CoalesceState(
+    val mutablePending: LinkedHashMap<String, SheetIntent>,
+    val localHeads: MutableMap<String, String>,
+    val updatedIds: LinkedHashSet<String>,
+    val deletedIds: LinkedHashSet<String>,
+    val sheetId: String,
+    val now: Long,
+)
+
+private data class ChainContext(
+    val accountId: String,
+    val sheetId: String,
+    val createOpId: String?,
+    val now: Long,
 )
 
 internal fun coalesceOrChainBatches(
@@ -643,116 +381,172 @@ internal fun coalesceOrChainBatches(
 ): CoalescedBatchPlan {
     val dependedIds = existingIntents.mapNotNull { it.dependsOnOperationId }.toSet()
     val mutablePending = existingIntents
-        .filter {
-            it.status == SheetIntentStatus.PENDING &&
-                it.type == OperationType.PATCH_FIELDS &&
-                it.operationId !in dependedIds &&
-                it.effectiveTargets().all { t ->
-                    t.op == TargetOp.SET && (t.kind == TargetKind.FIELD || t.kind == TargetKind.ITEM_FIELD)
-                }
-        }
+        .filter { isCoalesceableIntent(it, dependedIds) }
         .associateByTo(LinkedHashMap()) { it.operationId }
-
-    val localHeads = workingHeads.toMutableMap()
-    val updatedIds = linkedSetOf<String>()
-    val deletedIds = linkedSetOf<String>()
+    val state = CoalesceState(
+        mutablePending = mutablePending,
+        localHeads = workingHeads.toMutableMap(),
+        updatedIds = linkedSetOf(),
+        deletedIds = linkedSetOf(),
+        sheetId = sheetId,
+        now = now,
+    )
     val uncoalesced = mutableListOf<SparkOperationBatch>()
-
     for (batch in batches) {
-        val coalesceable = batch.type == OperationType.PATCH_FIELDS &&
-            batch.targets.isNotEmpty() &&
-            batch.targets.all { t ->
-                t.op == TargetOp.SET && (t.kind == TargetKind.FIELD || t.kind == TargetKind.ITEM_FIELD)
-            }
-        if (!coalesceable) {
+        if (!isCoalesceableBatch(batch)) {
             uncoalesced += batch
             continue
         }
-        val leftover = mutableListOf<SparkTargetSpec>()
-        for (newTarget in batch.targets) {
-            val key = newTarget.canonicalTargetKey()
-            val candidate = localHeads[key]?.let { mutablePending[it] }
-            val oldTarget = candidate?.effectiveTargets()?.firstOrNull { it.canonicalTargetKey() == key }
-            if (candidate != null && oldTarget != null) {
-                val reverted = candidate.dependsOnOperationId == null &&
-                    oldTarget.baseValueJson != null &&
-                    newTarget.valueJson == oldTarget.baseValueJson
-                val nextTargets = if (reverted) {
-                    candidate.effectiveTargets().filterNot { it.canonicalTargetKey() == key }
-                } else {
-                    candidate.effectiveTargets().map { t ->
-                        if (t.canonicalTargetKey() == key) t.copy(valueJson = newTarget.valueJson) else t
-                    }
-                }
-                if (nextTargets.isEmpty()) {
-                    mutablePending.remove(candidate.operationId)
-                    updatedIds.remove(candidate.operationId)
-                    deletedIds += candidate.operationId
-                    localHeads.remove(key)
-                } else {
-                    val firstKey = nextTargets.first().canonicalTargetKey()
-                    mutablePending[candidate.operationId] = candidate.copy(
-                        targetKey = firstKey,
-                        targets = nextTargets,
-                        baseRevision = nextTargets.first().expectedRevision,
-                        baseValueJson = nextTargets.first().baseValueJson.orEmpty(),
-                        payloadHash = computeCanonicalPayloadHash(sheetId, candidate.type, firstKey, nextTargets, candidate.desiredPayloadJson),
-                        updatedAt = now,
-                    )
-                    updatedIds += candidate.operationId
-                    if (reverted) localHeads.remove(key)
-                }
-            } else {
-                leftover += newTarget
-            }
-        }
-        if (leftover.isNotEmpty()) {
-            val host = mutablePending.values.lastOrNull { h ->
-                h.dependsOnOperationId == createOpId &&
-                    leftover.all { t ->
-                        val itemHead = if (t.kind == TargetKind.ITEM_FIELD) localHeads["item:${t.itemId}"] else null
-                        localHeads[t.canonicalTargetKey()] == null && itemHead == null
-                    } &&
-                    h.effectiveTargets().size + leftover.size <= 5
-            }
-            if (host != null) {
-                val combined = host.effectiveTargets() + leftover
-                mutablePending[host.operationId] = host.copy(
-                    targets = combined,
-                    payloadHash = computeCanonicalPayloadHash(sheetId, host.type, host.targetKey, combined, host.desiredPayloadJson),
-                    updatedAt = now,
-                )
-                updatedIds += host.operationId
-                leftover.forEach { localHeads[it.canonicalTargetKey()] = host.operationId }
-            } else {
-                uncoalesced += batch.copy(targets = leftover)
-            }
+        val leftover = coalesceBatchTargets(state, batch)
+        if (leftover.isNotEmpty() && !tryAppendToHost(state, leftover, createOpId)) {
+            uncoalesced += batch.copy(targets = leftover)
         }
     }
-    val chained = uncoalesced.map { batch ->
-        val dep = batch.targets.firstNotNullOfOrNull { target ->
-            localHeads[target.canonicalTargetKey()]
-                ?: if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
-        } ?: createOpId
-        val intent = SheetIntent(
-            operationId = batch.operationId,
-            accountId = accountId,
-            sheetId = sheetId,
-            type = batch.type,
-            targetKey = batch.targets.first().canonicalTargetKey(),
-            targets = batch.targets,
-            dependsOnOperationId = dep,
-            baseRevision = batch.targets.first().expectedRevision,
-            baseValueJson = batch.targets.first().baseValueJson.orEmpty(),
-            desiredPayloadJson = "",
-            status = SheetIntentStatus.PENDING,
-            createdAt = now,
-            updatedAt = now,
-        )
-        batch.targets.forEach { localHeads[it.canonicalTargetKey()] = intent.operationId }
-        intent
+    val chainContext = ChainContext(accountId, sheetId, createOpId, now)
+    val chained = uncoalesced.map { buildChainedIntent(it, state.localHeads, chainContext) }
+    val upserts = state.updatedIds.mapNotNull { state.mutablePending[it] } + chained
+    return CoalescedBatchPlan(upserts = upserts, deletedIds = state.deletedIds)
+}
+
+private fun isPatchSetTarget(target: SparkTargetSpec): Boolean =
+    target.op == TargetOp.SET && (target.kind == TargetKind.FIELD || target.kind == TargetKind.ITEM_FIELD)
+
+private fun isCoalesceableIntent(intent: SheetIntent, dependedIds: Set<String>): Boolean {
+    if (intent.status != SheetIntentStatus.PENDING || intent.type != OperationType.PATCH_FIELDS) return false
+    return intent.operationId !in dependedIds && intent.effectiveTargets().all(::isPatchSetTarget)
+}
+
+private fun isCoalesceableBatch(batch: SparkOperationBatch): Boolean =
+    batch.type == OperationType.PATCH_FIELDS &&
+        batch.targets.isNotEmpty() &&
+        batch.targets.all(::isPatchSetTarget)
+
+private fun coalesceBatchTargets(
+    state: CoalesceState,
+    batch: SparkOperationBatch,
+): List<SparkTargetSpec> {
+    val leftover = mutableListOf<SparkTargetSpec>()
+    for (newTarget in batch.targets) {
+        val key = newTarget.canonicalTargetKey()
+        val candidate = state.localHeads[key]?.let { state.mutablePending[it] }
+        val oldTarget = candidate?.effectiveTargets()?.firstOrNull { it.canonicalTargetKey() == key }
+        if (candidate != null && oldTarget != null) {
+            applyTargetCoalesce(state, candidate, oldTarget, newTarget)
+        } else {
+            leftover += newTarget
+        }
     }
-    return CoalescedBatchPlan(upserts = updatedIds.mapNotNull { mutablePending[it] } + chained, deletedIds = deletedIds)
+    return leftover
+}
+
+private fun applyTargetCoalesce(
+    state: CoalesceState,
+    candidate: SheetIntent,
+    oldTarget: SparkTargetSpec,
+    newTarget: SparkTargetSpec,
+) {
+    val key = newTarget.canonicalTargetKey()
+    val reverted = candidate.dependsOnOperationId == null &&
+        oldTarget.baseValueJson != null &&
+        newTarget.valueJson == oldTarget.baseValueJson
+    val nextTargets = if (reverted) {
+        candidate.effectiveTargets().filterNot { it.canonicalTargetKey() == key }
+    } else {
+        candidate.effectiveTargets().map { t ->
+            if (t.canonicalTargetKey() == key) t.copy(valueJson = newTarget.valueJson) else t
+        }
+    }
+    if (nextTargets.isEmpty()) {
+        state.mutablePending.remove(candidate.operationId)
+        state.updatedIds.remove(candidate.operationId)
+        state.deletedIds += candidate.operationId
+        state.localHeads.remove(key)
+        return
+    }
+    val firstKey = nextTargets.first().canonicalTargetKey()
+    state.mutablePending[candidate.operationId] = candidate.copy(
+        targetKey = firstKey,
+        targets = nextTargets,
+        baseRevision = nextTargets.first().expectedRevision,
+        baseValueJson = nextTargets.first().baseValueJson.orEmpty(),
+        payloadHash = computeCanonicalPayloadHash(
+            state.sheetId,
+            candidate.type,
+            firstKey,
+            nextTargets,
+            candidate.desiredPayloadJson,
+        ),
+        updatedAt = state.now,
+    )
+    state.updatedIds += candidate.operationId
+    if (reverted) state.localHeads.remove(key)
+}
+
+private fun tryAppendToHost(
+    state: CoalesceState,
+    leftover: List<SparkTargetSpec>,
+    createOpId: String?,
+): Boolean {
+    val host = state.mutablePending.values.lastOrNull { h ->
+        canHostLeftoverTargets(h, leftover, state.localHeads, createOpId)
+    } ?: return false
+    val combined = host.effectiveTargets() + leftover
+    state.mutablePending[host.operationId] = host.copy(
+        targets = combined,
+        payloadHash = computeCanonicalPayloadHash(
+            state.sheetId,
+            host.type,
+            host.targetKey,
+            combined,
+            host.desiredPayloadJson,
+        ),
+        updatedAt = state.now,
+    )
+    state.updatedIds += host.operationId
+    leftover.forEach { state.localHeads[it.canonicalTargetKey()] = host.operationId }
+    return true
+}
+
+private fun canHostLeftoverTargets(
+    host: SheetIntent,
+    leftover: List<SparkTargetSpec>,
+    localHeads: Map<String, String>,
+    createOpId: String?,
+): Boolean {
+    if (host.dependsOnOperationId != createOpId) return false
+    if (host.effectiveTargets().size + leftover.size > 5) return false
+    return leftover.all { target ->
+        val itemHead = if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
+        localHeads[target.canonicalTargetKey()] == null && itemHead == null
+    }
+}
+
+private fun buildChainedIntent(
+    batch: SparkOperationBatch,
+    localHeads: MutableMap<String, String>,
+    context: ChainContext,
+): SheetIntent {
+    val dep = batch.targets.firstNotNullOfOrNull { target ->
+        localHeads[target.canonicalTargetKey()]
+            ?: if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
+    } ?: context.createOpId
+    val intent = SheetIntent(
+        operationId = batch.operationId,
+        accountId = context.accountId,
+        sheetId = context.sheetId,
+        type = batch.type,
+        targetKey = batch.targets.first().canonicalTargetKey(),
+        targets = batch.targets,
+        dependsOnOperationId = dep,
+        baseRevision = batch.targets.first().expectedRevision,
+        baseValueJson = batch.targets.first().baseValueJson.orEmpty(),
+        desiredPayloadJson = "",
+        status = SheetIntentStatus.PENDING,
+        createdAt = context.now,
+        updatedAt = context.now,
+    )
+    batch.targets.forEach { localHeads[it.canonicalTargetKey()] = intent.operationId }
+    return intent
 }
 
 internal fun rebaseRemainingTargets(
@@ -813,60 +607,18 @@ internal fun mergeRemoteSnapshotMonotonically(
     if (existing == null) return snapshot
     val realKeys = (existing.fieldRevisions.keys + snapshot.fieldRevisions.keys)
         .filterNot { it == LAST_OPERATION_MARKER }
-    val remoteHasNewer = snapshot.sheetRevision > existing.sheetRevision ||
-        snapshot.sheetDeleted != existing.sheetDeleted ||
-        realKeys.any { k -> (snapshot.fieldRevisions[k] ?: 0L) > (existing.fieldRevisions[k] ?: 0L) }
-    val existingHasNewer = existing.sheetRevision > snapshot.sheetRevision ||
-        realKeys.any { k -> (existing.fieldRevisions[k] ?: 0L) > (snapshot.fieldRevisions[k] ?: 0L) }
+    val remoteHasNewer = hasNewerRevision(snapshot, existing, realKeys, checkDeleted = true)
+    val existingHasNewer = hasNewerRevision(existing, snapshot, realKeys, checkDeleted = false)
     if (!remoteHasNewer && existingHasNewer) return null
     if (!existingHasNewer) return snapshot
 
-    val snapDocs = SparkWireCodec.toSparkDocuments(
-        record = snapshot.confirmedCharacter.toRecord(),
-        revision = snapshot.sheetRevision,
-        updatedBy = snapshot.confirmedCharacter.lastEditedBy,
-        updatedAt = snapshot.updatedAt,
-    )
-    val existingDocs = SparkWireCodec.toSparkDocuments(
-        record = existing.confirmedCharacter.toRecord(),
-        revision = existing.sheetRevision,
-        updatedBy = existing.confirmedCharacter.lastEditedBy,
-        updatedAt = existing.updatedAt,
-    )
+    val snapDocs = snapshotToSparkDocs(snapshot)
+    val existingDocs = snapshotToSparkDocs(existing)
     val mergedRoot = if (existing.sheetRevision > snapshot.sheetRevision) existingDocs.root else snapDocs.root
-    val mergedFields = LinkedHashMap(snapDocs.fields)
-    existingDocs.fields.forEach { (fk, doc) ->
-        if ((existing.fieldRevisions["field:$fk"] ?: 0L) > (snapshot.fieldRevisions["field:$fk"] ?: 0L)) {
-            mergedFields[fk] = doc
-        }
-    }
-    val mergedItems = LinkedHashMap(snapDocs.items)
-    existingDocs.items.forEach { (itemId, exBundle) ->
-        val snapBundle = mergedItems[itemId]
-        val exRev = existing.fieldRevisions["item:$itemId"] ?: 0L
-        val snRev = snapshot.fieldRevisions["item:$itemId"] ?: 0L
-        if (snapBundle == null && exRev > snRev && itemId !in snapshot.tombstonedItemIds) {
-            mergedItems[itemId] = exBundle
-        } else if (snapBundle != null) {
-            val itemDoc = if (exRev > snRev) exBundle.document else snapBundle.document
-            val itemFields = LinkedHashMap(snapBundle.fields)
-            exBundle.fields.forEach { (fk, fDoc) ->
-                if ((existing.fieldRevisions["item:$itemId/field:$fk"] ?: 0L) >
-                    (snapshot.fieldRevisions["item:$itemId/field:$fk"] ?: 0L)
-                ) {
-                    itemFields[fk] = fDoc
-                }
-            }
-            mergedItems[itemId] = SparkItemBundle(document = itemDoc, fields = itemFields)
-        }
-    }
-    val mergedTombstones = LinkedHashSet(snapshot.tombstonedItemIds)
-    existing.tombstonedItemIds.forEach { itemId ->
-        if ((existing.fieldRevisions["item:$itemId"] ?: 0L) > (snapshot.fieldRevisions["item:$itemId"] ?: 0L)) {
-            mergedTombstones += itemId
-            mergedItems.remove(itemId)
-        }
-    }
+    val mergedFields = mergeFieldsMonotonically(existing, snapshot, existingDocs, snapDocs)
+    val mergedItems = mergeItemsMonotonically(existing, snapshot, existingDocs, snapDocs)
+    val mergedTombstones = applyMonotonicTombstones(existing, snapshot, mergedItems)
+
     val mergedDomain = SparkWireCodec.fromSparkDocuments(
         SparkSheetDocuments(
             root = mergedRoot,
@@ -876,8 +628,9 @@ internal fun mergeRemoteSnapshotMonotonically(
             localPhotoUri = snapshot.localPhotoUri,
         ),
     ).copy(id = snapshot.sheetId, dirty = false).toDomain()
-    val mergedRevs = LinkedHashMap<String, Long>()
-    realKeys.forEach { k -> mergedRevs[k] = maxOf(existing.fieldRevisions[k] ?: 0L, snapshot.fieldRevisions[k] ?: 0L) }
+    val mergedRevs = realKeys.associateWithTo(LinkedHashMap()) { key ->
+        maxOf(existing.fieldRevisions[key] ?: 0L, snapshot.fieldRevisions[key] ?: 0L)
+    }
     return snapshot.copy(
         sheetRevision = maxOf(existing.sheetRevision, snapshot.sheetRevision),
         fieldRevisions = mergedRevs,
@@ -885,4 +638,95 @@ internal fun mergeRemoteSnapshotMonotonically(
         tombstonedItemIds = mergedTombstones,
         sheetDeleted = mergedDomain.deleted,
     )
+}
+
+private fun hasNewerRevision(
+    candidate: AccountSheetSnapshot,
+    baseline: AccountSheetSnapshot,
+    keys: List<String>,
+    checkDeleted: Boolean,
+): Boolean {
+    if (candidate.sheetRevision > baseline.sheetRevision) return true
+    if (checkDeleted && candidate.sheetDeleted != baseline.sheetDeleted) return true
+    return keys.any { key -> (candidate.fieldRevisions[key] ?: 0L) > (baseline.fieldRevisions[key] ?: 0L) }
+}
+
+private fun snapshotToSparkDocs(snapshot: AccountSheetSnapshot): SparkSheetDocuments =
+    SparkWireCodec.toSparkDocuments(
+        record = snapshot.confirmedCharacter.toRecord(),
+        revision = snapshot.sheetRevision,
+        updatedBy = snapshot.confirmedCharacter.lastEditedBy,
+        updatedAt = snapshot.updatedAt,
+    )
+
+private fun mergeFieldsMonotonically(
+    existing: AccountSheetSnapshot,
+    snapshot: AccountSheetSnapshot,
+    existingDocs: SparkSheetDocuments,
+    snapDocs: SparkSheetDocuments,
+): Map<String, Map<String, Any?>> {
+    val mergedFields = LinkedHashMap(snapDocs.fields)
+    existingDocs.fields.forEach { (fieldKey, doc) ->
+        if ((existing.fieldRevisions["field:$fieldKey"] ?: 0L) > (snapshot.fieldRevisions["field:$fieldKey"] ?: 0L)) {
+            mergedFields[fieldKey] = doc
+        }
+    }
+    return mergedFields
+}
+
+private fun mergeItemsMonotonically(
+    existing: AccountSheetSnapshot,
+    snapshot: AccountSheetSnapshot,
+    existingDocs: SparkSheetDocuments,
+    snapDocs: SparkSheetDocuments,
+): MutableMap<String, SparkItemBundle> {
+    val mergedItems = LinkedHashMap(snapDocs.items)
+    existingDocs.items.forEach { (itemId, exBundle) ->
+        val snapBundle = mergedItems[itemId]
+        val exRev = existing.fieldRevisions["item:$itemId"] ?: 0L
+        val snRev = snapshot.fieldRevisions["item:$itemId"] ?: 0L
+        if (snapBundle == null) {
+            if (exRev > snRev && itemId !in snapshot.tombstonedItemIds) {
+                mergedItems[itemId] = exBundle
+            }
+        } else {
+            mergedItems[itemId] = mergeItemBundle(itemId, existing, snapshot, exBundle, snapBundle)
+        }
+    }
+    return mergedItems
+}
+
+private fun mergeItemBundle(
+    itemId: String,
+    existing: AccountSheetSnapshot,
+    snapshot: AccountSheetSnapshot,
+    exBundle: SparkItemBundle,
+    snapBundle: SparkItemBundle,
+): SparkItemBundle {
+    val exRev = existing.fieldRevisions["item:$itemId"] ?: 0L
+    val snRev = snapshot.fieldRevisions["item:$itemId"] ?: 0L
+    val itemDoc = if (exRev > snRev) exBundle.document else snapBundle.document
+    val itemFields = LinkedHashMap(snapBundle.fields)
+    exBundle.fields.forEach { (fieldKey, fieldDoc) ->
+        val revKey = "item:$itemId/field:$fieldKey"
+        if ((existing.fieldRevisions[revKey] ?: 0L) > (snapshot.fieldRevisions[revKey] ?: 0L)) {
+            itemFields[fieldKey] = fieldDoc
+        }
+    }
+    return SparkItemBundle(document = itemDoc, fields = itemFields)
+}
+
+private fun applyMonotonicTombstones(
+    existing: AccountSheetSnapshot,
+    snapshot: AccountSheetSnapshot,
+    mergedItems: MutableMap<String, SparkItemBundle>,
+): Set<String> {
+    val mergedTombstones = LinkedHashSet(snapshot.tombstonedItemIds)
+    existing.tombstonedItemIds.forEach { itemId ->
+        if ((existing.fieldRevisions["item:$itemId"] ?: 0L) > (snapshot.fieldRevisions["item:$itemId"] ?: 0L)) {
+            mergedTombstones += itemId
+            mergedItems.remove(itemId)
+        }
+    }
+    return mergedTombstones
 }

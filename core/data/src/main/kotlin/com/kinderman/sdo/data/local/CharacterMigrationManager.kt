@@ -127,26 +127,34 @@ private fun migrateCurrentData(record: CharacterRecord): CharacterRecord = with(
     )
 }
 
+private fun CharacterRecord.hasValidCanonicalInventoryPayloads(): Boolean {
+    val hasItems = canonicalItemsPayload.isNotBlank() &&
+        CharacterPayloadCodec.isCanonicalItemsPayloadValid(canonicalItemsPayload)
+    val hasCatalog = scopedItemCatalogPayload.isNotBlank() &&
+        CharacterPayloadCodec.isScopedItemCatalogPayloadValid(scopedItemCatalogPayload)
+    return hasItems && hasCatalog
+}
+
 private fun CharacterRecord.canonicalInventory(): Pair<List<ItemState>, List<ScopedItemDefinition>> {
-    val converters = CharacterConverters()
-    if (canonicalItemsPayload.isNotBlank() && scopedItemCatalogPayload.isNotBlank() &&
-        converters.isCanonicalItemsPayloadValid(canonicalItemsPayload) &&
-        converters.isScopedItemCatalogPayloadValid(scopedItemCatalogPayload)) {
+    if (hasValidCanonicalInventoryPayloads()) {
+        val converters = CharacterConverters()
         return converters.stringToCanonicalItems(canonicalItemsPayload) to
-            converters.stringToScopedItemCatalog(scopedItemCatalogPayload)
+            CharacterPayloadCodec.stringToScopedItemCatalog(scopedItemCatalogPayload)
     }
     val definitions = mutableListOf<ScopedItemDefinition>()
     val states = inventory.map { item ->
         val custom = item.catalogEntryId.isBlank()
         val definitionId = if (custom) "character:$id:${item.id}" else item.catalogEntryId
         val reference = CatalogReference(ItemCatalogId(definitionId), item.catalogVersion.coerceAtLeast(1))
-        if (custom) definitions += ScopedItemDefinition(
-            reference = reference,
-            scope = CatalogScope.Character,
-            ownerScopeId = id,
-            name = item.name.ifBlank { "Item sem nome" },
-            description = item.effect,
-        )
+        if (custom) {
+            definitions += ScopedItemDefinition(
+                reference = reference,
+                scope = CatalogScope.Character,
+                ownerScopeId = id,
+                name = item.name.ifBlank { "Item sem nome" },
+                description = item.effect,
+            )
+        }
         ItemState(
             id = ItemInstanceId(item.id),
             definition = reference,
@@ -161,47 +169,52 @@ private fun CharacterRecord.canonicalInventory(): Pair<List<ItemState>, List<Sco
 }
 
 private fun CharacterRecord.canonicalProgression(): CharacterProgression {
-    if (canonicalProgressionPayload.isNotBlank() && CharacterConverters().isProgressionPayloadValid(canonicalProgressionPayload)) {
-        return CharacterConverters().stringToCanonicalProgression(canonicalProgressionPayload)
+    if (canonicalProgressionPayload.isNotBlank() && CharacterPayloadCodec.isProgressionPayloadValid(canonicalProgressionPayload)) {
+        return CharacterPayloadCodec.stringToCanonicalProgression(canonicalProgressionPayload)
     }
-    return CharacterProgression(progressionHistory.map { record ->
-        AuditableChoice(
-            id = EntityId("progression:${record.id}"),
-            kind = ChoiceKind.PROGRESSION,
-            option = CatalogReference(CatalogEntryId("progression:${record.previousLevel}-${record.newLevel}"), 1),
-            source = SourceRef.Narrative(NarrativeSourceId("legacy-progression:${record.id}")),
-            grantedEntityIds = record.rewards.mapIndexed { index, reward ->
-                EntityId("progression:${record.id}:$index:${reward.type}:${reward.targetId}:${reward.catalogEntryId}")
-            },
-            chosenAt = record.appliedAt,
-        )
-    }.distinctBy { it.id })
+    return CharacterProgression(
+        progressionHistory.map { record ->
+            AuditableChoice(
+                id = EntityId("progression:${record.id}"),
+                kind = ChoiceKind.PROGRESSION,
+                option = CatalogReference(CatalogEntryId("progression:${record.previousLevel}-${record.newLevel}"), 1),
+                source = SourceRef.Narrative(NarrativeSourceId("legacy-progression:${record.id}")),
+                grantedEntityIds = record.rewards.mapIndexed { index, reward ->
+                    EntityId("progression:${record.id}:$index:${reward.type}:${reward.targetId}:${reward.catalogEntryId}")
+                },
+                chosenAt = record.appliedAt,
+            )
+        }.distinctBy { it.id },
+    )
 }
 
 /** Collects ambiguous legacy mechanics verbatim. It never parses prose or invents references. */
 private fun CharacterRecord.legacyReviewQueue(): List<NeedsReview> = buildList {
-    val converters = CharacterConverters()
-    listOf(
-        "canonicalAbilitiesPayload" to converters.isCanonicalAbilitiesPayloadValid(canonicalAbilitiesPayload),
-        "canonicalBodyPayload" to converters.isCanonicalBodyPayloadValid(canonicalBodyPayload),
-        "canonicalConditionsPayload" to converters.isCanonicalConditionsPayloadValid(canonicalConditionsPayload),
-        "activeModifiersPayload" to converters.isActiveModifiersPayloadValid(activeModifiersPayload),
-        "canonicalItemsPayload" to converters.isCanonicalItemsPayloadValid(canonicalItemsPayload),
-        "scopedItemCatalogPayload" to converters.isScopedItemCatalogPayloadValid(scopedItemCatalogPayload),
-        "canonicalProgressionPayload" to converters.isProgressionPayloadValid(canonicalProgressionPayload),
-    ).filterNot { it.second }.forEach { (field, _) ->
-        val value = when (field) {
-            "canonicalAbilitiesPayload" -> canonicalAbilitiesPayload
-            "canonicalBodyPayload" -> canonicalBodyPayload
-            "canonicalConditionsPayload" -> canonicalConditionsPayload
-            "activeModifiersPayload" -> activeModifiersPayload
-            "canonicalItemsPayload" -> canonicalItemsPayload
-            "scopedItemCatalogPayload" -> scopedItemCatalogPayload
-            else -> canonicalProgressionPayload
-        }
+    collectInvalidCanonicalPayloads(this@legacyReviewQueue)
+    collectPowerReviews(this@legacyReviewQueue)
+    collectMysticAbilityReviews(this@legacyReviewQueue)
+    collectConditionAndBodyReviews(this@legacyReviewQueue)
+    collectCreationAndKnowledgeReviews(this@legacyReviewQueue)
+    collectInventoryReviews(this@legacyReviewQueue)
+}
+
+private fun MutableList<NeedsReview>.collectInvalidCanonicalPayloads(record: CharacterRecord) {
+    val checks = listOf(
+        Triple("canonicalAbilitiesPayload", record.canonicalAbilitiesPayload, CharacterPayloadCodec.isCanonicalAbilitiesPayloadValid(record.canonicalAbilitiesPayload)),
+        Triple("canonicalBodyPayload", record.canonicalBodyPayload, CharacterPayloadCodec.isCanonicalBodyPayloadValid(record.canonicalBodyPayload)),
+        Triple("canonicalConditionsPayload", record.canonicalConditionsPayload, CharacterPayloadCodec.isCanonicalConditionsPayloadValid(record.canonicalConditionsPayload)),
+        Triple("activeModifiersPayload", record.activeModifiersPayload, CharacterPayloadCodec.isActiveModifiersPayloadValid(record.activeModifiersPayload)),
+        Triple("canonicalItemsPayload", record.canonicalItemsPayload, CharacterPayloadCodec.isCanonicalItemsPayloadValid(record.canonicalItemsPayload)),
+        Triple("scopedItemCatalogPayload", record.scopedItemCatalogPayload, CharacterPayloadCodec.isScopedItemCatalogPayloadValid(record.scopedItemCatalogPayload)),
+        Triple("canonicalProgressionPayload", record.canonicalProgressionPayload, CharacterPayloadCodec.isProgressionPayloadValid(record.canonicalProgressionPayload)),
+    )
+    checks.filterNot { it.third }.forEach { (field, value, _) ->
         add(NeedsReview(field, value, "Payload canônico inválido; revisar o registro estruturado sem inferência textual."))
     }
-    powers.forEach { power ->
+}
+
+private fun MutableList<NeedsReview>.collectPowerReviews(record: CharacterRecord) {
+    record.powers.forEach { power ->
         listOf(
             "power.effect" to power.effect,
             "power.limit" to power.limit,
@@ -215,69 +228,132 @@ private fun CharacterRecord.legacyReviewQueue(): List<NeedsReview> = buildList {
             com.kinderman.sdo.domain.model.AbilitySource.ITEM -> power.linkedItemId.isBlank()
             else -> power.sourceId.isBlank()
         }
-        if (missingReference) add(NeedsReview(
-            "power.sourceRef:${power.id}",
-            power.origin,
-            "Selecionar SourceRef tipado; nomes e descrições não são convertidos automaticamente.",
-        ))
+        if (missingReference) {
+            add(
+                NeedsReview(
+                    "power.sourceRef:${power.id}",
+                    power.origin,
+                    "Selecionar SourceRef tipado; nomes e descrições não são convertidos automaticamente.",
+                ),
+            )
+        }
     }
-    mysticAbilities.forEach { ability ->
-        if (ability.effect.isNotBlank()) add(NeedsReview("ability.effect:${ability.id}", ability.effect, "Revisar operações executáveis sem interpretar a descrição."))
+}
+
+private fun MutableList<NeedsReview>.collectMysticAbilityReviews(record: CharacterRecord) {
+    record.mysticAbilities.forEach { ability ->
+        if (ability.effect.isNotBlank()) {
+            add(NeedsReview("ability.effect:${ability.id}", ability.effect, "Revisar operações executáveis sem interpretar a descrição."))
+        }
         val missingReference = !ability.type.equals("Cinza", true) && when (ability.canonicalSource) {
             com.kinderman.sdo.domain.model.AbilitySource.KNOWLEDGE -> ability.knowledgeId.isBlank() || ability.knowledgeLevel == null
             com.kinderman.sdo.domain.model.AbilitySource.ITEM -> ability.linkedInventoryItemId.isBlank()
             else -> ability.source.isBlank()
         }
-        if (missingReference) add(NeedsReview(
-            "ability.sourceRef:${ability.id}",
-            ability.source,
-            "Selecionar SourceRef tipado; a migração não inventa referências ausentes.",
-        ))
+        if (missingReference) {
+            add(
+                NeedsReview(
+                    "ability.sourceRef:${ability.id}",
+                    ability.source,
+                    "Selecionar SourceRef tipado; a migração não inventa referências ausentes.",
+                ),
+            )
+        }
     }
-    conditions.forEach { condition ->
-        if (com.kinderman.sdo.domain.model.ConditionKind.fromName(condition.name) == null) add(NeedsReview(
-            "condition.kind:${condition.id}", condition.name, "Selecionar ConditionKind tipado.",
-        ))
-        if (condition.intensity.isNotBlank()) add(NeedsReview("condition.intensity:${condition.id}", condition.intensity, "Selecionar intensidade tipada."))
-        if (condition.duration.isNotBlank()) add(NeedsReview("condition.duration:${condition.id}", condition.duration, "Selecionar duração tipada."))
+}
+
+private fun MutableList<NeedsReview>.collectConditionAndBodyReviews(record: CharacterRecord) {
+    record.conditions.forEach { collectSingleConditionReview(it) }
+    record.bodyRegions.forEach { collectSingleBodyRegionReview(it) }
+    record.organs.forEach { collectSingleOrganReview(it) }
+}
+
+private fun MutableList<NeedsReview>.collectSingleConditionReview(
+    condition: com.kinderman.sdo.domain.model.ConditionEffect,
+) {
+    if (com.kinderman.sdo.domain.model.ConditionKind.fromName(condition.name) == null) {
+        add(NeedsReview("condition.kind:${condition.id}", condition.name, "Selecionar ConditionKind tipado."))
     }
-    bodyRegions.forEach { region ->
-        if (com.kinderman.sdo.domain.model.BodyRegionSlot.fromName(region.name) == null) add(NeedsReview(
-            "body.region:${region.roll}", region.name, "Selecionar BodyRegionSlot tipado; a migração não infere regiões por texto.",
-        ))
-        if (region.damage.isNotBlank()) add(NeedsReview("body.damage:${region.name}", region.damage, "Registrar InjuryEvent tipado."))
-        if (region.implants.isNotBlank()) add(NeedsReview("body.implants:${region.name}", region.implants, "Vincular ItemInstanceId de implante."))
+    if (condition.intensity.isNotBlank()) {
+        add(NeedsReview("condition.intensity:${condition.id}", condition.intensity, "Selecionar intensidade tipada."))
     }
-    organs.forEach { organ ->
-        if (organ.implant.isNotBlank()) add(NeedsReview("organ.implant:${organ.id}", organ.implant, "Vincular ItemInstanceId de implante."))
-        if (organ.effect.isNotBlank()) add(NeedsReview("organ.effect:${organ.id}", organ.effect, "Converter para condição ou modificador tipado."))
+    if (condition.duration.isNotBlank()) {
+        add(NeedsReview("condition.duration:${condition.id}", condition.duration, "Selecionar duração tipada."))
     }
-    if (creationCompletedAt != null && canonicalProgressionPayload.isBlank()) {
-        listOf("race" to race, "occupation" to occupation, "path" to pathName)
+}
+
+private fun MutableList<NeedsReview>.collectSingleBodyRegionReview(
+    region: com.kinderman.sdo.domain.model.BodyRegion,
+) {
+    if (com.kinderman.sdo.domain.model.BodyRegionSlot.fromName(region.name) == null) {
+        add(
+            NeedsReview(
+                "body.region:${region.roll}",
+                region.name,
+                "Selecionar BodyRegionSlot tipado; a migração não infere regiões por texto.",
+            ),
+        )
+    }
+    if (region.damage.isNotBlank()) add(NeedsReview("body.damage:${region.name}", region.damage, "Registrar InjuryEvent tipado."))
+    if (region.implants.isNotBlank()) add(NeedsReview("body.implants:${region.name}", region.implants, "Vincular ItemInstanceId de implante."))
+}
+
+private fun MutableList<NeedsReview>.collectSingleOrganReview(
+    organ: com.kinderman.sdo.domain.model.OrganStatus,
+) {
+    if (organ.implant.isNotBlank()) add(NeedsReview("organ.implant:${organ.id}", organ.implant, "Vincular ItemInstanceId de implante."))
+    if (organ.effect.isNotBlank()) add(NeedsReview("organ.effect:${organ.id}", organ.effect, "Converter para condição ou modificador tipado."))
+}
+
+private fun MutableList<NeedsReview>.collectCreationAndKnowledgeReviews(record: CharacterRecord) {
+    if (record.creationCompletedAt != null && record.canonicalProgressionPayload.isBlank()) {
+        listOf("race" to record.race, "occupation" to record.occupation, "path" to record.pathName)
             .filter { it.second.isNotBlank() }
-            .forEach { (kind, value) -> add(NeedsReview(
-                "creation.choice:$kind", value,
-                "Selecionar a revisão de catálogo para registrar esta escolha de criação sem inferência por nome.",
-            )) }
+            .forEach { (kind, value) ->
+                add(
+                    NeedsReview(
+                        "creation.choice:$kind",
+                        value,
+                        "Selecionar a revisão de catálogo para registrar esta escolha de criação sem inferência por nome.",
+                    ),
+                )
+            }
     }
-    (learnedKnowledges + arcaneKnowledges + battleTechniques).filter {
-        it.category.equals("Especialização", true) && it.specializationParentId.isBlank()
-    }.forEach { knowledge -> add(NeedsReview(
-        "knowledge.parent:${knowledge.id}", knowledge.name,
-        "Selecionar o parentKnowledgeId tipado obrigatório da especialização.",
-    )) }
-    inventory.filter { !it.canonical && it.catalogEntryId.isBlank() }.forEach { item ->
+    (record.learnedKnowledges + record.arcaneKnowledges + record.battleTechniques)
+        .filter { it.category.equals("Especialização", true) && it.specializationParentId.isBlank() }
+        .forEach { knowledge ->
+            add(
+                NeedsReview(
+                    "knowledge.parent:${knowledge.id}",
+                    knowledge.name,
+                    "Selecionar o parentKnowledgeId tipado obrigatório da especialização.",
+                ),
+            )
+        }
+}
+
+private fun MutableList<NeedsReview>.collectInventoryReviews(record: CharacterRecord) {
+    record.inventory.filter { !it.canonical && it.catalogEntryId.isBlank() }.forEach { item ->
         // A deterministic character-scoped entry is safe; only unresolved mechanics require review.
-        if (item.mechanicalEffects.isNotEmpty() || item.effect.isNotBlank()) add(NeedsReview(
-            "inventory.mechanics:${item.id}", item.effect,
-            "Vincular operações estruturadas à entrada de catálogo criada para o personagem.",
-        ))
+        if (item.mechanicalEffects.isNotEmpty() || item.effect.isNotBlank()) {
+            add(
+                NeedsReview(
+                    "inventory.mechanics:${item.id}",
+                    item.effect,
+                    "Vincular operações estruturadas à entrada de catálogo criada para o personagem.",
+                ),
+            )
+        }
     }
-    inventory.forEach { item ->
-        if (item.materialId.isNotBlank() || item.modificationIds.isNotEmpty() || item.gemIds.isNotEmpty()) add(NeedsReview(
-            "inventory.installations:${item.id}",
-            (listOf(item.materialId) + item.modificationIds + item.gemIds).filter(String::isNotBlank).joinToString(","),
-            "Selecionar revisões e InstallationId para material, modificações e gemas.",
-        ))
+    record.inventory.forEach { item ->
+        if (item.materialId.isNotBlank() || item.modificationIds.isNotEmpty() || item.gemIds.isNotEmpty()) {
+            add(
+                NeedsReview(
+                    "inventory.installations:${item.id}",
+                    (listOf(item.materialId) + item.modificationIds + item.gemIds).filter(String::isNotBlank).joinToString(","),
+                    "Selecionar revisões e InstallationId para material, modificações e gemas.",
+                ),
+            )
+        }
     }
 }
