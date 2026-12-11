@@ -4,4 +4,10 @@ plugins {
 }
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = "SDOCompanion"
-include(":app", ":core:domain")
+include(
+    ":app",
+    ":core:domain",
+    ":core:designsystem",
+    ":core:ui",
+    ":core:data",
+)

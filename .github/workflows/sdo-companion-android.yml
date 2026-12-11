@@ -46,7 +46,7 @@ jobs:
       # Pull requests never receive signing/Firebase secrets and do not produce an APK.
       # Packaging is restricted to the trusted main-branch release job below.
       - name: Run debug checks
-        run: ./gradlew :core:domain:test :core:domain:detekt :app:detekt lintProdDebug testProdDebugUnitTest testDevDebugUnitTest assembleProdDebugAndroidTest assembleDevDebugAndroidTest --build-cache --stacktrace
+        run: ./gradlew :core:domain:test :core:designsystem:testDebugUnitTest :core:ui:testDebugUnitTest :core:data:testDebugUnitTest :core:domain:detekt :core:designsystem:detekt :core:ui:detekt :core:data:detekt :app:detekt lintProdDebug testProdDebugUnitTest testDevDebugUnitTest assembleProdDebugAndroidTest assembleDevDebugAndroidTest --build-cache --stacktrace
 
       - name: Enforce presentation design-system boundary
         shell: bash

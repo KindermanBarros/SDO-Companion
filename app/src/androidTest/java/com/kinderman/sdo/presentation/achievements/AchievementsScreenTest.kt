@@ -16,7 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
-import com.kinderman.sdo.data.media.AchievementSvgParser
+import com.kinderman.sdo.ui.AchievementSvgParser
 import com.kinderman.sdo.domain.catalog.AchievementCatalog
 import com.kinderman.sdo.domain.model.Achievement
 import com.kinderman.sdo.domain.model.Character

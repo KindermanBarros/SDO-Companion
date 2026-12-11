@@ -10,7 +10,7 @@ Canonical entry point for the existing Standard and Cybergrunge identities. This
 | Standard identity, geometry, typography and motion | [Standard](standard.md) |
 | Standard theme/palette and resource mapping | [Standard tokens](standard_tokens.md) |
 | Cybergrunge identity, effects and mode-specific feedback | [Cybergrunge](cybergrunge.md) |
-| Implemented token/component values | [UI core](../../app/src/main/java/com/kinderman/sdo/ui/core/SdoTheme.kt), shared and mode-specific component sources |
+| Implemented token/component values | [UI core](../../core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/SdoTheme.kt), shared and mode-specific component sources |
 | Approved task-specific states and visual references | The task's UI contract and linked Pen nodes/exports |
 
 Shared rules apply to both modes; explicit mode-specific rules apply only to that mode.

@@ -9,6 +9,7 @@ Compose:
     active: true
   CompositionLocalAllowlist:
     active: true
+    allowedCompositionLocals: 'LocalCollapsibleSectionTitle,LocalIoDispatcher'
   ContentEmitterReturningValues:
     active: true
   ModifierComposable:

@@ -472,15 +472,15 @@ class AppViewModel(
                     val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use {
                         val output = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(4096)
-                        while (output.size() <= com.kinderman.sdo.data.media.AchievementSvgParser.MAX_BYTES) {
+                        while (output.size() <= com.kinderman.sdo.ui.AchievementSvgParser.MAX_BYTES) {
                             val count = it.read(buffer, 0, minOf(buffer.size,
-                                com.kinderman.sdo.data.media.AchievementSvgParser.MAX_BYTES + 1 - output.size()))
+                                com.kinderman.sdo.ui.AchievementSvgParser.MAX_BYTES + 1 - output.size()))
                             if (count < 0) break
                             output.write(buffer, 0, count)
                         }
                         output.toByteArray()
                     }
-                    com.kinderman.sdo.data.media.AchievementSvgParser.parse(bytes)
+                    com.kinderman.sdo.ui.AchievementSvgParser.parse(bytes)
                 }
                 onImported(icon)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

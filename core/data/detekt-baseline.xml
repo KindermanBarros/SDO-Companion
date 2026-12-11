@@ -1,0 +1,199 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>CognitiveComplexMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>CognitiveComplexMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override fun observe: Flow&lt;JournalSnapshot&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observePresence: Flow&lt;Map&lt;String, String&gt;&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeRemoteChanges: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CognitiveComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeSheetReceipts: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CognitiveComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>CognitiveComplexMethod:SecuredDeityRepository.kt:FirestoreDeityGmRemoteDataSource$override suspend fun fetchGmContent: DeityGmContent?</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun observeOpenSheet: Flow&lt;Unit&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$fun schedule</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebindDependentsLocked</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>CognitiveComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>CognitiveComplexMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>CognitiveComplexMethod:SparkWireCodec.kt:SparkWireCodec$private fun isDefaultItemFieldOnCreate: Boolean</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>CognitiveComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>CognitiveComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>ComplexCondition:CharacterMigrationManager.kt:canonicalItemsPayload.isNotBlank() &amp;&amp; scopedItemCatalogPayload.isNotBlank() &amp;&amp; converters.isCanonicalItemsPayloadValid(canonicalItemsPayload) &amp;&amp; converters.isScopedItemCatalogPayloadValid(scopedItemCatalogPayload)</ID>
+    <ID>ComplexCondition:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$store == null || sheetId.isBlank() || ownUid.isBlank() || ownUid == DEMO_ACCOUNT_ID</ID>
+    <ID>ComplexCondition:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$item.operationId !in blockedOps &amp;&amp; item.dependsOnOperationId != null &amp;&amp; (item.dependsOnOperationId == failedOpId || item.dependsOnOperationId in blockedOps) &amp;&amp; item.status in setOf(SheetIntentStatus.PENDING, SheetIntentStatus.SENDING)</ID>
+    <ID>ComplexCondition:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$target.op == TargetOp.CREATE &amp;&amp; target.expectedRevision == 0L &amp;&amp; remoteRev &gt; 0L &amp;&amp; !itemDeleted</ID>
+    <ID>ComplexCondition:SparkSyncHelpers.kt:target.op == TargetOp.DELTA &amp;&amp; target.itemId.startsWith("inv_") &amp;&amp; target.key == "quantity" &amp;&amp; target.valueJson != null</ID>
+    <ID>ComplexCondition:SyncedCampaignRepository.kt:SyncedCampaignRepository$nextMember != null &amp;&amp; (remoteCampState == CampaignState.ACTIVE.name || remoteCampOwner == session.uid || session.isAdmin)</ID>
+    <ID>CyclomaticComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>CyclomaticComplexMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToItemCreationDraft: ItemCreationDraft?</ID>
+    <ID>CyclomaticComplexMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>CyclomaticComplexMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>CyclomaticComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>CyclomaticComplexMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>CyclomaticComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observePresence: Flow&lt;Map&lt;String, String&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override fun observeRemoteChanges: Flow&lt;RemoteSyncEvent&gt;</ID>
+    <ID>CyclomaticComplexMethod:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$fun normalizeToRecord: CharacterRecord</ID>
+    <ID>CyclomaticComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$@Test fun buildMigratedProductionSheetsBundle</ID>
+    <ID>CyclomaticComplexMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebindDependentsLocked</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reprojectSheetLocked</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun applySessionCommand: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>CyclomaticComplexMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun computeFieldDelta: Result&lt;Any&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$fun toSparkDocuments: SparkSheetDocuments</ID>
+    <ID>CyclomaticComplexMethod:SparkWireCodec.kt:SparkWireCodec$private fun isDefaultItemFieldOnCreate: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>CyclomaticComplexMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>CyclomaticComplexMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>LargeClass:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
+    <ID>LargeClass:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest</ID>
+    <ID>LargeClass:SparkWireCodec.kt:SparkWireCodec</ID>
+    <ID>LargeClass:SparkWireCodecTest.kt:SparkWireCodecTest</ID>
+    <ID>LargeClass:SyncedCampaignRepository.kt:SyncedCampaignRepository : CampaignRepository</ID>
+    <ID>LongMethod:AppDatabase.kt:AppDatabase.Companion.&lt;no name provided&gt;$override fun migrate</ID>
+    <ID>LongMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToInventory</ID>
+    <ID>LongMethod:CharacterConverters.kt:CharacterConverters$@TypeConverter fun stringToPowers</ID>
+    <ID>LongMethod:CharacterMigrationManager.kt:private fun CharacterRecord.legacyReviewQueue: List&lt;NeedsReview&gt;</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun Character.toRecord: CharacterRecord</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun CharacterRecord.toDomain: Character</ID>
+    <ID>LongMethod:CharacterRecord.kt:fun firestoreCharacterPatch: Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>LongMethod:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>LongMethod:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetDocuments: SparkSheetDocuments?</ID>
+    <ID>LongMethod:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$fun normalizeToRecord: CharacterRecord</ID>
+    <ID>LongMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$@Test fun buildMigratedProductionSheetsBundle</ID>
+    <ID>LongMethod:ProductionSheetMigrationRunnerTest.kt:ProductionSheetMigrationRunnerTest$private fun migrateCharacterDomain: Character</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun executeIntentTransaction: DrainTxOutcome</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun rebaseAndUnpauseConflictDependentsLocked: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun reconcileLegacyData</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun applySessionCommand: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun create: Character</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun discardDraft</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun drain: Boolean</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun resolveIntentConflict</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun save</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun addingEditingAndRemovingConditionsNeverTriggersFalseConflict</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun adminUpdatesPreserveNestedNullBaseValueOmitConvergedReceiptTargetsAndKeepConditionSummary</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun dependencyPauseOnFailureWhileIndependentIntentsKeepSyncing</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun idempotentReplayMatchesCommittedReceiptAndHashMismatchRejects</ID>
+    <ID>LongMethod:SparkFirestoreSyncEngineTest.kt:SparkFirestoreSyncEngineTest$@Test fun oversizedMultiEffectActionIsRejectedBeforeOptimisticMutation</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun buildUpdatedRootDoc: Map&lt;String, Any?&gt;</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>LongMethod:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>LongMethod:SparkWireCodec.kt:SparkWireCodec$fun toSparkDocuments: SparkSheetDocuments</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun `replaying inventory and power meta targets preserves heritageCost acquisitionSource and power sourceType`</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun addingInventoryItemsPacksIntoSingleAtomicMetaBatchAndFollowUpEditPatchesSingleField</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun addingPowersMysticAndConditionsPacksEachIntoTwoTargetsWithinRulesLimits</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun appGeneratedWireDocumentsMatchFirestoreRulesContract</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun existingSheetWithConditionsStoryNotesAndNewPreEraCatalogEntriesRoundTripsLosslessly</ID>
+    <ID>LongMethod:SparkWireCodecTest.kt:SparkWireCodecTest$@Test fun fullRecordRoundTripPreservesAllDomainAndCanonicalFields</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun delete</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun linkCharacter: Character</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun sync</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun unlinkCharacter: Character</ID>
+    <ID>LongMethod:SyncedCampaignRepository.kt:SyncedCampaignRepository$suspend fun authorizeCampaignLink</ID>
+    <ID>LongMethod:SyncedOperationsRepository.kt:SyncedOperationsRepository$override suspend fun sync</ID>
+    <ID>LoopWithTooManyJumpStatements:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$while</ID>
+    <ID>NestedBlockDepth:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>NestedBlockDepth:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
+    <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
+    <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
+    <ID>ReturnCount:AndroidConnectivityMonitor.kt:AndroidConnectivityMonitor$private fun currentOnlineState: Boolean</ID>
+    <ID>ReturnCount:CharacterRecord.kt:fun CharacterRecord.hasRedundantLegacyProjections: Boolean</ID>
+    <ID>ReturnCount:CharacterRecord.kt:private fun Character.bodyStateForPersistence: BodyState?</ID>
+    <ID>ReturnCount:CharacterRecord.kt:private fun resolveProtectionAdjustments: Map&lt;String, Int&gt;</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun verifyOperation: CampaignJournalEntry?</ID>
+    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$private fun toJournalEntryOrNull: CampaignJournalEntry?</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchAccessibleSheetIds: Set&lt;String&gt;</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetDocuments: SparkSheetDocuments?</ID>
+    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetHead: SparkSheetHead?</ID>
+    <ID>ReturnCount:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$private fun decodeResource: ResourceValue</ID>
+    <ID>ReturnCount:OperationsDao.kt:OperationsDao$@Transaction suspend fun applyOnce: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSingleDeltaTarget: SparkTargetSpec?</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun isCampaignHistorian: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun uploadAvatarIfChanged</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun refreshSheetFromRemote: Boolean</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun setFieldPresence</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun sync: List&lt;CharacterSyncConflict&gt;</ID>
+    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun syncCharacter: List&lt;CharacterSyncConflict&gt;</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyRemoteConflictFallbackSnapshot: AccountSheetSnapshot</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun computeFieldDelta: Result&lt;Any&gt;</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun jsonToPlainValue: Any?</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
+    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun summarizePlainJson: String</ID>
+    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$fun isLocalOnlyPhotoUri: Boolean</ID>
+    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$private fun encodeAvatar: EncodedAvatar</ID>
+    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun previewInvite: CampaignInvitePreview?</ID>
+    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$private fun snapshotToInvite: CampaignInvite?</ID>
+    <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
+    <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
+    <ID>ThrowsCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun &lt;T&gt; runTransaction: T</ID>
+    <ID>TooGenericExceptionCaught:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$other: Exception</ID>
+    <ID>TooGenericExceptionCaught:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SparkSyncHelpers.kt:SparkSheetSyncWorker$error: Exception</ID>
+    <ID>TooManyFunctions:CampaignDao.kt:CampaignDao</ID>
+    <ID>TooManyFunctions:CharacterConverters.kt:CharacterConverters</ID>
+    <ID>TooManyFunctions:CharacterConverters.kt:com.kinderman.sdo.data.local.CharacterConverters.kt</ID>
+    <ID>TooManyFunctions:CharacterDao.kt:CharacterDao</ID>
+    <ID>TooManyFunctions:CharacterRecord.kt:com.kinderman.sdo.data.local.CharacterRecord.kt</ID>
+    <ID>TooManyFunctions:DatabaseModule.kt:DatabaseModule</ID>
+    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway : SparkRemoteGateway</ID>
+    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$FirestoreTransactionContext : SparkTransactionContext</ID>
+    <ID>TooManyFunctions:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer</ID>
+    <ID>TooManyFunctions:OperationsDao.kt:OperationsDao</ID>
+    <ID>TooManyFunctions:RoomSparkLocalStore.kt:RoomSparkLocalStore : SparkLocalStore</ID>
+    <ID>TooManyFunctions:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
+    <ID>TooManyFunctions:SparkSyncContracts.kt:SparkLocalStore</ID>
+    <ID>TooManyFunctions:SparkSyncContracts.kt:SparkTransactionContext</ID>
+    <ID>TooManyFunctions:SparkSyncHelpers.kt:com.kinderman.sdo.data.sync.SparkSyncHelpers.kt</ID>
+    <ID>TooManyFunctions:SparkWireCodec.kt:SparkWireCodec</ID>
+    <ID>TooManyFunctions:SyncedCampaignRepository.kt:SyncedCampaignRepository : CampaignRepository</ID>
+    <ID>TooManyFunctions:SyncedCharacterRepository.kt:SyncedCharacterRepository : CharacterRepository</ID>
+    <ID>TooManyFunctions:SyncedOperationsRepository.kt:SyncedOperationsRepository : OperationsRepository</ID>
+    <ID>WildcardImport:CharacterRecordFirestoreContractTest.kt:import com.kinderman.sdo.domain.model.*</ID>
+  </CurrentIssues>
+</SmellBaseline>
