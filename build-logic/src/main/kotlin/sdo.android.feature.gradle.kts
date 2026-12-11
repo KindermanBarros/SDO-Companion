@@ -19,7 +19,6 @@ extensions.configure<DetektExtension> {
         rootProject.file("config/detekt/detekt.yml"),
         rootProject.file("config/detekt/detekt-compose.yml"),
     )
-    baseline.set(file("detekt-baseline.xml"))
 }
 
 extensions.configure<LibraryExtension> {

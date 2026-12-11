@@ -17,7 +17,6 @@ extensions.configure<KtlintExtension> {
 extensions.configure<DetektExtension> {
     buildUponDefaultConfig = true
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-    baseline.set(file("detekt-baseline.xml"))
 }
 
 extensions.configure<LibraryExtension> {

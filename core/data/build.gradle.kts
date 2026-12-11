@@ -14,7 +14,6 @@ ktlint {
 detekt {
     buildUponDefaultConfig = true
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-    baseline.set(file("detekt-baseline.xml"))
 }
 
 ksp {
