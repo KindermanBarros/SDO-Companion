@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- License attribution file retained intentionally in raw resources. -->
+    <issue id="UnusedResources">
+        <ignore path="src/main/res/raw/font_licenses.txt" />
+    </issue>
+    <!-- Dependency version upgrades are tracked intentionally in release maintenance, not per-PR lint. -->
+    <issue id="GradleDependency" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
+</lint>

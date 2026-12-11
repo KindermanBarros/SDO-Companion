@@ -13,10 +13,6 @@
     <ID>CognitiveComplexMethod:SdoPreferenceComponents.kt:@Composable fun SdoTogglePanel</ID>
     <ID>CognitiveComplexMethod:SdoTheme.kt:@Composable fun HudBackground</ID>
     <ID>CognitiveComplexMethod:SdoTheme.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SdoTheme</ID>
-    <ID>CompositionLocalAllowlist:CybergrungeSignalLayer.kt:val LocalCyberGrungeIntensity = compositionLocalOf { CyberGrungeIntensity.LATENT }</ID>
-    <ID>CompositionLocalAllowlist:SdoAdaptiveComponents.kt:internal val LocalFlattenCollapsiblePanel = compositionLocalOf { false }</ID>
-    <ID>CompositionLocalAllowlist:SdoResponsive.kt:val LocalSdoUseNavigationRail = compositionLocalOf { false }</ID>
-    <ID>CompositionLocalAllowlist:SdoResponsive.kt:val LocalSdoWindowClass = compositionLocalOf { SdoWindowClass.COMPACT }</ID>
     <ID>ContentTrailingLambda:CybergrungeComponents.kt:content: @Composable ColumnScope.() -&gt; Unit</ID>
     <ID>CyclomaticComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterAvatar</ID>
     <ID>CyclomaticComplexMethod:SdoCharacterAvatar.kt:@Composable fun SdoCharacterPhotoPicker</ID>

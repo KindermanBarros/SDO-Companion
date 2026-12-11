@@ -148,7 +148,7 @@ internal fun EquipmentGlossaryDialog(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(filtered, key = { index, it -> "${it.section}:${it.group}:${it.referenceId}:${it.term}:$index" }) { _, entry ->
+                    itemsIndexed(filtered, key = { index, entry -> "${entry.section}:${entry.group}:${entry.referenceId}:${entry.term}:$index" }) { _, entry ->
                         SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 4.dp) {
                             Text(entry.term, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
                             SdoMetadataText(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)

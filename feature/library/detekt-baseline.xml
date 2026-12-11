@@ -5,8 +5,6 @@
     <ID>CognitiveComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
     <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
     <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
-    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRuleEntry$val ver_tambem: List&lt;String&gt; = emptyList()</ID>
-    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRulesDocument$val total_regras: Int = 0</ID>
     <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$fun deriveKeywords: List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
     <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>

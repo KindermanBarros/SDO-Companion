@@ -7,7 +7,6 @@
     <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable fun IntegerField</ID>
     <ID>CognitiveComplexMethod:CollaborativeSheetField.kt:@Composable fun SheetTextField</ID>
     <ID>CognitiveComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>CompositionLocalAllowlist:CollaborativeSheetField.kt:val LocalSheetFieldCollaboration = staticCompositionLocalOf { SheetFieldCollaboration() }</ID>
     <ID>CyclomaticComplexMethod:AchievementSvgParser.kt:AchievementSvgParser$fun parse: AchievementIcon</ID>
     <ID>CyclomaticComplexMethod:CharacterFields.kt:@Composable fun IntegerField</ID>
     <ID>CyclomaticComplexMethod:CollaborativeSheetField.kt:@Composable fun SheetTextField</ID>

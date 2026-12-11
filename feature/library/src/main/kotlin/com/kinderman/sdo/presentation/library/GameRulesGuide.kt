@@ -1,6 +1,7 @@
 package com.kinderman.sdo.presentation.library
 
 import android.content.Context
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -15,7 +16,7 @@ internal data class AtomicRulesDocument(
     val versao: Int = 2,
     val escopo: String = "",
     val fonte: String = "",
-    val total_regras: Int = 0,
+    @SerialName("total_regras") val totalRegras: Int = 0,
     val regras: List<AtomicRuleEntry> = emptyList(),
 )
 
@@ -28,7 +29,7 @@ internal data class AtomicRuleEntry(
     val formula: String? = null,
     val campos: Map<String, JsonElement> = emptyMap(),
     val tags: List<String> = emptyList(),
-    val ver_tambem: List<String> = emptyList(),
+    @SerialName("ver_tambem") val verTambem: List<String> = emptyList(),
     val origem: String = "",
 )
 

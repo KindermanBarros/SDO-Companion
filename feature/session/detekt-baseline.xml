@@ -12,7 +12,6 @@
     <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onChange: (Int) -&gt; Unit</ID>
     <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onSelect: (String) -&gt; Unit</ID>
     <ID>ModifierMissing:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
-    <ID>ModifierNotUsedAtRoot:SessionModeScreen.kt:modifier = modifier.padding(horizontal = 16.dp)</ID>
     <ID>ModifierWithoutDefault:SessionModeScreen.kt:modifier: Modifier</ID>
     <ID>TooManyFunctions:SessionModeScreen.kt:com.kinderman.sdo.presentation.session.SessionModeScreen.kt</ID>
   </CurrentIssues>

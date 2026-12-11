@@ -1516,27 +1516,29 @@ private fun ModalBottomActions(
     primaryEnabled: Boolean,
     onPrimary: () -> Unit,
 ) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SdoActionButton(
-            label = secondaryLabel,
-            onClick = onSecondary,
-            modifier = Modifier.weight(1f),
-            style = SdoActionStyle.SECONDARY,
-        )
-        if (primaryLabel != null) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             SdoActionButton(
-                label = primaryLabel,
-                onClick = onPrimary,
-                enabled = primaryEnabled,
+                label = secondaryLabel,
+                onClick = onSecondary,
                 modifier = Modifier.weight(1f),
-                style = SdoActionStyle.PRIMARY,
+                style = SdoActionStyle.SECONDARY,
             )
+            if (primaryLabel != null) {
+                SdoActionButton(
+                    label = primaryLabel,
+                    onClick = onPrimary,
+                    enabled = primaryEnabled,
+                    modifier = Modifier.weight(1f),
+                    style = SdoActionStyle.PRIMARY,
+                )
+            }
         }
     }
 }

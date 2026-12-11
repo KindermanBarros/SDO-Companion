@@ -58,7 +58,6 @@
     <ID>ComposableParamOrder:CharacterSheetPager.kt:@Composable private fun SheetPageNavigator</ID>
     <ID>ComposableParamOrder:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
     <ID>ComposableParamOrder:InventoryItemModal.kt:@Composable private fun SelectableModalCard</ID>
-    <ID>CompositionLocalAllowlist:PhaseOneSections.kt:internal val LocalAcquiredKnowledgeTargets = compositionLocalOf { emptyList&lt;String&gt;() }</ID>
     <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable fun AbilitySection</ID>
     <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable private fun AbilityEditor</ID>
     <ID>CyclomaticComplexMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
@@ -91,7 +90,6 @@
     <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:@Composable fun PhaseOneStrictInventorySection</ID>
     <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:internal fun ItemEffect.presentationLabel: String</ID>
     <ID>CyclomaticComplexMethod:RacePickerDialog.kt:@Composable fun RacePickerDialog</ID>
-    <ID>ExplicitItLambdaMultipleParameters:ItemDialogs.kt:{ index, it -&gt; "${it.section}:${it.group}:${it.referenceId}:${it.term}:$index" }</ID>
     <ID>LongMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
     <ID>MatchingDeclarationName:CharacterSheetPager.kt:SheetPage</ID>
     <ID>MatchingDeclarationName:InventoryItemModal.kt:ItemModalMode</ID>
@@ -106,7 +104,6 @@
     <ID>ModifierMissing:PhaseOneStrictInventory.kt:@Composable fun PhaseOneStrictInventorySection</ID>
     <ID>ModifierWithoutDefault:CharacterSheetPager.kt:modifier: Modifier</ID>
     <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun ModalBottomActions</ID>
     <ID>ParameterNaming:RacePickerDialog.kt:onChecked: (Boolean) -&gt; Unit</ID>
     <ID>ReturnCount:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
     <ID>ReturnCount:ItemDialogs.kt:private fun toggleEquipment: Set&lt;String&gt;</ID>

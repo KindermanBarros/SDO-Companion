@@ -63,13 +63,12 @@ fun LoginScreen(
     allowDemo: Boolean,
     onGoogleLogin: () -> Unit,
     onDemo: () -> Unit,
+    modifier: Modifier = Modifier,
     onDevEmailLogin: ((String, String) -> Unit)? = null,
 ) {
     var devArrowTapCount by remember { mutableIntStateOf(0) }
     var showDevEmailDialog by remember { mutableStateOf(false) }
-    var devEmail by remember { mutableStateOf("") }
-    var devPassword by remember { mutableStateOf("") }
-    HudBackground {
+    HudBackground(modifier = modifier) {
         Column(
             Modifier.align(Alignment.Center).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -134,48 +133,63 @@ fun LoginScreen(
             }
         }
         if (showDevEmailDialog && onDevEmailLogin != null) {
-            AlertDialog(
-                onDismissRequest = { showDevEmailDialog = false },
-                title = { Text("DEV // LOGIN EMAIL E SENHA") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = devEmail,
-                            onValueChange = { devEmail = it },
-                            label = { Text("Email") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("dev_login_email"),
-                        )
-                        OutlinedTextField(
-                            value = devPassword,
-                            onValueChange = { devPassword = it },
-                            label = { Text("Senha") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                autoCorrectEnabled = false,
-                                keyboardType = KeyboardType.Password,
-                            ),
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().testTag("dev_login_password"),
-                        )
-                    }
-                },
-                confirmButton = {
-                    SdoTextButton(
-                        onClick = {
-                            showDevEmailDialog = false
-                            onDevEmailLogin(devEmail, devPassword)
-                        },
-                        enabled = devEmail.isNotBlank() && devPassword.isNotBlank() && !state.loading,
-                        modifier = Modifier.testTag("dev_login_submit"),
-                    ) { Text("ENTRAR") }
-                },
-                dismissButton = {
-                    SdoTextButton(onClick = { showDevEmailDialog = false }) { Text("CANCELAR") }
+            DevEmailLoginDialog(
+                loading = state.loading,
+                onDismiss = { showDevEmailDialog = false },
+                onSubmit = { email, password ->
+                    showDevEmailDialog = false
+                    onDevEmailLogin(email, password)
                 },
             )
         }
     }
+}
+
+@Composable
+private fun DevEmailLoginDialog(
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String) -> Unit,
+) {
+    var devEmail by remember { mutableStateOf("") }
+    var devPassword by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("DEV // LOGIN EMAIL E SENHA") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = devEmail,
+                    onValueChange = { devEmail = it },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("dev_login_email"),
+                )
+                OutlinedTextField(
+                    value = devPassword,
+                    onValueChange = { devPassword = it },
+                    label = { Text("Senha") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password,
+                    ),
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().testTag("dev_login_password"),
+                )
+            }
+        },
+        confirmButton = {
+            SdoTextButton(
+                onClick = { onSubmit(devEmail, devPassword) },
+                enabled = devEmail.isNotBlank() && devPassword.isNotBlank() && !loading,
+                modifier = Modifier.testTag("dev_login_submit"),
+            ) { Text("ENTRAR") }
+        },
+        dismissButton = {
+            SdoTextButton(onClick = onDismiss) { Text("CANCELAR") }
+        },
+    )
 }
 
 private class LoginPreviewStateProvider : PreviewParameterProvider<AuthUiState> {

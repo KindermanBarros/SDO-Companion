@@ -9,7 +9,7 @@ Compose:
     active: true
   CompositionLocalAllowlist:
     active: true
-    allowedCompositionLocals: 'LocalCollapsibleSectionTitle,LocalIoDispatcher'
+    allowedCompositionLocals: 'LocalCollapsibleSectionTitle,LocalIoDispatcher,LocalCyberGrungeIntensity,LocalFlattenCollapsiblePanel,LocalSdoUseNavigationRail,LocalSdoWindowClass,LocalSheetFieldCollaboration,LocalAcquiredKnowledgeTargets'
   ContentEmitterReturningValues:
     active: true
   ModifierComposable:

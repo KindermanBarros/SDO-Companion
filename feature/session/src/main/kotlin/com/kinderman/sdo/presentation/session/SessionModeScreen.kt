@@ -853,9 +853,9 @@ private fun AmountDialog(title: String, current: Int, maximum: Int, enabled: Boo
 
 @Composable
 private fun Stepper(value: Int, minimum: Int, maximum: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SdoIconButton({ onChange((value - 1).coerceAtLeast(minimum)) }) { Icon(Icons.Default.Remove, "Reduzir") }
-        Text(value.toString(), modifier = modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
+        Text(value.toString(), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
         SdoIconButton({ onChange((value + 1).coerceAtMost(maximum)) }) { Icon(Icons.Default.Add, "Aumentar") }
     }
 }

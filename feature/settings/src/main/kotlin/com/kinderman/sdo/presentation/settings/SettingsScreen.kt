@@ -44,19 +44,20 @@ import com.kinderman.sdo.ui.SdoTheme
 import com.kinderman.sdo.ui.TelemetryTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private const val SETTINGS_PANEL_CONTENT_TYPE = "settings-panel"
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     preferences: SdoPreferences,
     onPreferencesChange: (SdoPreferences) -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
     val textScale = (LocalDensity.current.fontScale * preferences.fontScale.multiplier).coerceAtLeast(1f)
     val gridState = rememberLazyGridState()
-    HudBackground {
+    HudBackground(modifier = modifier) {
         Scaffold(
             containerColor = Color.Transparent,
         ) { padding ->
@@ -68,88 +69,101 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item(key = "masthead", contentType = "masthead", span = { GridItemSpan(maxLineSpan) }) {
-                    SdoScreenMasthead("CFG//LOCAL", "CONFIGURAÇÕES", "PREFERÊNCIAS DO DISPOSITIVO")
-                }
-                item(key = "local-preferences", contentType = SETTINGS_PANEL_CONTENT_TYPE, span = { GridItemSpan(maxLineSpan) }) {
-                    CyberPanel(
-                        title = "Preferências ficam neste aparelho",
-                        code = "LOCAL_PREFERENCES",
-                        summary = "A troca é imediata e não altera a ficha, a campanha ou o Firebase.",
-                        accent = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                item(key = "interface", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoTogglePanel("INTERFACE", listOf(
-                        SdoToggleOption("Resumir cartões", preferences.compactCards) { onPreferencesChange(preferences.copy(compactCards = it)) },
-                        SdoToggleOption("Recolher seções extensas", preferences.collapseLongSections) { onPreferencesChange(preferences.copy(collapseLongSections = it)) },
-                    ))
-                }
-                item(key = "sync", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoTogglePanel("SINCRONIZAÇÃO E NOTIFICAÇÕES", listOf(
-                        SdoToggleOption("Sincronização automática", preferences.autoSync) { onPreferencesChange(preferences.copy(autoSync = it)) },
-                        SdoToggleOption("Alertas e entregas", preferences.notifications) { onPreferencesChange(preferences.copy(notifications = it)) },
-                    ))
-                }
-                item(key = "campaigns", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoTogglePanel("CAMPANHAS", listOf(
-                        SdoToggleOption("Mostrar campanhas arquivadas", preferences.showArchivedCampaigns) { onPreferencesChange(preferences.copy(showArchivedCampaigns = it)) },
-                    ))
-                }
-                item(key = "account", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    CyberPanel(
-                        title = "Conta e sessão",
-                        code = "ACCOUNT.SESSION",
-                        summary = "Identidade, saída e permissões continuam centralizadas no painel principal.",
-                        accent = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                item(key = "visual-mode", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoChoicePanel(
-                        title = "MODO VISUAL",
-                        options = SdoVisualMode.entries,
-                        selected = preferences.visualMode,
-                        label = SdoVisualMode::label,
-                        description = SdoVisualMode::description,
-                        onSelect = { onPreferencesChange(preferences.copy(visualMode = it)) },
-                        optionBadge = { option ->
-                            if (option == SdoVisualMode.CYBERGRUNGE) ExperimentalBadge()
-                        },
-                    )
-                }
-                if (preferences.visualMode.allowsThemeSelection) item(key = "theme", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoChoicePanel(
-                        title = "TEMA",
-                        options = SdoThemeVariant.entries,
-                        selected = preferences.theme,
-                        label = SdoThemeVariant::label,
-                        description = SdoThemeVariant::description,
-                        onSelect = { onPreferencesChange(preferences.copy(theme = it)) },
-                    )
-                }
-                item(key = "density", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoChoicePanel(
-                        title = "DENSIDADE",
-                        options = SdoContentDensity.entries,
-                        selected = preferences.density,
-                        label = SdoContentDensity::label,
-                        description = SdoContentDensity::description,
-                        onSelect = { onPreferencesChange(preferences.copy(density = it)) },
-                    )
-                }
-                item(key = "reading", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
-                    SdoChoicePanel(
-                        title = "LEITURA",
-                        options = SdoFontScale.entries,
-                        selected = preferences.fontScale,
-                        label = SdoFontScale::label,
-                        description = { if (it == SdoFontScale.LARGE) "Amplia todos os textos da interface." else "Escala original da interface." },
-                        onSelect = { onPreferencesChange(preferences.copy(fontScale = it)) },
-                    )
-                }
-
+                settingsToggleItems(preferences, onPreferencesChange)
+                settingsChoiceItems(preferences, onPreferencesChange)
             }
         }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.settingsToggleItems(
+    preferences: SdoPreferences,
+    onPreferencesChange: (SdoPreferences) -> Unit,
+) {
+    item(key = "masthead", contentType = "masthead", span = { GridItemSpan(maxLineSpan) }) {
+        SdoScreenMasthead("CFG//LOCAL", "CONFIGURAÇÕES", "PREFERÊNCIAS DO DISPOSITIVO")
+    }
+    item(key = "local-preferences", contentType = SETTINGS_PANEL_CONTENT_TYPE, span = { GridItemSpan(maxLineSpan) }) {
+        CyberPanel(
+            title = "Preferências ficam neste aparelho",
+            code = "LOCAL_PREFERENCES",
+            summary = "A troca é imediata e não altera a ficha, a campanha ou o Firebase.",
+            accent = MaterialTheme.colorScheme.primary,
+        )
+    }
+    item(key = "interface", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoTogglePanel("INTERFACE", listOf(
+            SdoToggleOption("Resumir cartões", preferences.compactCards) { onPreferencesChange(preferences.copy(compactCards = it)) },
+            SdoToggleOption("Recolher seções extensas", preferences.collapseLongSections) { onPreferencesChange(preferences.copy(collapseLongSections = it)) },
+        ))
+    }
+    item(key = "sync", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoTogglePanel("SINCRONIZAÇÃO E NOTIFICAÇÕES", listOf(
+            SdoToggleOption("Sincronização automática", preferences.autoSync) { onPreferencesChange(preferences.copy(autoSync = it)) },
+            SdoToggleOption("Alertas e entregas", preferences.notifications) { onPreferencesChange(preferences.copy(notifications = it)) },
+        ))
+    }
+    item(key = "campaigns", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoTogglePanel("CAMPANHAS", listOf(
+            SdoToggleOption("Mostrar campanhas arquivadas", preferences.showArchivedCampaigns) { onPreferencesChange(preferences.copy(showArchivedCampaigns = it)) },
+        ))
+    }
+    item(key = "account", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        CyberPanel(
+            title = "Conta e sessão",
+            code = "ACCOUNT.SESSION",
+            summary = "Identidade, saída e permissões continuam centralizadas no painel principal.",
+            accent = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.settingsChoiceItems(
+    preferences: SdoPreferences,
+    onPreferencesChange: (SdoPreferences) -> Unit,
+) {
+    item(key = "visual-mode", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoChoicePanel(
+            title = "MODO VISUAL",
+            options = SdoVisualMode.entries,
+            selected = preferences.visualMode,
+            label = SdoVisualMode::label,
+            description = SdoVisualMode::description,
+            onSelect = { onPreferencesChange(preferences.copy(visualMode = it)) },
+            optionBadge = { option ->
+                if (option == SdoVisualMode.CYBERGRUNGE) ExperimentalBadge()
+            },
+        )
+    }
+    if (preferences.visualMode.allowsThemeSelection) item(key = "theme", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoChoicePanel(
+            title = "TEMA",
+            options = SdoThemeVariant.entries,
+            selected = preferences.theme,
+            label = SdoThemeVariant::label,
+            description = SdoThemeVariant::description,
+            onSelect = { onPreferencesChange(preferences.copy(theme = it)) },
+        )
+    }
+    item(key = "density", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoChoicePanel(
+            title = "DENSIDADE",
+            options = SdoContentDensity.entries,
+            selected = preferences.density,
+            label = SdoContentDensity::label,
+            description = SdoContentDensity::description,
+            onSelect = { onPreferencesChange(preferences.copy(density = it)) },
+        )
+    }
+    item(key = "reading", contentType = SETTINGS_PANEL_CONTENT_TYPE) {
+        SdoChoicePanel(
+            title = "LEITURA",
+            options = SdoFontScale.entries,
+            selected = preferences.fontScale,
+            label = SdoFontScale::label,
+            description = { if (it == SdoFontScale.LARGE) "Amplia todos os textos da interface." else "Escala original da interface." },
+            onSelect = { onPreferencesChange(preferences.copy(fontScale = it)) },
+        )
     }
 }
 

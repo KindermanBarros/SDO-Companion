@@ -1,8 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
-    <ID>ModifierMissing:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

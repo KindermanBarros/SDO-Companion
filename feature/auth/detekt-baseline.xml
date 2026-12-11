@@ -3,6 +3,5 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CognitiveComplexMethod:LoginScreen.kt:@Composable fun LoginScreen</ID>
-    <ID>ModifierMissing:LoginScreen.kt:@Composable fun LoginScreen</ID>
   </CurrentIssues>
 </SmellBaseline>

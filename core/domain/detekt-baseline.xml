@@ -168,6 +168,5 @@
     <ID>TooManyFunctions:StructuredRules.kt:com.kinderman.sdo.domain.model.StructuredRules.kt</ID>
     <ID>UnusedParameter:CharacterAccessPolicy.kt:CharacterAccessPolicy$isCampaignHistorian: Boolean = false</ID>
     <ID>UnusedParameter:SparkSyncModels.kt:default: String</ID>
-    <ID>WildcardImport:CampaignDeletionTest.kt:import org.junit.Assert.*</ID>
   </CurrentIssues>
 </SmellBaseline>
