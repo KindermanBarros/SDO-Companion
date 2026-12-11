@@ -120,8 +120,6 @@ fun DashboardScreen(
     campaignMembers: List<CampaignMember>,
     owners: List<UserProfile>,
     session: UserSession?,
-    syncing: Boolean,
-    cloudSyncing: Boolean = false,
     compactCards: Boolean,
     collapseCampaignCards: Boolean,
     showArchivedCampaigns: Boolean,
@@ -137,17 +135,16 @@ fun DashboardScreen(
     onArchiveCampaign: (Campaign, Boolean) -> Unit,
     onDeleteCampaign: (Campaign) -> Unit,
     onLeaveCampaign: (Campaign) -> Unit,
-    onOpenJournal: (Campaign) -> Unit = {},
     onPreviewInvite: (String) -> Unit,
     onAcceptInvite: (String, Character?, Boolean) -> Unit,
     onDismissInvitePreview: () -> Unit,
-    onSync: () -> Unit,
-    onOpenSession: () -> Unit,
-    onOpenHistorian: () -> Unit,
     onOpenSettings: () -> Unit,
     deliveries: List<CampaignDelivery>,
     onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
     onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
+    cloudSyncing: Boolean = false,
+    onOpenJournal: (Campaign) -> Unit = {},
 ) {
     val admin = session?.isAdmin == true
     val uid = session?.uid.orEmpty()
@@ -162,379 +159,829 @@ fun DashboardScreen(
     var campaignFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var statusFilter by rememberSaveable { mutableStateOf(AdminCharacterStatus.ALL) }
     var showingAdminFilters by rememberSaveable { mutableStateOf(false) }
-    var choosingOwner by rememberSaveable { mutableStateOf(false) }
-    var choosingCampaign by rememberSaveable { mutableStateOf(false) }
-    var choosingStatus by rememberSaveable { mutableStateOf(false) }
-    var pendingOwnerFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingCampaignFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingStatusFilter by rememberSaveable { mutableStateOf(AdminCharacterStatus.ALL) }
-    var clearPendingSearch by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf(DashboardSection.CHARACTERS) }
     var assigningCampaign by remember { mutableStateOf<Campaign?>(null) }
     var linkingCampaign by remember { mutableStateOf<Campaign?>(null) }
     var deletingCampaign by remember { mutableStateOf<Campaign?>(null) }
-    val visibleCampaigns = remember(campaigns, campaignSearchQuery) {
-        val needle = campaignSearchQuery.trim()
-        campaigns.filter { campaign ->
-            needle.isEmpty() || listOf(campaign.name, campaign.description, campaign.id)
-                .any { it.contains(needle, ignoreCase = true) }
-        }
-    }
-    val activeCampaigns = visibleCampaigns.filterNot(Campaign::isArchived)
-    val archivedCampaigns = if (showArchivedCampaigns) visibleCampaigns.filter(Campaign::isArchived) else emptyList()
-    val activeCampaignCount = campaigns.count { !it.isArchived }
-    val filtersActive = searchQuery.isNotBlank() || ownerFilter != null ||
-        campaignFilter != null || statusFilter != AdminCharacterStatus.ALL
-    val filteredCharacters = remember(
-        characters, ownersById, campaigns, searchQuery, ownerFilter, campaignFilter, statusFilter, admin, uid,
+
+    val dashboardData = remember(
+        characters, campaigns, ownersById, searchQuery, campaignSearchQuery,
+        ownerFilter, campaignFilter, statusFilter, showArchivedCampaigns, admin, uid,
     ) {
-        characters.filter { character ->
-            val visibleInPersonalList = admin || character.ownerId == uid
-            val campaignId = normalizeCampaignId(character.campaignId)
-            val owner = ownersById[character.ownerId]
-            val campaign = campaigns.firstOrNull { it.id == campaignId }
-            val queryMatches = searchQuery.isBlank() || listOf(
-                character.name,
-                character.race,
-                character.occupation,
-                character.ownerId,
-                owner?.displayName.orEmpty(),
-                owner?.email.orEmpty(),
-                campaign?.name.orEmpty(),
-            ).any { it.contains(searchQuery.trim(), ignoreCase = true) }
-            val ownerMatches = !admin || ownerFilter == null || character.ownerId == ownerFilter
-            val campaignMatches = when (campaignFilter) {
-                null -> true
-                STANDALONE_FILTER -> campaignId.isBlank()
-                else -> campaignId == campaignFilter
-            }.let { !admin || it }
-            val statusMatches = when (statusFilter) {
-                AdminCharacterStatus.ALL -> true
-                AdminCharacterStatus.SYNCED -> !character.dirty
-                AdminCharacterStatus.PENDING -> character.dirty
-                AdminCharacterStatus.LOCKED -> character.isLocked
-            }.let { !admin || it }
-            visibleInPersonalList && queryMatches && ownerMatches && campaignMatches && statusMatches
-        }
-    }
-    val linkableCharacters = characters.filter { character ->
-        if (admin) true else character.ownerId == uid && normalizeCampaignId(character.campaignId).isBlank()
+        computeDashboardViewData(
+            characters = characters,
+            campaigns = campaigns,
+            ownersById = ownersById,
+            searchQuery = searchQuery,
+            campaignSearchQuery = campaignSearchQuery,
+            ownerFilter = ownerFilter,
+            campaignFilter = campaignFilter,
+            statusFilter = statusFilter,
+            showArchivedCampaigns = showArchivedCampaigns,
+            admin = admin,
+            uid = uid,
+        )
     }
 
-    HudBackground {
-        Scaffold(
-            containerColor = Color.Transparent,
+    HudBackground(modifier = modifier) {
+        DashboardScaffoldContent(
+            admin = admin,
+            uid = uid,
+            compactCards = compactCards,
+            collapseCampaignCards = collapseCampaignCards,
+            cloudSyncing = cloudSyncing,
+            section = section,
+            characters = characters,
+            filteredCharacters = dashboardData.filteredCharacters,
+            campaigns = campaigns,
+            activeCampaigns = dashboardData.activeCampaigns,
+            archivedCampaigns = dashboardData.archivedCampaigns,
+            activeCampaignCount = dashboardData.activeCampaignCount,
+            rolesByCampaign = rolesByCampaign,
+            campaignInvites = campaignInvites,
+            campaignMembers = campaignMembers,
+            ownersById = ownersById,
+            linkableCharacters = dashboardData.linkableCharacters,
+            deliveries = deliveries,
+            searchQuery = searchQuery,
+            campaignSearchQuery = campaignSearchQuery,
+            ownerFilter = ownerFilter,
+            campaignFilter = campaignFilter,
+            statusFilter = statusFilter,
+            filtersActive = dashboardData.filtersActive,
             snackbarHost = snackbarHost,
-            floatingActionButton = {
-                if (section == DashboardSection.CHARACTERS) {
-                    FloatingActionButton(
-                        onClick = onAdd,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp),
-                    ) { Icon(Icons.Default.Add, "Criar personagem sem campanha") }
-                }
+            onSelectSection = { section = it },
+            onAdd = onAdd,
+            onOpenSettings = onOpenSettings,
+            onLogout = onLogout,
+            onRespondDelivery = onRespondDelivery,
+            onCreateCampaign = { createCampaign = true },
+            onJoinCampaign = { joinCampaign = true },
+            onSearchChange = { searchQuery = it },
+            onCampaignSearchChange = { campaignSearchQuery = it },
+            onOpenAdminFilters = { showingAdminFilters = true },
+            onOpen = onOpen,
+            onOwnerClick = { ownerTarget = it },
+            onUnlinkCharacter = onUnlinkCharacter,
+            onLink = { linkingCampaign = it },
+            onAddToCampaign = { campaign ->
+                if (campaign.ownerId == uid || admin) assigningCampaign = campaign
+                else onAddToCampaign(campaign, uid)
             },
-        ) { padding ->
-            LazyColumn(
-                Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(18.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compactCards) 9.dp else 14.dp),
-            ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        TelemetryTag(if (admin) "ADMIN_ACCESS" else "ACCOUNT_ACCESS")
-                        Row {
-                            SdoIconButton(onClick = onOpenSettings, modifier = Modifier.testTag("dashboard_quick_settings")) {
-                                Icon(
-                                    Icons.Default.Settings,
-                                    stringResource(R.string.dashboard_quick_settings),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            SdoIconButton(onLogout) { Icon(Icons.AutoMirrored.Filled.Logout, "Sair", tint = MaterialTheme.colorScheme.error) }
-                        }
-                    }
-                    SdoScreenMasthead(
-                        eyebrow = "SDO // FIELD ARCHIVE",
-                        title = if (admin) "PAINEL ADMINISTRATIVO" else "MINHAS FICHAS",
-                        metadata =
-                        if (admin) "${filteredCharacters.size}/${characters.size} FICHAS // $activeCampaignCount CAMPANHAS ATIVAS"
-                        else "$activeCampaignCount CAMPANHAS ATIVAS // ${characters.count { it.ownerId == uid && normalizeCampaignId(it.campaignId).isBlank() }} FICHAS SEM CAMPANHA",
-                    )
-                    SdoResponsiveGrid(DashboardSection.entries.toList(), minItemWidth = 148.dp, maxColumns = 2) { target, itemModifier ->
-                            val selected = section == target
-                            SdoOutlinedButton(
-                                onClick = { section = target },
-                                modifier = itemModifier.testTag("dashboard_tab_${target.name.lowercase()}"),
-                                shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                                border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                AdaptiveActionLabel(target.label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                    }
-                    val pendingDeliveries = deliveries.filter { it.state == CampaignDeliveryState.PENDING }
-                    if (pendingDeliveries.isNotEmpty()) TechPanel(accent = MaterialTheme.colorScheme.error) {
-                        TelemetryTag("INBOX.${pendingDeliveries.size}", MaterialTheme.colorScheme.error)
-                        Text("Entregas da campanha", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                        pendingDeliveries.forEach { delivery ->
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SdoMetadataText("${delivery.snapshotKind.name} // ${delivery.snapshotName}", color = MaterialTheme.colorScheme.onSurface)
-                                Text(delivery.snapshotSummary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SdoTextButton({ onRespondDelivery(delivery, true) }, modifier = Modifier.weight(1f)) { Text("ACEITAR") }
-                                    SdoTextButton({ onRespondDelivery(delivery, false) }, modifier = Modifier.weight(1f)) { Text("RECUSAR", color = MaterialTheme.colorScheme.error) }
-                                }
-                            }
-                        }
-                    }
-                    if (section == DashboardSection.CAMPAIGNS) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SdoOutlinedButton(onClick = { createCampaign = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { AdaptiveSingleLineText("+ CAMPANHA", style = MaterialTheme.typography.labelLarge, minimumSize = 9.sp) }
-                            SdoOutlinedButton(onClick = { joinCampaign = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { AdaptiveSingleLineText("CÓDIGO", style = MaterialTheme.typography.labelLarge, minimumSize = 9.sp) }
-                        }
-                    }
-                    }
-                }
+            onArchiveCampaign = onArchiveCampaign,
+            onDeleteCampaign = { deletingCampaign = it },
+            onLeaveCampaign = onLeaveCampaign,
+            onOpenJournal = onOpenJournal,
+        )
 
-                if (admin && section == DashboardSection.CHARACTERS) item("admin-filters") {
-                    AdminCharacterFilters(
-                        query = searchQuery,
-                        ownerLabel = ownerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL,
-                        campaignLabel = when (campaignFilter) {
-                            null -> ALL_CAMPAIGNS_LABEL
-                            STANDALONE_FILTER -> NO_CAMPAIGN_LABEL
-                            else -> campaigns.firstOrNull { it.id == campaignFilter }?.name ?: "Campanha"
-                        },
-                        statusLabel = statusFilter.label,
-                        onQueryChange = { searchQuery = it },
-                        filtersSelected = ownerFilter != null || campaignFilter != null || statusFilter != AdminCharacterStatus.ALL,
-                        onOpenFilters = {
-                            pendingOwnerFilter = ownerFilter
-                            pendingCampaignFilter = campaignFilter
-                            pendingStatusFilter = statusFilter
-                            clearPendingSearch = false
-                            showingAdminFilters = true
-                        },
-                    )
-                }
+        DashboardDialogs(
+            uid = uid,
+            admin = admin,
+            characters = characters,
+            campaignMembers = campaignMembers,
+            owners = owners,
+            linkableCharacters = dashboardData.linkableCharacters,
+            invitePreview = invitePreview,
+            deletingCampaign = deletingCampaign,
+            ownerTarget = ownerTarget,
+            createCampaign = createCampaign,
+            joinCampaign = joinCampaign,
+            assigningCampaign = assigningCampaign,
+            linkingCampaign = linkingCampaign,
+            onDismissDelete = { deletingCampaign = null },
+            onConfirmDelete = { campaign -> deletingCampaign = null; onDeleteCampaign(campaign) },
+            onDismissOwner = { ownerTarget = null },
+            onSelectOwner = { character, owner -> ownerTarget = null; onOwnerTransfer(character, owner) },
+            onDismissCreate = { createCampaign = false },
+            onCreateCampaign = { name, desc -> createCampaign = false; onCreateCampaign(name, desc) },
+            onDismissJoin = { joinCampaign = false },
+            onPreviewInvite = { code -> joinCampaign = false; onPreviewInvite(code) },
+            onDismissInvitePreview = onDismissInvitePreview,
+            onAcceptInvite = onAcceptInvite,
+            onDismissAssign = { assigningCampaign = null },
+            onAssignCharacter = { campaign, targetOwner -> assigningCampaign = null; onAddToCampaign(campaign, targetOwner) },
+            onDismissLink = { linkingCampaign = null },
+            onLinkCharacter = { character, campaign -> linkingCampaign = null; onLinkCharacter(character, campaign) },
+        )
 
-                if (!admin && section == DashboardSection.CHARACTERS) item("character-search") {
-                    CompactSearchField(
-                        label = "Buscar minhas fichas",
-                        query = searchQuery,
-                        placeholder = "Nome, raça ou ocupação",
-                        onQueryChange = { searchQuery = it },
-                    )
-                }
-
-                if (cloudSyncing) item("sync-loading") {
-                    TechPanel(accent = MaterialTheme.colorScheme.primary) {
-                        TelemetryTag("SINCRONIZAÇÃO")
-                        CyberLoadingIndicator("Sincronizando campanhas e personagens")
-                        Text("Atualizando alterações recebidas da nuvem", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                when (section) {
-                    DashboardSection.CHARACTERS -> {
-                        if (filteredCharacters.isEmpty()) item("empty-characters") {
-                            SdoEmptyState(
-                                title = if (filtersActive) "Nenhuma ficha encontrada" else "Sem fichas",
-                                message = if (filtersActive) "Ajuste ou limpe os filtros de pesquisa." else "Crie uma ficha para iniciar o arquivo.",
-                            )
-                        }
-                        items(filteredCharacters, key = { "character:${it.id}" }) { character ->
-                            CharacterAccessCard(
-                                character = character,
-                                master = admin,
-                                compact = compactCards,
-                                owner = ownersById[character.ownerId],
-                                campaignName = campaigns.firstOrNull {
-                                    it.id == normalizeCampaignId(character.campaignId)
-                                }?.name,
-                                onOpen = { onOpen(character.id) },
-                                onOwnerClick = { ownerTarget = character },
-                            )
-                        }
-                    }
-
-                    DashboardSection.CAMPAIGNS -> {
-                        item("campaign-search") {
-                            CompactSearchField(
-                                label = "Buscar campanhas",
-                                query = campaignSearchQuery,
-                                placeholder = "Nome, descrição ou ID",
-                                onQueryChange = { campaignSearchQuery = it },
-                            )
-                        }
-                        if (activeCampaigns.isEmpty() && archivedCampaigns.isEmpty()) item("empty-campaigns") {
-                            SdoEmptyState(
-                                title = if (campaignSearchQuery.isBlank()) "Nenhuma campanha detectada" else "Nenhuma campanha encontrada",
-                                message = if (campaignSearchQuery.isBlank()) "Crie uma campanha ou entre usando um código de convite." else "Revise o termo pesquisado.",
-                            )
-                        }
-                        activeCampaigns.forEachIndexed { campaignIndex, campaign ->
-                            item("campaign-${campaign.id}") {
-                                CampaignPanel(
-                                    campaign = campaign,
-                                    owner = campaign.ownerId == uid,
-                                    administrator = admin,
-                                    canAdd = admin || campaign.ownerId == uid || rolesByCampaign[campaign.id] != null,
-                                    role = rolesByCampaign[campaign.id],
-                                    archived = false,
-                                    inviteCode = campaignInvites.firstOrNull { it.campaignId == campaign.id }?.code.orEmpty(),
-                                    characters = characters.filter { normalizeCampaignId(it.campaignId) == campaign.id },
-                                    memberCount = campaignMembers.count { it.campaignId == campaign.id && it.isActive },
-                                    viewerId = uid,
-                                    canLink = linkableCharacters.any { normalizeCampaignId(it.campaignId) != campaign.id },
-                                    compact = compactCards,
-                                    initiallyExpanded = !collapseCampaignCards,
-                                    onOpenCharacter = { onOpen(it.id) },
-                                    onUnlinkCharacter = onUnlinkCharacter,
-                                    onLink = { linkingCampaign = campaign },
-                                    onAdd = {
-                                        if (campaign.ownerId == uid || admin) assigningCampaign = campaign
-                                        else onAddToCampaign(campaign, uid)
-                                    },
-                                    onArchive = { onArchiveCampaign(campaign, true) },
-                                    onDelete = { deletingCampaign = campaign },
-                                    onLeave = { onLeaveCampaign(campaign) },
-                                    onOpenJournal = { onOpenJournal(campaign) },
-                                    index = (campaignIndex + 1).toString().padStart(2, '0'),
-                                )
-                            }
-                        }
-                        if (archivedCampaigns.isNotEmpty()) item("archived-header") {
-                            SectionHeader("AR", "Campanhas arquivadas")
-                        }
-                        archivedCampaigns.forEach { campaign ->
-                            item("archived-${campaign.id}") {
-                                CampaignPanel(
-                                    campaign = campaign,
-                                    owner = campaign.ownerId == uid,
-                                    administrator = admin,
-                                    canAdd = false,
-                                    role = rolesByCampaign[campaign.id],
-                                    archived = true,
-                                    inviteCode = campaignInvites.firstOrNull { it.campaignId == campaign.id }?.code.orEmpty(),
-                                    characters = characters.filter { normalizeCampaignId(it.campaignId) == campaign.id },
-                                    memberCount = campaignMembers.count { it.campaignId == campaign.id && it.isActive },
-                                    viewerId = uid,
-                                    canLink = false,
-                                    compact = compactCards,
-                                    initiallyExpanded = !collapseCampaignCards,
-                                    onOpenCharacter = { onOpen(it.id) },
-                                    onUnlinkCharacter = onUnlinkCharacter,
-                                    onLink = {},
-                                    onAdd = {},
-                                    onArchive = { onArchiveCampaign(campaign, false) },
-                                    onDelete = { deletingCampaign = campaign },
-                                    onLeave = {},
-                                    onOpenJournal = { onOpenJournal(campaign) },
-                                    index = "AR",
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        deletingCampaign?.let { campaign ->
-            AlertDialog(
-                onDismissRequest = { deletingCampaign = null },
-                title = { Text("Excluir campanha?") },
-                text = { Text("Excluir “${campaign.name}”? Esta ação não pode ser desfeita. As fichas serão preservadas, sem campanha. É necessário estar online.") },
-                confirmButton = { SdoTextButton(onClick = {
-                    deletingCampaign = null
-                    onDeleteCampaign(campaign)
-                }) { Text("Excluir", color = MaterialTheme.colorScheme.error) } },
-                dismissButton = { SdoTextButton(onClick = { deletingCampaign = null }) { Text("Cancelar") } },
-            )
-        }
-        ownerTarget?.let { character ->
-            OwnerPickerDialog(
-                character = character,
-                owners = owners,
-                onDismiss = { ownerTarget = null },
-                onSelect = { owner ->
-                    ownerTarget = null
-                    onOwnerTransfer(character, owner)
-                },
-            )
-        }
-        if (createCampaign) {
-            CreateCampaignDialog(
-                onDismiss = { createCampaign = false },
-                onCreate = { name, description ->
-                    createCampaign = false
-                    onCreateCampaign(name, description)
-                },
-            )
-        }
-        if (joinCampaign) {
-            JoinCampaignDialog(
-                onDismiss = { joinCampaign = false },
-                onPreview = { code ->
-                    joinCampaign = false
-                    onPreviewInvite(code)
-                },
-            )
-        }
-        invitePreview?.let { preview ->
-            InvitePreviewDialog(
-                preview = preview,
-                characters = characters.filter { it.ownerId == uid && normalizeCampaignId(it.campaignId).isBlank() },
-                onDismiss = onDismissInvitePreview,
-                onAccept = onAcceptInvite,
-            )
-        }
         if (showingAdminFilters) {
-            val pendingOwnerLabel = pendingOwnerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL
-            val pendingCampaignLabel = when (pendingCampaignFilter) {
-                null -> ALL_CAMPAIGNS_LABEL
-                STANDALONE_FILTER -> NO_CAMPAIGN_LABEL
-                else -> campaigns.firstOrNull { it.id == pendingCampaignFilter }?.name ?: "Campanha"
-            }
-            AdminFilterDialog(
-                ownerLabel = pendingOwnerLabel,
-                campaignLabel = pendingCampaignLabel,
-                statusLabel = pendingStatusFilter.label,
-                onChooseOwner = { choosingOwner = true },
-                onChooseCampaign = { choosingCampaign = true },
-                onChooseStatus = { choosingStatus = true },
-                onClear = {
-                    pendingOwnerFilter = null
-                    pendingCampaignFilter = null
-                    pendingStatusFilter = AdminCharacterStatus.ALL
-                    clearPendingSearch = true
-                },
+            AdminFiltersModalFlow(
+                characters = characters,
+                campaigns = campaigns,
+                ownersById = ownersById,
+                initialOwnerFilter = ownerFilter,
+                initialCampaignFilter = campaignFilter,
+                initialStatusFilter = statusFilter,
                 onDismiss = { showingAdminFilters = false },
-                onApply = {
-                    ownerFilter = pendingOwnerFilter
-                    campaignFilter = pendingCampaignFilter
-                    statusFilter = pendingStatusFilter
-                    if (clearPendingSearch) searchQuery = ""
+                onApply = { nextOwner, nextCampaign, nextStatus, clearSearch ->
+                    ownerFilter = nextOwner
+                    campaignFilter = nextCampaign
+                    statusFilter = nextStatus
+                    if (clearSearch) searchQuery = ""
                     showingAdminFilters = false
                 },
             )
         }
-        if (showingAdminFilters && choosingOwner) {
-            val ownerOptions = characters.map(Character::ownerId).distinct().map { ownerId ->
-                ownerId to (ownersById[ownerId]?.let { "${it.firstName} // ${it.email}" } ?: "UID.${ownerId.take(8)}")
-            }.sortedBy { it.second }
-            FilterSelectionDialog(
-                title = "FILTRAR POR OWNER",
-                options = listOf(null to ALL_OWNERS_LABEL) + ownerOptions,
-                selectedValue = pendingOwnerFilter,
-                onDismiss = { choosingOwner = false },
-                onSelect = { pendingOwnerFilter = it; choosingOwner = false },
-            )
+    }
+}
+
+private data class DashboardViewData(
+    val activeCampaigns: List<Campaign>,
+    val archivedCampaigns: List<Campaign>,
+    val activeCampaignCount: Int,
+    val filtersActive: Boolean,
+    val filteredCharacters: List<Character>,
+    val linkableCharacters: List<Character>,
+)
+
+private fun computeDashboardViewData(
+    characters: List<Character>,
+    campaigns: List<Campaign>,
+    ownersById: Map<String, UserProfile>,
+    searchQuery: String,
+    campaignSearchQuery: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    showArchivedCampaigns: Boolean,
+    admin: Boolean,
+    uid: String,
+): DashboardViewData {
+    val visibleCampaigns = filterVisibleCampaigns(campaigns, campaignSearchQuery)
+    return DashboardViewData(
+        activeCampaigns = visibleCampaigns.filterNot(Campaign::isArchived),
+        archivedCampaigns = if (showArchivedCampaigns) visibleCampaigns.filter(Campaign::isArchived) else emptyList(),
+        activeCampaignCount = campaigns.count { !it.isArchived },
+        filtersActive = searchQuery.isNotBlank() || ownerFilter != null ||
+            campaignFilter != null || statusFilter != AdminCharacterStatus.ALL,
+        filteredCharacters = filterDashboardCharacters(
+            characters, ownersById, campaigns, searchQuery, ownerFilter, campaignFilter, statusFilter, admin, uid,
+        ),
+        linkableCharacters = characters.filter { character ->
+            admin || (character.ownerId == uid && normalizeCampaignId(character.campaignId).isBlank())
+        },
+    )
+}
+
+private fun filterVisibleCampaigns(campaigns: List<Campaign>, query: String): List<Campaign> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return campaigns
+    return campaigns.filter { campaign ->
+        listOf(campaign.name, campaign.description, campaign.id).any { it.contains(needle, ignoreCase = true) }
+    }
+}
+
+@Composable
+private fun DashboardScaffoldContent(
+    admin: Boolean,
+    uid: String,
+    compactCards: Boolean,
+    collapseCampaignCards: Boolean,
+    cloudSyncing: Boolean,
+    section: DashboardSection,
+    characters: List<Character>,
+    filteredCharacters: List<Character>,
+    campaigns: List<Campaign>,
+    activeCampaigns: List<Campaign>,
+    archivedCampaigns: List<Campaign>,
+    activeCampaignCount: Int,
+    rolesByCampaign: Map<String, CampaignRole>,
+    campaignInvites: List<CampaignInvite>,
+    campaignMembers: List<CampaignMember>,
+    ownersById: Map<String, UserProfile>,
+    linkableCharacters: List<Character>,
+    deliveries: List<CampaignDelivery>,
+    searchQuery: String,
+    campaignSearchQuery: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    filtersActive: Boolean,
+    snackbarHost: @Composable () -> Unit,
+    onSelectSection: (DashboardSection) -> Unit,
+    onAdd: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+    onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
+    onCreateCampaign: () -> Unit,
+    onJoinCampaign: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onCampaignSearchChange: (String) -> Unit,
+    onOpenAdminFilters: () -> Unit,
+    onOpen: (String) -> Unit,
+    onOwnerClick: (Character) -> Unit,
+    onUnlinkCharacter: (Character) -> Unit,
+    onLink: (Campaign) -> Unit,
+    onAddToCampaign: (Campaign) -> Unit,
+    onArchiveCampaign: (Campaign, Boolean) -> Unit,
+    onDeleteCampaign: (Campaign) -> Unit,
+    onLeaveCampaign: (Campaign) -> Unit,
+    onOpenJournal: (Campaign) -> Unit,
+) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = snackbarHost,
+        floatingActionButton = {
+            if (section == DashboardSection.CHARACTERS) {
+                FloatingActionButton(
+                    onClick = onAdd,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp),
+                ) { Icon(Icons.Default.Add, "Criar personagem sem campanha") }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactCards) 9.dp else 14.dp),
+        ) {
+            item {
+                DashboardHeaderSection(
+                    admin = admin,
+                    uid = uid,
+                    compactCards = compactCards,
+                    section = section,
+                    characters = characters,
+                    filteredCharacterCount = filteredCharacters.size,
+                    activeCampaignCount = activeCampaignCount,
+                    deliveries = deliveries,
+                    onSelectSection = onSelectSection,
+                    onOpenSettings = onOpenSettings,
+                    onLogout = onLogout,
+                    onRespondDelivery = onRespondDelivery,
+                    onCreateCampaign = onCreateCampaign,
+                    onJoinCampaign = onJoinCampaign,
+                )
+            }
+            if (section == DashboardSection.CHARACTERS) {
+                item("character-filters") {
+                    DashboardCharacterSearchBlock(
+                        admin = admin,
+                        searchQuery = searchQuery,
+                        ownerFilter = ownerFilter,
+                        campaignFilter = campaignFilter,
+                        statusFilter = statusFilter,
+                        ownersById = ownersById,
+                        campaigns = campaigns,
+                        onSearchChange = onSearchChange,
+                        onOpenAdminFilters = onOpenAdminFilters,
+                    )
+                }
+            }
+            if (cloudSyncing) item("sync-loading") { DashboardSyncLoadingPanel() }
+            when (section) {
+                DashboardSection.CHARACTERS -> dashboardCharacterItems(
+                    filteredCharacters = filteredCharacters,
+                    filtersActive = filtersActive,
+                    admin = admin,
+                    compactCards = compactCards,
+                    ownersById = ownersById,
+                    campaigns = campaigns,
+                    onOpen = onOpen,
+                    onOwnerClick = onOwnerClick,
+                )
+                DashboardSection.CAMPAIGNS -> dashboardCampaignItems(
+                    campaignSearchQuery = campaignSearchQuery,
+                    activeCampaigns = activeCampaigns,
+                    archivedCampaigns = archivedCampaigns,
+                    uid = uid,
+                    admin = admin,
+                    rolesByCampaign = rolesByCampaign,
+                    campaignInvites = campaignInvites,
+                    characters = characters,
+                    campaignMembers = campaignMembers,
+                    linkableCharacters = linkableCharacters,
+                    compactCards = compactCards,
+                    collapseCampaignCards = collapseCampaignCards,
+                    onSearchChange = onCampaignSearchChange,
+                    onOpen = onOpen,
+                    onUnlinkCharacter = onUnlinkCharacter,
+                    onLink = onLink,
+                    onAddToCampaign = onAddToCampaign,
+                    onArchiveCampaign = onArchiveCampaign,
+                    onDeleteCampaign = onDeleteCampaign,
+                    onLeaveCampaign = onLeaveCampaign,
+                    onOpenJournal = onOpenJournal,
+                )
+            }
         }
-        if (showingAdminFilters && choosingCampaign) FilterSelectionDialog(
+    }
+}
+
+@Composable
+private fun DashboardCharacterSearchBlock(
+    admin: Boolean,
+    searchQuery: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    ownersById: Map<String, UserProfile>,
+    campaigns: List<Campaign>,
+    onSearchChange: (String) -> Unit,
+    onOpenAdminFilters: () -> Unit,
+) {
+    if (admin) {
+        AdminCharacterFilters(
+            query = searchQuery,
+            ownerLabel = ownerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL,
+            campaignLabel = resolveCampaignFilterLabel(campaignFilter, campaigns),
+            statusLabel = statusFilter.label,
+            onQueryChange = onSearchChange,
+            filtersSelected = ownerFilter != null || campaignFilter != null || statusFilter != AdminCharacterStatus.ALL,
+            onOpenFilters = onOpenAdminFilters,
+        )
+    } else {
+        CompactSearchField(
+            label = "Buscar minhas fichas",
+            query = searchQuery,
+            placeholder = "Nome, raça ou ocupação",
+            onQueryChange = onSearchChange,
+        )
+    }
+}
+
+private fun filterDashboardCharacters(
+    characters: List<Character>,
+    ownersById: Map<String, UserProfile>,
+    campaigns: List<Campaign>,
+    searchQuery: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    admin: Boolean,
+    uid: String,
+): List<Character> {
+    val needle = searchQuery.trim()
+    val campaignsById = campaigns.associateBy(Campaign::id)
+    return characters.filter { character ->
+        val visible = admin || character.ownerId == uid
+        val campaignId = normalizeCampaignId(character.campaignId)
+        visible &&
+            matchesCharacterQuery(character, ownersById[character.ownerId], campaignsById[campaignId], needle) &&
+            matchesAdminCharacterFilters(character, campaignId, ownerFilter, campaignFilter, statusFilter, admin)
+    }
+}
+
+private fun matchesCharacterQuery(
+    character: Character,
+    owner: UserProfile?,
+    campaign: Campaign?,
+    needle: String,
+): Boolean {
+    if (needle.isEmpty()) return true
+    return listOf(
+        character.name,
+        character.race,
+        character.occupation,
+        character.ownerId,
+        owner?.displayName.orEmpty(),
+        owner?.email.orEmpty(),
+        campaign?.name.orEmpty(),
+    ).any { it.contains(needle, ignoreCase = true) }
+}
+
+private fun matchesAdminCharacterFilters(
+    character: Character,
+    campaignId: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    admin: Boolean,
+): Boolean {
+    if (!admin) return true
+    val ownerOk = ownerFilter == null || character.ownerId == ownerFilter
+    val campaignOk = when (campaignFilter) {
+        null -> true
+        STANDALONE_FILTER -> campaignId.isBlank()
+        else -> campaignId == campaignFilter
+    }
+    val statusOk = when (statusFilter) {
+        AdminCharacterStatus.ALL -> true
+        AdminCharacterStatus.SYNCED -> !character.dirty
+        AdminCharacterStatus.PENDING -> character.dirty
+        AdminCharacterStatus.LOCKED -> character.isLocked
+    }
+    return ownerOk && campaignOk && statusOk
+}
+
+private fun resolveCampaignFilterLabel(campaignFilter: String?, campaigns: List<Campaign>): String =
+    when (campaignFilter) {
+        null -> ALL_CAMPAIGNS_LABEL
+        STANDALONE_FILTER -> NO_CAMPAIGN_LABEL
+        else -> campaigns.firstOrNull { it.id == campaignFilter }?.name ?: "Campanha"
+    }
+
+@Composable
+private fun DashboardHeaderSection(
+    admin: Boolean,
+    uid: String,
+    compactCards: Boolean,
+    section: DashboardSection,
+    characters: List<Character>,
+    filteredCharacterCount: Int,
+    activeCampaignCount: Int,
+    deliveries: List<CampaignDelivery>,
+    onSelectSection: (DashboardSection) -> Unit,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+    onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
+    onCreateCampaign: () -> Unit,
+    onJoinCampaign: () -> Unit,
+) {
+    val metadata = if (admin) {
+        "$filteredCharacterCount/${characters.size} FICHAS // $activeCampaignCount CAMPANHAS ATIVAS"
+    } else {
+        val standaloneCount = characters.count { it.ownerId == uid && normalizeCampaignId(it.campaignId).isBlank() }
+        "$activeCampaignCount CAMPANHAS ATIVAS // $standaloneCount FICHAS SEM CAMPANHA"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 12.dp)) {
+        DashboardTopAccessBar(admin = admin, onOpenSettings = onOpenSettings, onLogout = onLogout)
+        SdoScreenMasthead(
+            eyebrow = "SDO // FIELD ARCHIVE",
+            title = if (admin) "PAINEL ADMINISTRATIVO" else "MINHAS FICHAS",
+            metadata = metadata,
+        )
+        DashboardSectionSwitcher(section = section, onSelectSection = onSelectSection)
+        val pendingDeliveries = deliveries.filter { it.state == CampaignDeliveryState.PENDING }
+        if (pendingDeliveries.isNotEmpty()) {
+            PendingDeliveriesPanel(deliveries = pendingDeliveries, onRespondDelivery = onRespondDelivery)
+        }
+        if (section == DashboardSection.CAMPAIGNS) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SdoOutlinedButton(onClick = onCreateCampaign, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    AdaptiveSingleLineText("+ CAMPANHA", style = MaterialTheme.typography.labelLarge, minimumSize = 9.sp)
+                }
+                SdoOutlinedButton(onClick = onJoinCampaign, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    AdaptiveSingleLineText("CÓDIGO", style = MaterialTheme.typography.labelLarge, minimumSize = 9.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTopAccessBar(
+    admin: Boolean,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        TelemetryTag(if (admin) "ADMIN_ACCESS" else "ACCOUNT_ACCESS")
+        Row {
+            SdoIconButton(onClick = onOpenSettings, modifier = Modifier.testTag("dashboard_quick_settings")) {
+                Icon(
+                    Icons.Default.Settings,
+                    stringResource(R.string.dashboard_quick_settings),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            SdoIconButton(onLogout) { Icon(Icons.AutoMirrored.Filled.Logout, "Sair", tint = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun DashboardSectionSwitcher(
+    section: DashboardSection,
+    onSelectSection: (DashboardSection) -> Unit,
+) {
+    SdoResponsiveGrid(DashboardSection.entries.toList(), minItemWidth = 148.dp, maxColumns = 2) { target, itemModifier ->
+        val selected = section == target
+        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        SdoOutlinedButton(
+            onClick = { onSelectSection(target) },
+            modifier = itemModifier.testTag("dashboard_tab_${target.name.lowercase()}"),
+            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+            border = BorderStroke(1.dp, borderColor),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            AdaptiveActionLabel(target.label, color = labelColor)
+        }
+    }
+}
+
+@Composable
+private fun PendingDeliveriesPanel(
+    deliveries: List<CampaignDelivery>,
+    onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.error) {
+        TelemetryTag("INBOX.${deliveries.size}", MaterialTheme.colorScheme.error)
+        Text("Entregas da campanha", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+        deliveries.forEach { delivery ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SdoMetadataText("${delivery.snapshotKind.name} // ${delivery.snapshotName}", color = MaterialTheme.colorScheme.onSurface)
+                Text(delivery.snapshotSummary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SdoTextButton({ onRespondDelivery(delivery, true) }, modifier = Modifier.weight(1f)) { Text("ACEITAR") }
+                    SdoTextButton({ onRespondDelivery(delivery, false) }, modifier = Modifier.weight(1f)) { Text("RECUSAR", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardSyncLoadingPanel() {
+    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+        TelemetryTag("SINCRONIZAÇÃO")
+        CyberLoadingIndicator("Sincronizando campanhas e personagens")
+        Text("Atualizando alterações recebidas da nuvem", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCharacterItems(
+    filteredCharacters: List<Character>,
+    filtersActive: Boolean,
+    admin: Boolean,
+    compactCards: Boolean,
+    ownersById: Map<String, UserProfile>,
+    campaigns: List<Campaign>,
+    onOpen: (String) -> Unit,
+    onOwnerClick: (Character) -> Unit,
+) {
+    if (filteredCharacters.isEmpty()) item("empty-characters") {
+        SdoEmptyState(
+            title = if (filtersActive) "Nenhuma ficha encontrada" else "Sem fichas",
+            message = if (filtersActive) "Ajuste ou limpe os filtros de pesquisa." else "Crie uma ficha para iniciar o arquivo.",
+        )
+    }
+    items(filteredCharacters, key = { "character:${it.id}" }) { character ->
+        CharacterAccessCard(
+            character = character,
+            master = admin,
+            compact = compactCards,
+            owner = ownersById[character.ownerId],
+            campaignName = campaigns.firstOrNull { it.id == normalizeCampaignId(character.campaignId) }?.name,
+            onOpen = { onOpen(character.id) },
+            onOwnerClick = { onOwnerClick(character) },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItems(
+    campaignSearchQuery: String,
+    activeCampaigns: List<Campaign>,
+    archivedCampaigns: List<Campaign>,
+    uid: String,
+    admin: Boolean,
+    rolesByCampaign: Map<String, CampaignRole>,
+    campaignInvites: List<CampaignInvite>,
+    characters: List<Character>,
+    campaignMembers: List<CampaignMember>,
+    linkableCharacters: List<Character>,
+    compactCards: Boolean,
+    collapseCampaignCards: Boolean,
+    onSearchChange: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onUnlinkCharacter: (Character) -> Unit,
+    onLink: (Campaign) -> Unit,
+    onAddToCampaign: (Campaign) -> Unit,
+    onArchiveCampaign: (Campaign, Boolean) -> Unit,
+    onDeleteCampaign: (Campaign) -> Unit,
+    onLeaveCampaign: (Campaign) -> Unit,
+    onOpenJournal: (Campaign) -> Unit,
+) {
+    item("campaign-search") {
+        CompactSearchField(
+            label = "Buscar campanhas",
+            query = campaignSearchQuery,
+            placeholder = "Nome, descrição ou ID",
+            onQueryChange = onSearchChange,
+        )
+    }
+    if (activeCampaigns.isEmpty() && archivedCampaigns.isEmpty()) item("empty-campaigns") {
+        SdoEmptyState(
+            title = if (campaignSearchQuery.isBlank()) "Nenhuma campanha detectada" else "Nenhuma campanha encontrada",
+            message = if (campaignSearchQuery.isBlank()) "Crie uma campanha ou entre usando um código de convite." else "Revise o termo pesquisado.",
+        )
+    }
+    val context = DashboardCampaignPanelContext(
+        uid = uid,
+        admin = admin,
+        rolesByCampaign = rolesByCampaign,
+        campaignInvites = campaignInvites,
+        characters = characters,
+        campaignMembers = campaignMembers,
+        linkableCharacters = linkableCharacters,
+        compactCards = compactCards,
+        collapseCampaignCards = collapseCampaignCards,
+        onOpen = onOpen,
+        onUnlinkCharacter = onUnlinkCharacter,
+        onLink = onLink,
+        onAddToCampaign = onAddToCampaign,
+        onArchiveCampaign = onArchiveCampaign,
+        onDeleteCampaign = onDeleteCampaign,
+        onLeaveCampaign = onLeaveCampaign,
+        onOpenJournal = onOpenJournal,
+    )
+    activeCampaigns.forEachIndexed { campaignIndex, campaign ->
+        item("campaign-${campaign.id}") {
+            DashboardCampaignPanelItem(campaign, false, (campaignIndex + 1).toString().padStart(2, '0'), context)
+        }
+    }
+    if (archivedCampaigns.isNotEmpty()) item("archived-header") { SectionHeader("AR", "Campanhas arquivadas") }
+    archivedCampaigns.forEach { campaign ->
+        item("archived-${campaign.id}") {
+            DashboardCampaignPanelItem(campaign, true, "AR", context)
+        }
+    }
+}
+
+private data class DashboardCampaignPanelContext(
+    val uid: String,
+    val admin: Boolean,
+    val rolesByCampaign: Map<String, CampaignRole>,
+    val campaignInvites: List<CampaignInvite>,
+    val characters: List<Character>,
+    val campaignMembers: List<CampaignMember>,
+    val linkableCharacters: List<Character>,
+    val compactCards: Boolean,
+    val collapseCampaignCards: Boolean,
+    val onOpen: (String) -> Unit,
+    val onUnlinkCharacter: (Character) -> Unit,
+    val onLink: (Campaign) -> Unit,
+    val onAddToCampaign: (Campaign) -> Unit,
+    val onArchiveCampaign: (Campaign, Boolean) -> Unit,
+    val onDeleteCampaign: (Campaign) -> Unit,
+    val onLeaveCampaign: (Campaign) -> Unit,
+    val onOpenJournal: (Campaign) -> Unit,
+)
+
+@Composable
+private fun DashboardCampaignPanelItem(
+    campaign: Campaign,
+    archived: Boolean,
+    index: String,
+    context: DashboardCampaignPanelContext,
+) {
+    val canAdd = !archived && (context.admin || campaign.ownerId == context.uid || context.rolesByCampaign[campaign.id] != null)
+    val canLink = !archived && context.linkableCharacters.any { normalizeCampaignId(it.campaignId) != campaign.id }
+    CampaignPanel(
+        campaign = campaign,
+        owner = campaign.ownerId == context.uid,
+        administrator = context.admin,
+        canAdd = canAdd,
+        role = context.rolesByCampaign[campaign.id],
+        archived = archived,
+        inviteCode = context.campaignInvites.firstOrNull { it.campaignId == campaign.id }?.code.orEmpty(),
+        characters = context.characters.filter { normalizeCampaignId(it.campaignId) == campaign.id },
+        memberCount = context.campaignMembers.count { it.campaignId == campaign.id && it.isActive },
+        viewerId = context.uid,
+        canLink = canLink,
+        compact = context.compactCards,
+        initiallyExpanded = !context.collapseCampaignCards,
+        onOpenCharacter = { context.onOpen(it.id) },
+        onUnlinkCharacter = context.onUnlinkCharacter,
+        onLink = { if (!archived) context.onLink(campaign) },
+        onAdd = { if (!archived) context.onAddToCampaign(campaign) },
+        onArchive = { context.onArchiveCampaign(campaign, !archived) },
+        onDelete = { context.onDeleteCampaign(campaign) },
+        onLeave = { if (!archived) context.onLeaveCampaign(campaign) },
+        onOpenJournal = { context.onOpenJournal(campaign) },
+        index = index,
+    )
+}
+
+@Composable
+private fun DashboardDialogs(
+    uid: String,
+    admin: Boolean,
+    characters: List<Character>,
+    campaignMembers: List<CampaignMember>,
+    owners: List<UserProfile>,
+    linkableCharacters: List<Character>,
+    invitePreview: CampaignInvitePreview?,
+    deletingCampaign: Campaign?,
+    ownerTarget: Character?,
+    createCampaign: Boolean,
+    joinCampaign: Boolean,
+    assigningCampaign: Campaign?,
+    linkingCampaign: Campaign?,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: (Campaign) -> Unit,
+    onDismissOwner: () -> Unit,
+    onSelectOwner: (Character, UserProfile) -> Unit,
+    onDismissCreate: () -> Unit,
+    onCreateCampaign: (String, String) -> Unit,
+    onDismissJoin: () -> Unit,
+    onPreviewInvite: (String) -> Unit,
+    onDismissInvitePreview: () -> Unit,
+    onAcceptInvite: (String, Character?, Boolean) -> Unit,
+    onDismissAssign: () -> Unit,
+    onAssignCharacter: (Campaign, String) -> Unit,
+    onDismissLink: () -> Unit,
+    onLinkCharacter: (Character, Campaign) -> Unit,
+) {
+    deletingCampaign?.let { campaign ->
+        AlertDialog(
+            onDismissRequest = onDismissDelete,
+            title = { Text("Excluir campanha?") },
+            text = { Text("Excluir “${campaign.name}”? Esta ação não pode ser desfeita. As fichas serão preservadas, sem campanha. É necessário estar online.") },
+            confirmButton = {
+                SdoTextButton(onClick = { onConfirmDelete(campaign) }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { SdoTextButton(onClick = onDismissDelete) { Text("Cancelar") } },
+        )
+    }
+    ownerTarget?.let { character ->
+        OwnerPickerDialog(
+            character = character,
+            owners = owners,
+            onDismiss = onDismissOwner,
+            onSelect = { owner -> onSelectOwner(character, owner) },
+        )
+    }
+    if (createCampaign) {
+        CreateCampaignDialog(onDismiss = onDismissCreate, onCreate = onCreateCampaign)
+    }
+    if (joinCampaign) {
+        JoinCampaignDialog(onDismiss = onDismissJoin, onPreview = onPreviewInvite)
+    }
+    invitePreview?.let { preview ->
+        InvitePreviewDialog(
+            preview = preview,
+            characters = characters.filter { it.ownerId == uid && normalizeCampaignId(it.campaignId).isBlank() },
+            onDismiss = onDismissInvitePreview,
+            onAccept = onAcceptInvite,
+        )
+    }
+    assigningCampaign?.let { campaign ->
+        val activePlayers = campaignMembers.filter {
+            it.campaignId == campaign.id && it.isActive && it.userId != campaign.ownerId
+        }
+        AssignCharacterDialog(
+            campaign = campaign,
+            ownerId = campaign.ownerId,
+            players = activePlayers,
+            onDismiss = onDismissAssign,
+            onSelect = { ownerId -> onAssignCharacter(campaign, ownerId) },
+        )
+    }
+    linkingCampaign?.let { campaign ->
+        LinkCharacterDialog(
+            campaign = campaign,
+            characters = linkableCharacters.filter { normalizeCampaignId(it.campaignId) != campaign.id },
+            administrator = admin,
+            onDismiss = onDismissLink,
+            onSelect = { character -> onLinkCharacter(character, campaign) },
+        )
+    }
+}
+
+@Composable
+private fun AdminFiltersModalFlow(
+    characters: List<Character>,
+    campaigns: List<Campaign>,
+    ownersById: Map<String, UserProfile>,
+    initialOwnerFilter: String?,
+    initialCampaignFilter: String?,
+    initialStatusFilter: AdminCharacterStatus,
+    onDismiss: () -> Unit,
+    onApply: (String?, String?, AdminCharacterStatus, Boolean) -> Unit,
+) {
+    var pendingOwnerFilter by rememberSaveable { mutableStateOf(initialOwnerFilter) }
+    var pendingCampaignFilter by rememberSaveable { mutableStateOf(initialCampaignFilter) }
+    var pendingStatusFilter by rememberSaveable { mutableStateOf(initialStatusFilter) }
+    var clearPendingSearch by rememberSaveable { mutableStateOf(false) }
+    var choosingOwner by rememberSaveable { mutableStateOf(false) }
+    var choosingCampaign by rememberSaveable { mutableStateOf(false) }
+    var choosingStatus by rememberSaveable { mutableStateOf(false) }
+
+    val pendingOwnerLabel = pendingOwnerFilter?.let { ownersById[it]?.firstName ?: it.take(8) } ?: ALL_OWNERS_LABEL
+    AdminFilterDialog(
+        ownerLabel = pendingOwnerLabel,
+        campaignLabel = resolveCampaignFilterLabel(pendingCampaignFilter, campaigns),
+        statusLabel = pendingStatusFilter.label,
+        onChooseOwner = { choosingOwner = true },
+        onChooseCampaign = { choosingCampaign = true },
+        onChooseStatus = { choosingStatus = true },
+        onClear = {
+            pendingOwnerFilter = null
+            pendingCampaignFilter = null
+            pendingStatusFilter = AdminCharacterStatus.ALL
+            clearPendingSearch = true
+        },
+        onDismiss = onDismiss,
+        onApply = { onApply(pendingOwnerFilter, pendingCampaignFilter, pendingStatusFilter, clearPendingSearch) },
+    )
+    if (choosingOwner) {
+        val ownerOptions = characters.map(Character::ownerId).distinct().map { ownerId ->
+            ownerId to (ownersById[ownerId]?.let { "${it.firstName} // ${it.email}" } ?: "UID.${ownerId.take(8)}")
+        }.sortedBy { it.second }
+        FilterSelectionDialog(
+            title = "FILTRAR POR OWNER",
+            options = listOf(null to ALL_OWNERS_LABEL) + ownerOptions,
+            selectedValue = pendingOwnerFilter,
+            onDismiss = { choosingOwner = false },
+            onSelect = { pendingOwnerFilter = it; choosingOwner = false },
+        )
+    }
+    if (choosingCampaign) {
+        FilterSelectionDialog(
             title = "FILTRAR POR CAMPANHA",
             options = listOf(
                 null to ALL_CAMPAIGNS_LABEL,
@@ -544,7 +991,9 @@ fun DashboardScreen(
             onDismiss = { choosingCampaign = false },
             onSelect = { pendingCampaignFilter = it; choosingCampaign = false },
         )
-        if (showingAdminFilters && choosingStatus) FilterSelectionDialog(
+    }
+    if (choosingStatus) {
+        FilterSelectionDialog(
             title = "FILTRAR POR STATUS",
             options = AdminCharacterStatus.entries.map { it.name to it.label },
             selectedValue = pendingStatusFilter.name,
@@ -554,33 +1003,6 @@ fun DashboardScreen(
                 choosingStatus = false
             },
         )
-        assigningCampaign?.let { campaign ->
-            val activePlayers = campaignMembers.filter {
-                it.campaignId == campaign.id && it.isActive && it.userId != campaign.ownerId
-            }
-            AssignCharacterDialog(
-                campaign = campaign,
-                ownerId = campaign.ownerId,
-                players = activePlayers,
-                onDismiss = { assigningCampaign = null },
-                onSelect = { ownerId ->
-                    assigningCampaign = null
-                    onAddToCampaign(campaign, ownerId)
-                },
-            )
-        }
-        linkingCampaign?.let { campaign ->
-            LinkCharacterDialog(
-                campaign = campaign,
-                characters = linkableCharacters.filter { normalizeCampaignId(it.campaignId) != campaign.id },
-                administrator = admin,
-                onDismiss = { linkingCampaign = null },
-                onSelect = { character ->
-                    linkingCampaign = null
-                    onLinkCharacter(character, campaign)
-                },
-            )
-        }
     }
 }
 
@@ -841,66 +1263,20 @@ private fun CampaignPanel(
             Modifier.padding(if (compact) 11.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .sdoClickable { expanded = !expanded },
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TelemetryTag("CMP.$index", accent)
-                        TelemetryTag(
-                            if (archived) "ARCHIVED" else "ACTIVE",
-                            if (archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
-                        )
-                        TelemetryTag(
-                            when {
-                                administrator -> "ADMIN"
-                                owner -> "MESTRE"
-                                else -> role?.name ?: "PLAYER"
-                            },
-                        )
-                    }
-                    Text(
-                        campaign.name.ifBlank { "CAMPANHA SEM NOME" }.uppercase(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    )
-                }
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .border(1.dp, accent, CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        if (expanded) "Recolher campanha" else "Expandir campanha",
-                        tint = accent,
-                    )
-                }
-            }
+            CampaignPanelHeader(
+                campaign = campaign,
+                index = index,
+                accent = accent,
+                archived = archived,
+                administrator = administrator,
+                owner = owner,
+                role = role,
+                compact = compact,
+                expanded = expanded,
+                onToggle = { expanded = !expanded },
+            )
 
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp))
-                    .border(1.dp, accent.copy(alpha = .72f), CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp))
-                    .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text("CÓDIGO DE ACESSO // CONVITE", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text(
-                        inviteCode.ifBlank { "SINCRONIZANDO" },
-                        color = accent,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    )
-                }
-            }
+            CampaignInviteCodeBanner(inviteCode = inviteCode, accent = accent, compact = compact)
 
             AnimatedVisibility(
                 visible = expanded,
@@ -909,72 +1285,236 @@ private fun CampaignPanel(
                 exit = shrinkVertically(animationSpec = tween(130), shrinkTowards = Alignment.Top) +
                     fadeOut(animationSpec = tween(80)),
             ) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-                    if (campaign.description.isNotBlank()) {
-                        Text(campaign.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CampaignMetric("FICHAS", characters.size.toString(), Modifier.weight(1f), accent, compact)
-                        CampaignMetric("PARTICIPANTES", memberCount.toString(), Modifier.weight(1f), accent, compact)
-                    }
-                    Text("ARQUIVO DE PERSONAGENS", color = accent, style = MaterialTheme.typography.labelLarge)
-                    if (characters.isEmpty()) {
-                        Text("Nenhum personagem vinculado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else characters.sortedBy { it.name }.forEach { character ->
-                        val canOpen = administrator || owner || character.ownerId == viewerId
-                        CampaignCharacterRow(
-                            character = character,
-                            canOpen = canOpen,
-                            canUnlink = administrator || owner || character.ownerId == viewerId,
-                            administrator = administrator,
-                            campaignOwner = owner,
-                            viewerId = viewerId,
-                            compact = compact,
-                            onOpen = { onOpenCharacter(character) },
-                            onUnlink = { onUnlinkCharacter(character) },
-                        )
-                    }
-                    SdoOutlinedButton(
-                        onClick = onOpenJournal,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("campaign_open_journal_${campaign.id}"),
-                    ) {
-                        Text(stringResource(com.kinderman.sdo.core.ui.R.string.journal_open_action))
-                    }
-                    if (!archived && canAdd) {
-                        Text("AÇÕES DA CAMPANHA", color = accent, style = MaterialTheme.typography.labelSmall)
-                        AddButton("Nova ficha", true, onAdd)
-                        CharacterActionButton(
-                            label = "Vincular ficha existente",
-                            enabled = canLink,
-                            style = CharacterActionStyle.SECONDARY,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = onLink,
-                        )
-                        if (!canLink) {
-                            Text(
-                                "Para vincular, tenha uma ficha desta conta que ainda esteja sem campanha.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (owner || administrator) {
-                            SdoTextButton(onClick = onArchive, modifier = Modifier.weight(1f)) { Text(if (archived) "RESTAURAR" else "ARQUIVAR") }
-                        } else if (!archived) {
-                            SdoTextButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("SAIR", color = MaterialTheme.colorScheme.error) }
-                        }
-                    }
-                    if (owner || administrator) {
-                        SdoTextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                            Text("APAGAR DEFINITIVAMENTE", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    Text("ID ${campaign.id.take(12).uppercase()} // REG.$index", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                }
+                CampaignPanelDetails(
+                    campaign = campaign,
+                    index = index,
+                    accent = accent,
+                    owner = owner,
+                    administrator = administrator,
+                    canAdd = canAdd,
+                    archived = archived,
+                    characters = characters,
+                    memberCount = memberCount,
+                    viewerId = viewerId,
+                    canLink = canLink,
+                    compact = compact,
+                    onOpenCharacter = onOpenCharacter,
+                    onUnlinkCharacter = onUnlinkCharacter,
+                    onLink = onLink,
+                    onAdd = onAdd,
+                    onArchive = onArchive,
+                    onDelete = onDelete,
+                    onLeave = onLeave,
+                    onOpenJournal = onOpenJournal,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CampaignPanelHeader(
+    campaign: Campaign,
+    index: String,
+    accent: Color,
+    archived: Boolean,
+    administrator: Boolean,
+    owner: Boolean,
+    role: CampaignRole?,
+    compact: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val roleLabel = when {
+        administrator -> "ADMIN"
+        owner -> "MESTRE"
+        else -> role?.name ?: "PLAYER"
+    }
+    val spacing = if (compact) 8.dp else 12.dp
+    val titleStyle = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).sdoClickable(onClick = onToggle),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)) {
+            CampaignHeaderTags(index = index, accent = accent, archived = archived, roleLabel = roleLabel)
+            Text(
+                campaign.name.ifBlank { "CAMPANHA SEM NOME" }.uppercase(),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = titleStyle,
+            )
+        }
+        CampaignExpandIconBox(expanded = expanded, accent = accent)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CampaignHeaderTags(index: String, accent: Color, archived: Boolean, roleLabel: String) {
+    val statusColor = if (archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TelemetryTag("CMP.$index", accent)
+        TelemetryTag(if (archived) "ARCHIVED" else "ACTIVE", statusColor)
+        TelemetryTag(roleLabel)
+    }
+}
+
+@Composable
+private fun CampaignExpandIconBox(expanded: Boolean, accent: Color) {
+    val icon = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
+    val description = if (expanded) "Recolher campanha" else "Expandir campanha"
+    Box(
+        Modifier.size(48.dp).border(1.dp, accent, CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = accent)
+    }
+}
+
+@Composable
+private fun CampaignInviteCodeBanner(inviteCode: String, accent: Color, compact: Boolean) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant, CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp))
+            .border(1.dp, accent.copy(alpha = .72f), CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp))
+            .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text("CÓDIGO DE ACESSO // CONVITE", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(
+                inviteCode.ifBlank { "SINCRONIZANDO" },
+                color = accent,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CampaignPanelDetails(
+    campaign: Campaign,
+    index: String,
+    accent: Color,
+    owner: Boolean,
+    administrator: Boolean,
+    canAdd: Boolean,
+    archived: Boolean,
+    characters: List<Character>,
+    memberCount: Int,
+    viewerId: String,
+    canLink: Boolean,
+    compact: Boolean,
+    onOpenCharacter: (Character) -> Unit,
+    onUnlinkCharacter: (Character) -> Unit,
+    onLink: () -> Unit,
+    onAdd: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+    onLeave: () -> Unit,
+    onOpenJournal: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+        if (campaign.description.isNotBlank()) {
+            Text(campaign.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CampaignMetric("FICHAS", characters.size.toString(), Modifier.weight(1f), accent, compact)
+            CampaignMetric("PARTICIPANTES", memberCount.toString(), Modifier.weight(1f), accent, compact)
+        }
+        Text("ARQUIVO DE PERSONAGENS", color = accent, style = MaterialTheme.typography.labelLarge)
+        if (characters.isEmpty()) {
+            Text("Nenhum personagem vinculado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            characters.sortedBy { it.name }.forEach { character ->
+                val canOpen = administrator || owner || character.ownerId == viewerId
+                CampaignCharacterRow(
+                    character = character,
+                    canOpen = canOpen,
+                    canUnlink = canOpen,
+                    administrator = administrator,
+                    campaignOwner = owner,
+                    viewerId = viewerId,
+                    compact = compact,
+                    onOpen = { onOpenCharacter(character) },
+                    onUnlink = { onUnlinkCharacter(character) },
+                )
+            }
+        }
+        SdoOutlinedButton(
+            onClick = onOpenJournal,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("campaign_open_journal_${campaign.id}"),
+        ) {
+            Text(stringResource(com.kinderman.sdo.core.ui.R.string.journal_open_action))
+        }
+        if (!archived && canAdd) {
+            CampaignAddCharacterActions(accent = accent, canLink = canLink, onAdd = onAdd, onLink = onLink)
+        }
+        CampaignLifecycleActions(
+            owner = owner,
+            administrator = administrator,
+            archived = archived,
+            onArchive = onArchive,
+            onLeave = onLeave,
+            onDelete = onDelete,
+        )
+        Text("ID ${campaign.id.take(12).uppercase()} // REG.$index", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun CampaignAddCharacterActions(
+    accent: Color,
+    canLink: Boolean,
+    onAdd: () -> Unit,
+    onLink: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("AÇÕES DA CAMPANHA", color = accent, style = MaterialTheme.typography.labelSmall)
+        AddButton("Nova ficha", true, onClick = onAdd)
+        CharacterActionButton(
+            label = "Vincular ficha existente",
+            enabled = canLink,
+            style = CharacterActionStyle.SECONDARY,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onLink,
+        )
+        if (!canLink) {
+            Text(
+                "Para vincular, tenha uma ficha desta conta que ainda esteja sem campanha.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CampaignLifecycleActions(
+    owner: Boolean,
+    administrator: Boolean,
+    archived: Boolean,
+    onArchive: () -> Unit,
+    onLeave: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (owner || administrator) {
+                SdoTextButton(onClick = onArchive, modifier = Modifier.weight(1f)) { Text(if (archived) "RESTAURAR" else "ARQUIVAR") }
+            } else if (!archived) {
+                SdoTextButton(onClick = onLeave, modifier = Modifier.weight(1f)) { Text("SAIR", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        if (owner || administrator) {
+            SdoTextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Text("APAGAR DEFINITIVAMENTE", color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -1133,6 +1673,37 @@ private fun InvitePreviewDialog(
     )
 }
 
+private data class CharacterCardVisuals(
+    val isDeity: Boolean,
+    val pendingAscension: com.kinderman.sdo.domain.model.DivineTier?,
+    val deityGold: Color,
+    val deityMagenta: Color,
+    val cardAccent: Color,
+    val borderWidth: androidx.compose.ui.unit.Dp,
+    val borderAlpha: Float,
+    val containerColor: Color,
+)
+
+@Composable
+private fun rememberCharacterCardVisuals(character: Character): CharacterCardVisuals {
+    val isDeity = character.isConceptualDeity()
+    val pendingAscension = character.divineAscension.pendingPromotionTier
+    val deityMagenta = Color(0xFFD81B8A)
+    val deityGold = Color(0xFFD4AF37)
+    val deityContainer = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF280A20) else Color(0xFFFCE8F3)
+    val cardAccent = resolveCharacterCardAccent(character, isDeity, pendingAscension, deityGold, deityMagenta)
+    return CharacterCardVisuals(
+        isDeity = isDeity,
+        pendingAscension = pendingAscension,
+        deityGold = deityGold,
+        deityMagenta = deityMagenta,
+        cardAccent = cardAccent,
+        borderWidth = if (isDeity) 1.5.dp else 1.dp,
+        borderAlpha = if (isDeity) 0.92f else 0.72f,
+        containerColor = if (isDeity) deityContainer else MaterialTheme.colorScheme.surface.copy(alpha = .96f),
+    )
+}
+
 @Composable
 private fun CharacterAccessCard(
     character: Character,
@@ -1143,142 +1714,193 @@ private fun CharacterAccessCard(
     onOpen: () -> Unit,
     onOwnerClick: () -> Unit,
 ) {
-    val isDeity = character.isConceptualDeity()
-    val pendingAscension = character.divineAscension.pendingPromotionTier
-    val deityMagenta = Color(0xFFD81B8A)
-    val deityGold = Color(0xFFD4AF37)
-    val deityContainer = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
-        Color(0xFF280A20)
-    } else {
-        Color(0xFFFCE8F3)
-    }
-    val cardAccent = when {
-        character.isLocked -> MaterialTheme.colorScheme.error
-        isDeity -> deityGold
-        pendingAscension != null -> deityMagenta
-        character.dirty -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.secondary
-    }
+    val visuals = rememberCharacterCardVisuals(character)
+    val padding = if (compact) 10.dp else 14.dp
+    val spacing = if (compact) 6.dp else 9.dp
     SdoCard(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = CutCornerShape(topEnd = 24.dp, bottomStart = 12.dp),
-        border = BorderStroke(if (isDeity) 1.5.dp else 1.dp, cardAccent.copy(alpha = if (isDeity) 0.92f else 0.72f)),
-        accent = cardAccent,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isDeity) deityContainer else MaterialTheme.colorScheme.surface.copy(alpha = .96f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
+        border = BorderStroke(visuals.borderWidth, visuals.cardAccent.copy(alpha = visuals.borderAlpha)),
+        accent = visuals.cardAccent,
+        colors = CardDefaults.cardColors(containerColor = visuals.containerColor, contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Column(
-            Modifier.padding(if (compact) 10.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                if (isDeity) {
-                    TelemetryTag(
-                        "${character.divineAscension.tier.label.uppercase()} · ${character.destiny.current}/${character.destinyMaximum} PD",
-                        deityGold,
-                    )
-                } else if (pendingAscension != null) {
-                    TelemetryTag("ASCENSÃO LIBERADA · ${pendingAscension.label.uppercase()}", deityMagenta)
-                } else {
-                    TelemetryTag("NV.${character.level}", MaterialTheme.colorScheme.secondary)
-                }
-                TelemetryTag(
-                    when {
-                        character.lockType == CharacterLock.HISTORIAN -> "LOCK.H"
-                        character.lockType == CharacterLock.PLAYER -> "LOCK.P"
-                        character.dirty -> "LOCAL_DELTA"
-                        else -> "SYNC_OK"
-                    },
-                    if (isDeity && !character.isLocked) deityMagenta else cardAccent,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                com.kinderman.sdo.ui.SdoCharacterAvatar(
-                    photoUri = character.photoUri,
-                    name = character.name,
-                    size = if (compact) 44.dp else 52.dp,
-                    accent = if (isDeity) deityGold else cardAccent,
-                )
-                Spacer(Modifier.size(if (compact) 9.dp else 12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
-                    val featuredAchievement = (com.kinderman.sdo.domain.catalog.AchievementCatalog.entries + character.achievements.custom)
-                        .firstOrNull { entry -> entry.id == character.achievements.featuredId &&
-                            character.achievements.awards.any { award -> award.achievementId == entry.id } }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(1f)) {
-                            SdoCardTitle(
-                                character.name.uppercase(),
-                                color = if (isDeity) deityGold else MaterialTheme.colorScheme.primary,
-                                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                        if (featuredAchievement != null) {
-                            com.kinderman.sdo.ui.AchievementEmblemBadge(
-                                icon = featuredAchievement.icon,
-                                label = featuredAchievement.name,
-                                accent = cardAccent,
-                                iconSize = if (compact) 20.dp else 24.dp,
-                                selected = true,
-                            )
-                        }
-                    }
-                    Text(
-                        if (isDeity) {
-                            listOf(
-                                character.divineAscension.dominio.takeIf(String::isNotBlank),
-                                character.divineAscension.postura.takeIf(String::isNotBlank),
-                            ).filterNotNull().joinToString(" · ")
-                                .ifBlank { character.divineAscension.tier.label }
-                        } else {
-                            listOf(character.race, character.occupation)
-                                .filter(String::isNotBlank)
-                                .joinToString(" · ")
-                                .ifBlank { "Sem raça ou ocupação" }
-                        },
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        campaignName?.uppercase() ?: NO_CAMPAIGN_LABEL,
-                        color = if (campaignName != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    if (master) {
-                        val ownerFirstName = owner?.firstName
-                            ?.trim()
-                            ?.takeIf(String::isNotBlank)
-                            ?: "SEM PERFIL"
-                        SdoOutlinedButton(
-                            onClick = onOwnerClick,
-                            modifier = Modifier.wrapContentWidth(Alignment.Start),
-                            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = "DONO: ${ownerFirstName.uppercase()}",
-                                color = MaterialTheme.colorScheme.tertiary,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.size(if (compact) 6.dp else 10.dp))
-                Icon(
-                    when { character.isLocked -> Icons.Default.Lock; master -> Icons.Default.AdminPanelSettings; else -> Icons.Default.ChevronRight },
-                    null,
-                    tint = cardAccent,
-                )
-            }
+        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(spacing)) {
+            CharacterAccessCardTopTags(character, visuals.isDeity, visuals.pendingAscension, visuals.deityGold, visuals.deityMagenta, visuals.cardAccent)
+            CharacterAccessCardBody(character, visuals.isDeity, master, compact, owner, campaignName, visuals.deityGold, visuals.cardAccent, onOwnerClick)
             if (!compact) Barcode(character.id)
         }
     }
 }
+
+@Composable
+private fun resolveCharacterCardAccent(
+    character: Character,
+    isDeity: Boolean,
+    pendingAscension: com.kinderman.sdo.domain.model.DivineTier?,
+    deityGold: Color,
+    deityMagenta: Color,
+): Color = when {
+    character.isLocked -> MaterialTheme.colorScheme.error
+    isDeity -> deityGold
+    pendingAscension != null -> deityMagenta
+    character.dirty -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.secondary
+}
+
+@Composable
+private fun CharacterAccessCardTopTags(
+    character: Character,
+    isDeity: Boolean,
+    pendingAscension: com.kinderman.sdo.domain.model.DivineTier?,
+    deityGold: Color,
+    deityMagenta: Color,
+    cardAccent: Color,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        when {
+            isDeity -> TelemetryTag(
+                "${character.divineAscension.tier.label.uppercase()} · ${character.destiny.current}/${character.destinyMaximum} PD",
+                deityGold,
+            )
+            pendingAscension != null -> TelemetryTag("ASCENSÃO LIBERADA · ${pendingAscension.label.uppercase()}", deityMagenta)
+            else -> TelemetryTag("NV.${character.level}", MaterialTheme.colorScheme.secondary)
+        }
+        TelemetryTag(
+            when {
+                character.lockType == CharacterLock.HISTORIAN -> "LOCK.H"
+                character.lockType == CharacterLock.PLAYER -> "LOCK.P"
+                character.dirty -> "LOCAL_DELTA"
+                else -> "SYNC_OK"
+            },
+            if (isDeity && !character.isLocked) deityMagenta else cardAccent,
+        )
+    }
+}
+
+@Composable
+private fun CharacterAccessCardBody(
+    character: Character,
+    isDeity: Boolean,
+    master: Boolean,
+    compact: Boolean,
+    owner: UserProfile?,
+    campaignName: String?,
+    deityGold: Color,
+    cardAccent: Color,
+    onOwnerClick: () -> Unit,
+) {
+    val avatarAccent = if (isDeity) deityGold else cardAccent
+    val trailingIcon = when {
+        character.isLocked -> Icons.Default.Lock
+        master -> Icons.Default.AdminPanelSettings
+        else -> Icons.Default.ChevronRight
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        com.kinderman.sdo.ui.SdoCharacterAvatar(
+            photoUri = character.photoUri,
+            name = character.name,
+            size = if (compact) 44.dp else 52.dp,
+            accent = avatarAccent,
+        )
+        Spacer(Modifier.size(if (compact) 9.dp else 12.dp))
+        CharacterAccessCardInfoColumn(
+            character = character,
+            isDeity = isDeity,
+            master = master,
+            compact = compact,
+            owner = owner,
+            campaignName = campaignName,
+            deityGold = deityGold,
+            cardAccent = cardAccent,
+            onOwnerClick = onOwnerClick,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.size(if (compact) 6.dp else 10.dp))
+        Icon(trailingIcon, null, tint = cardAccent)
+    }
+}
+
+@Composable
+private fun CharacterAccessCardInfoColumn(
+    character: Character,
+    isDeity: Boolean,
+    master: Boolean,
+    compact: Boolean,
+    owner: UserProfile?,
+    campaignName: String?,
+    deityGold: Color,
+    cardAccent: Color,
+    onOwnerClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val featuredAchievement = remember(character.achievements) { resolveFeaturedAchievement(character) }
+    val subtitle = remember(character, isDeity) { formatCharacterCardSubtitle(character, isDeity) }
+    val titleColor = if (isDeity) deityGold else MaterialTheme.colorScheme.primary
+    val titleStyle = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+    val campaignColor = if (campaignName != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                SdoCardTitle(character.name.uppercase(), color = titleColor, style = titleStyle)
+            }
+            featuredAchievement?.let { badge ->
+                com.kinderman.sdo.ui.AchievementEmblemBadge(
+                    icon = badge.icon,
+                    label = badge.name,
+                    accent = cardAccent,
+                    iconSize = if (compact) 20.dp else 24.dp,
+                    selected = true,
+                )
+            }
+        }
+        Text(subtitle, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+        Text(campaignName?.uppercase() ?: NO_CAMPAIGN_LABEL, color = campaignColor, style = MaterialTheme.typography.labelSmall)
+        if (master) {
+            CharacterOwnerButton(owner = owner, onOwnerClick = onOwnerClick)
+        }
+    }
+}
+
+@Composable
+private fun CharacterOwnerButton(owner: UserProfile?, onOwnerClick: () -> Unit) {
+    val ownerFirstName = owner?.firstName?.trim()?.takeIf(String::isNotBlank) ?: "SEM PERFIL"
+    SdoOutlinedButton(
+        onClick = onOwnerClick,
+        modifier = Modifier.wrapContentWidth(Alignment.Start),
+        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = "DONO: ${ownerFirstName.uppercase()}",
+            color = MaterialTheme.colorScheme.tertiary,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun resolveFeaturedAchievement(character: Character): com.kinderman.sdo.domain.model.Achievement? {
+    val featuredId = character.achievements.featuredId
+    if (featuredId.isNullOrBlank()) return null
+    val hasAward = character.achievements.awards.any { it.achievementId == featuredId }
+    if (!hasAward) return null
+    return (com.kinderman.sdo.domain.catalog.AchievementCatalog.entries + character.achievements.custom)
+        .firstOrNull { it.id == featuredId }
+}
+
+private fun formatCharacterCardSubtitle(character: Character, isDeity: Boolean): String =
+    if (isDeity) {
+        listOfNotNull(
+            character.divineAscension.dominio.takeIf(String::isNotBlank),
+            character.divineAscension.postura.takeIf(String::isNotBlank),
+        ).joinToString(" · ").ifBlank { character.divineAscension.tier.label }
+    } else {
+        listOf(character.race, character.occupation).filter(String::isNotBlank).joinToString(" · ")
+            .ifBlank { "Sem raça ou ocupação" }
+    }

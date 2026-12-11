@@ -17,7 +17,7 @@ fun SdoField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CyberGrungeField(label, value, modifier, multiline, supportingText, enabled, keyboardOptions, onValue = onValueChange)
+        CyberGrungeField(label, value, multiline, supportingText, enabled, keyboardOptions, modifier, onValue = onValueChange)
         return
     }
     HudTextField(

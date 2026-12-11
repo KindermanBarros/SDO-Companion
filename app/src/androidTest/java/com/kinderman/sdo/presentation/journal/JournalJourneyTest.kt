@@ -81,7 +81,7 @@ class JournalJourneyTest {
                     onRequestDelete = {},
                     onDismissDelete = {},
                     onConfirmDelete = {},
-                    onBackPressed = {},
+                    onBack = {},
                     onDismissDiscard = {},
                     onConfirmDiscard = {},
                 )
@@ -125,7 +125,7 @@ class JournalJourneyTest {
                     onRequestDelete = {},
                     onDismissDelete = {},
                     onConfirmDelete = {},
-                    onBackPressed = {},
+                    onBack = {},
                     onDismissDiscard = {},
                     onConfirmDiscard = {},
                 )

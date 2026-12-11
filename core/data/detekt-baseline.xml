@@ -138,43 +138,9 @@
     <ID>NestedBlockDepth:SparkSyncHelpers.kt:internal fun coalesceOrChainBatches: CoalescedBatchPlan</ID>
     <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun buildOperationBatches: List&lt;SparkOperationBatch&gt;</ID>
     <ID>NestedBlockDepth:SparkWireCodec.kt:SparkWireCodec$fun fromSparkDocuments: CharacterRecord</ID>
-    <ID>ReturnCount:AndroidConnectivityMonitor.kt:AndroidConnectivityMonitor$private fun currentOnlineState: Boolean</ID>
-    <ID>ReturnCount:CharacterRecord.kt:fun CharacterRecord.hasRedundantLegacyProjections: Boolean</ID>
-    <ID>ReturnCount:CharacterRecord.kt:private fun Character.bodyStateForPersistence: BodyState?</ID>
-    <ID>ReturnCount:CharacterRecord.kt:private fun resolveProtectionAdjustments: Map&lt;String, Int&gt;</ID>
-    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
-    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun verifyOperation: CampaignJournalEntry?</ID>
-    <ID>ReturnCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$private fun toJournalEntryOrNull: CampaignJournalEntry?</ID>
-    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchAccessibleSheetIds: Set&lt;String&gt;</ID>
-    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetDocuments: SparkSheetDocuments?</ID>
-    <ID>ReturnCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun fetchSheetHead: SparkSheetHead?</ID>
-    <ID>ReturnCount:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer$private fun decodeResource: ResourceValue</ID>
-    <ID>ReturnCount:OperationsDao.kt:OperationsDao$@Transaction suspend fun applyOnce: Boolean</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSessionIntent: SheetIntent?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun buildSingleDeltaTarget: SparkTargetSpec?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processFieldTarget: DrainTxOutcome?</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemFieldDelta: DrainTxOutcome?</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemFieldTarget: DrainTxOutcome?</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun processItemTarget: DrainTxOutcome?</ID>
     <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private fun reconcileLegacyIntent: List&lt;SheetIntent&gt;</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun cancelUnpublishedSheet: Boolean</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun handleCommittedOutcome</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun isCampaignHistorian: Boolean</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$private suspend fun uploadAvatarIfChanged</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun refreshSheetFromRemote: Boolean</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun setFieldPresence</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun sync: List&lt;CharacterSyncConflict&gt;</ID>
-    <ID>ReturnCount:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine$suspend fun syncCharacter: List&lt;CharacterSyncConflict&gt;</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyExtendedTargetProjection: Character</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun applyRemoteConflictFallbackSnapshot: AccountSheetSnapshot</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun computeFieldDelta: Result&lt;Any&gt;</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun jsonToPlainValue: Any?</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun mergeRemoteSnapshotMonotonically: AccountSheetSnapshot?</ID>
-    <ID>ReturnCount:SparkSyncHelpers.kt:internal fun summarizePlainJson: String</ID>
-    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$fun isLocalOnlyPhotoUri: Boolean</ID>
-    <ID>ReturnCount:SparkWireCodec.kt:SparkWireCodec$private fun encodeAvatar: EncodedAvatar</ID>
-    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$override suspend fun previewInvite: CampaignInvitePreview?</ID>
-    <ID>ReturnCount:SyncedCampaignRepository.kt:SyncedCampaignRepository$private fun snapshotToInvite: CampaignInvite?</ID>
     <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun delete: JournalSaveResult</ID>
     <ID>ThrowsCount:FirestoreCampaignJournalRepository.kt:FirestoreCampaignJournalRepository$override suspend fun save: JournalSaveResult</ID>
     <ID>ThrowsCount:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$override suspend fun &lt;T&gt; runTransaction: T</ID>
@@ -183,23 +149,9 @@
     <ID>TooGenericExceptionCaught:SparkSyncHelpers.kt:SparkSheetSyncWorker$error: Exception</ID>
     <ID>TooManyFunctions:CampaignDao.kt:CampaignDao</ID>
     <ID>TooManyFunctions:CharacterConverters.kt:CharacterConverters</ID>
-    <ID>TooManyFunctions:CharacterConverters.kt:com.kinderman.sdo.data.local.CharacterConverters.kt</ID>
-    <ID>TooManyFunctions:CharacterDao.kt:CharacterDao</ID>
-    <ID>TooManyFunctions:CharacterRecord.kt:com.kinderman.sdo.data.local.CharacterRecord.kt</ID>
-    <ID>TooManyFunctions:DatabaseModule.kt:DatabaseModule</ID>
-    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway : SparkRemoteGateway</ID>
-    <ID>TooManyFunctions:FirestoreSparkRemoteGateway.kt:FirestoreSparkRemoteGateway$FirestoreTransactionContext : SparkTransactionContext</ID>
-    <ID>TooManyFunctions:LegacyFirestoreNormalizer.kt:LegacyFirestoreNormalizer</ID>
-    <ID>TooManyFunctions:OperationsDao.kt:OperationsDao</ID>
     <ID>TooManyFunctions:RoomSparkLocalStore.kt:RoomSparkLocalStore : SparkLocalStore</ID>
     <ID>TooManyFunctions:SparkFirestoreSyncEngine.kt:SparkFirestoreSyncEngine</ID>
     <ID>TooManyFunctions:SparkSyncContracts.kt:SparkLocalStore</ID>
-    <ID>TooManyFunctions:SparkSyncContracts.kt:SparkTransactionContext</ID>
-    <ID>TooManyFunctions:SparkSyncHelpers.kt:com.kinderman.sdo.data.sync.SparkSyncHelpers.kt</ID>
-    <ID>TooManyFunctions:SparkWireCodec.kt:SparkWireCodec</ID>
-    <ID>TooManyFunctions:SyncedCampaignRepository.kt:SyncedCampaignRepository : CampaignRepository</ID>
-    <ID>TooManyFunctions:SyncedCharacterRepository.kt:SyncedCharacterRepository : CharacterRepository</ID>
-    <ID>TooManyFunctions:SyncedOperationsRepository.kt:SyncedOperationsRepository : OperationsRepository</ID>
     <ID>WildcardImport:CharacterRecordFirestoreContractTest.kt:import com.kinderman.sdo.domain.model.*</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -12,6 +12,9 @@ Compose:
     allowedCompositionLocals: 'LocalCollapsibleSectionTitle,LocalIoDispatcher,LocalCyberGrungeIntensity,LocalFlattenCollapsiblePanel,LocalSdoUseNavigationRail,LocalSdoWindowClass,LocalSheetFieldCollaboration,LocalAcquiredKnowledgeTargets'
   ContentEmitterReturningValues:
     active: true
+  # Field DSL helpers (HudTextField, IntegerField, ChoiceField, SheetTextField) intentionally use trailing onValue lambdas.
+  LambdaParameterEventTrailing:
+    active: false
   ModifierComposable:
     active: true
   ModifierMissing:

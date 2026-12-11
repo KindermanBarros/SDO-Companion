@@ -53,67 +53,112 @@ internal fun SessionInventoryActions(
 ) {
     var pendingItemId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
     var pendingKind by rememberSaveable(character.id) { mutableStateOf(ConsumableStateKind.Dose.name) }
-    if (character.inventory.isEmpty()) Text(stringResource(R.string.session_inventory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (character.inventory.isEmpty()) {
+        Text(stringResource(R.string.session_inventory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     character.inventory.forEach { item ->
-        val runtimeStates = character.itemRuntimeStates(item)
-        SdoInsetCard(contentPadding = 8.dp, verticalSpacing = 4.dp) {
-            SdoCardTitle(item.name, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
-            SdoMetadataText(item.inventoryState.label, style = MaterialTheme.typography.labelSmall)
-            if (item.effect.isNotBlank()) Text(item.effect, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            ChoiceField(
-                label = stringResource(R.string.session_equipment_state),
-                value = item.inventoryState,
-                options = character.validInventoryStates(item),
-                enabled = !readOnly,
-                modifier = Modifier.testTag("session_item_state_${item.id}"),
-                display = InventoryState::label,
-            ) { next -> if (!readOnly) onInventoryStateChange(character, item.id, next) }
-            runtimeStates.forEach { runtime ->
-                SdoTextButton(
-                    onClick = { pendingKind = runtime.kind.name; pendingItemId = item.id },
-                    enabled = !readOnly && runtime.remaining > 0,
-                    modifier = Modifier.fillMaxWidth().testTag("session_consume_${item.id}_${runtime.kind.name}"),
-                ) { Text(stringResource(R.string.session_consume_counter, stringResource(consumptionLabel(runtime.kind)), runtime.remaining)) }
-            }
-        }
+        SessionInventoryItemCard(
+            character = character,
+            item = item,
+            readOnly = readOnly,
+            onInventoryStateChange = onInventoryStateChange,
+            onRequestConsume = { kind ->
+                pendingKind = kind.name
+                pendingItemId = item.id
+            },
+        )
     }
     val item = character.inventory.firstOrNull { it.id == pendingItemId }
     if (item != null) {
-        val kind = ConsumableStateKind.entries.firstOrNull { it.name == pendingKind } ?: ConsumableStateKind.Dose
-        val remaining = character.itemRuntimeStates(item).firstOrNull { it.kind == kind }?.remaining ?: 0
-        var amount by rememberSaveable(item.id, pendingKind) { mutableIntStateOf(1) }
-        AlertDialog(
-            onDismissRequest = { pendingItemId = null },
-            title = { Text(stringResource(R.string.session_consume_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.session_consume_automatic, item.name))
-                    Text(stringResource(R.string.session_consume_remaining, stringResource(consumptionLabel(kind)), remaining))
-                    IntegerField(stringResource(R.string.session_consume_amount), amount, !readOnly) { amount = it.coerceAtLeast(1) }
-                }
-            },
-            modifier = Modifier.imePadding(),
-            confirmButton = {
-                SdoTextButton(
-                    enabled = !readOnly && amount in 1..remaining,
-                    modifier = Modifier.testTag("session_confirm_consume"),
-                    onClick = {
-                        pendingItemId = null
-                        if (!readOnly && amount in 1..remaining) onCommand(
+        SessionConsumeItemDialog(
+            character = character,
+            item = item,
+            pendingKind = pendingKind,
+            readOnly = readOnly,
+            onDismiss = { pendingItemId = null },
+            onCommand = onCommand,
+        )
+    }
+}
+
+@Composable
+private fun SessionInventoryItemCard(
+    character: Character,
+    item: com.kinderman.sdo.domain.model.InventoryItem,
+    readOnly: Boolean,
+    onInventoryStateChange: (Character, String, InventoryState) -> Unit,
+    onRequestConsume: (ConsumableStateKind) -> Unit,
+) {
+    val runtimeStates = character.itemRuntimeStates(item)
+    SdoInsetCard(contentPadding = 8.dp, verticalSpacing = 4.dp) {
+        SdoCardTitle(item.name, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
+        SdoMetadataText(item.inventoryState.label, style = MaterialTheme.typography.labelSmall)
+        if (item.effect.isNotBlank()) {
+            Text(item.effect, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        ChoiceField(
+            label = stringResource(R.string.session_equipment_state),
+            value = item.inventoryState,
+            options = character.validInventoryStates(item),
+            enabled = !readOnly,
+            modifier = Modifier.testTag("session_item_state_${item.id}"),
+            display = InventoryState::label,
+        ) { next -> if (!readOnly) onInventoryStateChange(character, item.id, next) }
+        runtimeStates.forEach { runtime ->
+            SdoTextButton(
+                onClick = { onRequestConsume(runtime.kind) },
+                enabled = !readOnly && runtime.remaining > 0,
+                modifier = Modifier.fillMaxWidth().testTag("session_consume_${item.id}_${runtime.kind.name}"),
+            ) { Text(stringResource(R.string.session_consume_counter, stringResource(consumptionLabel(runtime.kind)), runtime.remaining)) }
+        }
+    }
+}
+
+@Composable
+private fun SessionConsumeItemDialog(
+    character: Character,
+    item: com.kinderman.sdo.domain.model.InventoryItem,
+    pendingKind: String,
+    readOnly: Boolean,
+    onDismiss: () -> Unit,
+    onCommand: (Character, SessionCommand) -> Unit,
+) {
+    val kind = ConsumableStateKind.entries.firstOrNull { it.name == pendingKind } ?: ConsumableStateKind.Dose
+    val remaining = character.itemRuntimeStates(item).firstOrNull { it.kind == kind }?.remaining ?: 0
+    var amount by rememberSaveable(item.id, pendingKind) { mutableIntStateOf(1) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.session_consume_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.session_consume_automatic, item.name))
+                Text(stringResource(R.string.session_consume_remaining, stringResource(consumptionLabel(kind)), remaining))
+                IntegerField(stringResource(R.string.session_consume_amount), amount, !readOnly) { amount = it.coerceAtLeast(1) }
+            }
+        },
+        modifier = Modifier.imePadding(),
+        confirmButton = {
+            SdoTextButton(
+                enabled = !readOnly && amount in 1..remaining,
+                modifier = Modifier.testTag("session_confirm_consume"),
+                onClick = {
+                    onDismiss()
+                    if (!readOnly && amount in 1..remaining) {
+                        onCommand(
                             character,
                             SessionCommand(
                                 type = SessionOperationType.EFFECT_OPERATION,
                                 effectOperation = EffectOperation.ConsumeItemState(ItemInstanceId(item.id), amount, kind),
                             ),
                         )
-                    },
-                ) { Text(stringResource(R.string.session_confirm)) }
-            },
-            dismissButton = {
-                SdoTextButton(onClick = { pendingItemId = null }) { Text(stringResource(R.string.session_cancel)) }
-            },
-        )
-    }
+                    }
+                },
+            ) { Text(stringResource(R.string.session_confirm)) }
+        },
+        dismissButton = {
+            SdoTextButton(onClick = onDismiss) { Text(stringResource(R.string.session_cancel)) }
+        },
+    )
 }
 
 private fun consumptionLabel(kind: ConsumableStateKind): Int = when (kind) {
@@ -132,53 +177,74 @@ internal fun SessionAddCondition(readOnly: Boolean, onAdd: (ConditionPayload) ->
         modifier = Modifier.fillMaxWidth().testTag("session_add_condition"),
     ) { Text(stringResource(R.string.session_add_condition)) }
     if (showDialog) {
-        var kindName by rememberSaveable { mutableStateOf(ConditionKind.Abalado.name) }
-        var durationName by rememberSaveable { mutableStateOf(DurationKind.Scene.name) }
-        var intensity by rememberSaveable { mutableIntStateOf(0) }
-        var amount by rememberSaveable { mutableIntStateOf(1) }
-        val kind = ConditionKind.entries.first { it.name == kindName }
-        val durationKind = DurationKind.entries.first { it.name == durationName }
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text(stringResource(R.string.session_add_condition)) },
-            modifier = Modifier.imePadding(),
-            text = {
-                Column(
-                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ChoiceField(stringResource(R.string.session_condition_kind), kind, ConditionKind.entries, !readOnly, display = { it.label }) { kindName = it.name }
-                    ChoiceField(stringResource(R.string.session_condition_duration), durationKind, DurationKind.entries, !readOnly, display = { it.label }) { durationName = it.name }
-                    IntegerField(stringResource(R.string.session_condition_intensity), intensity, !readOnly) { intensity = it.coerceAtLeast(0) }
-                    if (durationKind == DurationKind.Turns || durationKind == DurationKind.Timed) {
-                        IntegerField(
-                            stringResource(if (durationKind == DurationKind.Turns) R.string.session_condition_turns else R.string.session_condition_hours),
-                            amount, !readOnly,
-                        ) { amount = it.coerceAtLeast(1) }
-                    }
-                }
+        SessionAddConditionDialog(
+            readOnly = readOnly,
+            onDismiss = { showDialog = false },
+            onAdd = { payload ->
+                showDialog = false
+                onAdd(payload)
             },
-            confirmButton = {
-                SdoTextButton(
-                    enabled = !readOnly,
-                    modifier = Modifier.testTag("session_confirm_condition"),
-                    onClick = {
-                        showDialog = false
-                        if (!readOnly) onAdd(
-                            ConditionPayload(
-                                kind = kind,
-                                intensity = intensity.takeIf { it > 0 },
-                                duration = when (durationKind) {
-                                    DurationKind.Turns -> Duration(durationKind, turns = amount)
-                                    DurationKind.Timed -> Duration(durationKind, timed = TimedDuration(amount, DurationTimeUnit.Hours))
-                                    else -> Duration(durationKind)
-                                },
-                            ),
-                        )
-                    },
-                ) { Text(stringResource(R.string.session_confirm)) }
-            },
-            dismissButton = { SdoTextButton(onClick = { showDialog = false }) { Text(stringResource(R.string.session_cancel)) } },
         )
     }
 }
+
+@Composable
+private fun SessionAddConditionDialog(
+    readOnly: Boolean,
+    onDismiss: () -> Unit,
+    onAdd: (ConditionPayload) -> Unit,
+) {
+    var kindName by rememberSaveable { mutableStateOf(ConditionKind.Abalado.name) }
+    var durationName by rememberSaveable { mutableStateOf(DurationKind.Scene.name) }
+    var intensity by rememberSaveable { mutableIntStateOf(0) }
+    var amount by rememberSaveable { mutableIntStateOf(1) }
+    val kind = ConditionKind.entries.first { it.name == kindName }
+    val durationKind = DurationKind.entries.first { it.name == durationName }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.session_add_condition)) },
+        modifier = Modifier.imePadding(),
+        text = {
+            Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChoiceField(stringResource(R.string.session_condition_kind), kind, ConditionKind.entries, !readOnly, display = { it.label }) { kindName = it.name }
+                ChoiceField(stringResource(R.string.session_condition_duration), durationKind, DurationKind.entries, !readOnly, display = { it.label }) { durationName = it.name }
+                IntegerField(stringResource(R.string.session_condition_intensity), intensity, !readOnly) { intensity = it.coerceAtLeast(0) }
+                if (durationKind == DurationKind.Turns || durationKind == DurationKind.Timed) {
+                    IntegerField(
+                        stringResource(if (durationKind == DurationKind.Turns) R.string.session_condition_turns else R.string.session_condition_hours),
+                        amount,
+                        !readOnly,
+                    ) { amount = it.coerceAtLeast(1) }
+                }
+            }
+        },
+        confirmButton = {
+            SdoTextButton(
+                enabled = !readOnly,
+                modifier = Modifier.testTag("session_confirm_condition"),
+                onClick = {
+                    if (!readOnly) onAdd(buildConditionPayload(kind, intensity, durationKind, amount))
+                },
+            ) { Text(stringResource(R.string.session_confirm)) }
+        },
+        dismissButton = { SdoTextButton(onClick = onDismiss) { Text(stringResource(R.string.session_cancel)) } },
+    )
+}
+
+private fun buildConditionPayload(
+    kind: ConditionKind,
+    intensity: Int,
+    durationKind: DurationKind,
+    amount: Int,
+): ConditionPayload = ConditionPayload(
+    kind = kind,
+    intensity = intensity.takeIf { it > 0 },
+    duration = when (durationKind) {
+        DurationKind.Turns -> Duration(durationKind, turns = amount)
+        DurationKind.Timed -> Duration(durationKind, timed = TimedDuration(amount, DurationTimeUnit.Hours))
+        else -> Duration(durationKind)
+    },
+)

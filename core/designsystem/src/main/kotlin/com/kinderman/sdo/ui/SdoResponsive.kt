@@ -34,9 +34,12 @@ internal fun sdoUsesNavigationRail(widthDp: Float, heightDp: Float): Boolean =
     widthDp >= 600f && heightDp >= 480f
 
 @Composable
-fun SdoResponsiveFrame(content: @Composable () -> Unit) {
+fun SdoResponsiveFrame(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         CompositionLocalProvider(

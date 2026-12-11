@@ -326,7 +326,7 @@ private fun AbilityOperationEditor(operation: EffectOperation, enabled: Boolean,
             }
             is EffectOperation.ConsumeItemState -> ChoiceField("Quantidade", operation.amount.coerceIn(1, 20), (1..20).toList(), enabled) { update(operation.copy(amount = it)) }
         }
-        RemoveButton(enabled, "Remover operação", remove)
+        RemoveButton(enabled, "Remover operação", onClick = remove)
     }
 }
 

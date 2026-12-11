@@ -203,55 +203,93 @@ fun SdoScreenMasthead(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.size(width = 62.dp, height = 88.dp)) {
-            drawRect(signal.copy(alpha = .12f))
-            repeat(17) { line ->
-                val y = (5 + line * 6).dp.toPx()
-                val start = if (line % 4 == 0) 0f else ((line * 11) % 26).dp.toPx()
-                drawLine(
-                    if (line % 3 == 0) signal.copy(alpha = .88f) else ink.copy(alpha = .5f),
-                    Offset(start, y),
-                    Offset(size.width - ((line * 7) % 31).dp.toPx(), y),
-                    if (line % 5 == 0) 3.dp.toPx() else 1.dp.toPx(),
-                )
-            }
-            drawLine(signal, Offset(4.dp.toPx(), 6.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 8.dp.toPx()), 3.dp.toPx())
-            drawLine(ink.copy(alpha = .65f), Offset(size.width - 6.dp.toPx(), 4.dp.toPx()), Offset(8.dp.toPx(), size.height - 5.dp.toPx()), 1.dp.toPx())
-            repeat(14) { glitch ->
-                drawRect(
-                    if (glitch % 2 == 0) signal.copy(alpha = .7f) else ink.copy(alpha = .35f),
-                    Offset(
-                        ((glitch * 29) % 80).dp.toPx() + motion.translationX * (1 + glitch % 3),
-                        ((glitch * 17) % 104).dp.toPx() + motion.translationY * (1 + glitch % 2),
-                    ),
-                    Size((5 + glitch % 3 * 5).dp.toPx(), 3.dp.toPx()),
-                )
-            }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            AdaptiveSingleLineText(
-                text = eyebrow,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
-                minimumSize = 6.sp,
+            CyberGrungeMastheadSignalArt(signal = signal, ink = ink, motion = motion)
+            CyberGrungeMastheadTextColumn(
+                eyebrow = eyebrow,
+                title = title,
+                metadata = metadata,
+                modifier = Modifier.weight(1f),
             )
-            AdaptiveSingleLineText(
-                text = title,
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CyberGrungeHeroFont),
-                minimumSize = 15.sp,
-            )
-            AdaptiveSingleLineText(
-                text = metadata,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                minimumSize = 6.sp,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                repeat(11) { index ->
-                    Box(Modifier.weight(if (index % 4 == 0) 2f else 1f).height(3.dp).background(if (index < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline))
-                }
-            }
+        }
+    }
+}
+
+@Composable
+private fun CyberGrungeMastheadSignalArt(
+    signal: Color,
+    ink: Color,
+    motion: CyberGrungePanelMotion,
+) {
+    Canvas(Modifier.size(width = 62.dp, height = 88.dp)) {
+        drawRect(signal.copy(alpha = .12f))
+        drawMastheadScanLines(signal, ink)
+        drawLine(signal, Offset(4.dp.toPx(), 6.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 8.dp.toPx()), 3.dp.toPx())
+        drawLine(ink.copy(alpha = .65f), Offset(size.width - 6.dp.toPx(), 4.dp.toPx()), Offset(8.dp.toPx(), size.height - 5.dp.toPx()), 1.dp.toPx())
+        drawMastheadGlitchBlocks(signal, ink, motion)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMastheadScanLines(signal: Color, ink: Color) {
+    repeat(17) { line ->
+        val y = (5 + line * 6).dp.toPx()
+        val start = if (line % 4 == 0) 0f else ((line * 11) % 26).dp.toPx()
+        drawLine(
+            if (line % 3 == 0) signal.copy(alpha = .88f) else ink.copy(alpha = .5f),
+            Offset(start, y),
+            Offset(size.width - ((line * 7) % 31).dp.toPx(), y),
+            if (line % 5 == 0) 3.dp.toPx() else 1.dp.toPx(),
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMastheadGlitchBlocks(
+    signal: Color,
+    ink: Color,
+    motion: CyberGrungePanelMotion,
+) {
+    repeat(14) { glitch ->
+        drawRect(
+            if (glitch % 2 == 0) signal.copy(alpha = .7f) else ink.copy(alpha = .35f),
+            Offset(
+                ((glitch * 29) % 80).dp.toPx() + motion.translationX * (1 + glitch % 3),
+                ((glitch * 17) % 104).dp.toPx() + motion.translationY * (1 + glitch % 2),
+            ),
+            Size((5 + glitch % 3 * 5).dp.toPx(), 3.dp.toPx()),
+        )
+    }
+}
+
+@Composable
+private fun CyberGrungeMastheadTextColumn(
+    eyebrow: String,
+    title: String,
+    metadata: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        AdaptiveSingleLineText(
+            text = eyebrow,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+            minimumSize = 6.sp,
+        )
+        AdaptiveSingleLineText(
+            text = title,
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CyberGrungeHeroFont),
+            minimumSize = 15.sp,
+        )
+        AdaptiveSingleLineText(
+            text = metadata,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            minimumSize = 6.sp,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(11) { index ->
+                val weight = if (index % 4 == 0) 2f else 1f
+                val color = if (index < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                Box(Modifier.weight(weight).height(3.dp).background(color))
             }
         }
     }

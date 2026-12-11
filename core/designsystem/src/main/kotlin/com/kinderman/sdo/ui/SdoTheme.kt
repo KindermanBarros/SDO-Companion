@@ -406,62 +406,74 @@ private fun cyberGrungeTypography(scale: Float): Typography {
     )
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+private val themeVariantColorSchemes: Map<SdoThemeVariant, androidx.compose.material3.ColorScheme> = mapOf(
+    SdoThemeVariant.CYAN_INDUSTRIAL to hudColors,
+    SdoThemeVariant.GREEN_TERMINAL to terminalColors,
+    SdoThemeVariant.CRIMSON_ARCANE to crimsonColors,
+    SdoThemeVariant.VIOLET_DREAM to arcaneColors,
+    SdoThemeVariant.EDGERUNNERS to edgerunnersColors,
+    SdoThemeVariant.MAGENTA_DREAM to magentaDreamColors,
+    SdoThemeVariant.APERTURE_WHITE to apertureWhiteColors,
+    SdoThemeVariant.BLACK_LODGE_DREAM to blackLodgeDreamColors,
+    SdoThemeVariant.OLDEST_HOUSE_SIGNAL to oldestHouseSignalColors,
+    SdoThemeVariant.CYBERGRUNGE_SIGNAL to cybergrungeColors,
+    SdoThemeVariant.HIGH_CONTRAST to highContrastColors,
+)
+
 @Composable
-fun SdoTheme(
-    preferences: SdoPreferences = SdoPreferences(),
-    content: @Composable () -> Unit,
-) {
-    val baseColors = when (preferences.theme) {
-        SdoThemeVariant.CYAN_INDUSTRIAL -> hudColors
-        SdoThemeVariant.GREEN_TERMINAL -> terminalColors
-        SdoThemeVariant.CRIMSON_ARCANE -> crimsonColors
-        SdoThemeVariant.VIOLET_DREAM -> arcaneColors
-        SdoThemeVariant.EDGERUNNERS -> edgerunnersColors
-        SdoThemeVariant.MAGENTA_DREAM -> magentaDreamColors
-        SdoThemeVariant.APERTURE_WHITE -> apertureWhiteColors
-        SdoThemeVariant.BLACK_LODGE_DREAM -> blackLodgeDreamColors
-        SdoThemeVariant.OLDEST_HOUSE_SIGNAL -> oldestHouseSignalColors
-        SdoThemeVariant.CYBERGRUNGE_SIGNAL -> cybergrungeColors
-        SdoThemeVariant.HIGH_CONTRAST -> highContrastColors
-        SdoThemeVariant.SYSTEM -> if (isSystemInDarkTheme()) {
-            if (preferences.visualMode == SdoVisualMode.CYBERGRUNGE) cybergrungeColors else hudColors
-        } else {
-            systemLightColors
-        }
+private fun resolveThemeColors(preferences: SdoPreferences): androidx.compose.material3.ColorScheme {
+    val baseColors = themeVariantColorSchemes[preferences.theme] ?: if (isSystemInDarkTheme()) {
+        if (preferences.visualMode == SdoVisualMode.CYBERGRUNGE) cybergrungeColors else hudColors
+    } else {
+        systemLightColors
     }
-    val colors = baseColors.copy(
+    return baseColors.copy(
         surfaceContainerHigh = baseColors.surface,
         surfaceContainer = baseColors.surface,
         surfaceContainerHighest = baseColors.surfaceVariant,
     )
+}
+
+@Composable
+private fun SdoSystemBarEffect(colors: androidx.compose.material3.ColorScheme) {
     val view = LocalView.current
-    val defaultIndication = LocalIndication.current
-    val defaultRippleConfiguration = LocalRippleConfiguration.current
-    if (!view.isInEditMode) LaunchedEffect(view, colors.background, colors.surface) {
+    if (view.isInEditMode) return
+    LaunchedEffect(view, colors.background, colors.surface) {
         val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
         activity.enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(
-                colors.background.toArgb(),
-                colors.background.toArgb(),
-            ) { colors.background.luminance() <= 0.5f },
-            navigationBarStyle = SystemBarStyle.auto(
-                colors.surface.toArgb(),
-                colors.surface.toArgb(),
-            ) { colors.surface.luminance() <= 0.5f },
+            statusBarStyle = SystemBarStyle.auto(colors.background.toArgb(), colors.background.toArgb()) {
+                colors.background.luminance() <= 0.5f
+            },
+            navigationBarStyle = SystemBarStyle.auto(colors.surface.toArgb(), colors.surface.toArgb()) {
+                colors.surface.luminance() <= 0.5f
+            },
         )
         WindowCompat.getInsetsController(activity.window, view).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SdoTheme(
+    preferences: SdoPreferences = SdoPreferences(),
+    content: @Composable () -> Unit,
+) {
+    val colors = resolveThemeColors(preferences)
+    val isCybergrunge = preferences.visualMode == SdoVisualMode.CYBERGRUNGE
+    val defaultIndication = LocalIndication.current
+    val defaultRippleConfiguration = LocalRippleConfiguration.current
+    SdoSystemBarEffect(colors)
+    val typography = if (isCybergrunge) {
+        cyberGrungeTypography(preferences.fontScale.multiplier)
+    } else {
+        hudTypography(preferences.fontScale.multiplier)
+    }.withWholeWordWrapping()
     MaterialTheme(
         colorScheme = colors,
-        typography = (if (preferences.visualMode == SdoVisualMode.CYBERGRUNGE) {
-            cyberGrungeTypography(preferences.fontScale.multiplier)
-        } else {
-            hudTypography(preferences.fontScale.multiplier)
-        }).withWholeWordWrapping(),
+        typography = typography,
         shapes = androidx.compose.material3.Shapes(
             extraSmall = CutCornerShape(4.dp), small = CutCornerShape(8.dp),
             medium = CutCornerShape(12.dp), large = CutCornerShape(16.dp),
@@ -470,8 +482,8 @@ fun SdoTheme(
         content = {
             CompositionLocalProvider(
                 LocalSdoPreferences provides preferences,
-                LocalIndication provides if (preferences.visualMode == SdoVisualMode.CYBERGRUNGE) CyberGrungeNoRippleIndication else defaultIndication,
-                LocalRippleConfiguration provides if (preferences.visualMode == SdoVisualMode.CYBERGRUNGE) null else defaultRippleConfiguration,
+                LocalIndication provides if (isCybergrunge) CyberGrungeNoRippleIndication else defaultIndication,
+                LocalRippleConfiguration provides if (isCybergrunge) null else defaultRippleConfiguration,
                 content = content,
             )
         },
@@ -486,47 +498,9 @@ fun HudBackground(
     val gridColor = MaterialTheme.colorScheme.surfaceVariant
     val signalColor = MaterialTheme.colorScheme.primary
     val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Canvas(Modifier.fillMaxSize()) {
-            if (!cybergrunge) {
-                val minor = 12.dp.toPx()
-                val major = minor * 4
-                var x = 0f
-                while (x <= size.width) {
-                    val isMajor = (x % major) < 0.5f
-                    drawLine(
-                        color = gridColor.copy(alpha = if (isMajor) SdoOpacityTokens.GRID_MAJOR else SdoOpacityTokens.GRID_MINOR),
-                        start = Offset(x, 0f), end = Offset(x, size.height),
-                        strokeWidth = if (isMajor) 1.2f else 0.6f,
-                    )
-                    x += minor
-                }
-                var y = 0f
-                while (y <= size.height) {
-                    val isMajor = (y % major) < 0.5f
-                    drawLine(
-                        color = gridColor.copy(alpha = if (isMajor) SdoOpacityTokens.GRID_MAJOR else SdoOpacityTokens.GRID_MINOR),
-                        start = Offset(0f, y), end = Offset(size.width, y),
-                        strokeWidth = if (isMajor) 1.2f else 0.6f,
-                    )
-                    y += minor
-                }
-            } else {
-                var slash = -size.height
-                while (slash < size.width) {
-                    drawLine(
-                        color = signalColor.copy(alpha = SdoOpacityTokens.GRUNGE),
-                        start = Offset(slash, size.height),
-                        end = Offset(slash + size.height, 0f),
-                        strokeWidth = 8.dp.toPx(),
-                    )
-                    slash += 96.dp.toPx()
-                }
-            }
+            if (!cybergrunge) drawHudGrid(gridColor) else drawCyberGrungeSlashes(signalColor)
         }
         if (cybergrunge) {
             CyberGrungeGhostNumbers()
@@ -535,6 +509,46 @@ fun HudBackground(
             CyberGrungeEdgeMarks()
         }
         content()
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHudGrid(gridColor: Color) {
+    val minor = 12.dp.toPx()
+    val major = minor * 4
+    var x = 0f
+    while (x <= size.width) {
+        val isMajor = (x % major) < 0.5f
+        drawLine(
+            color = gridColor.copy(alpha = if (isMajor) SdoOpacityTokens.GRID_MAJOR else SdoOpacityTokens.GRID_MINOR),
+            start = Offset(x, 0f),
+            end = Offset(x, size.height),
+            strokeWidth = if (isMajor) 1.2f else 0.6f,
+        )
+        x += minor
+    }
+    var y = 0f
+    while (y <= size.height) {
+        val isMajor = (y % major) < 0.5f
+        drawLine(
+            color = gridColor.copy(alpha = if (isMajor) SdoOpacityTokens.GRID_MAJOR else SdoOpacityTokens.GRID_MINOR),
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = if (isMajor) 1.2f else 0.6f,
+        )
+        y += minor
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCyberGrungeSlashes(signalColor: Color) {
+    var slash = -size.height
+    while (slash < size.width) {
+        drawLine(
+            color = signalColor.copy(alpha = SdoOpacityTokens.GRUNGE),
+            start = Offset(slash, size.height),
+            end = Offset(slash + size.height, 0f),
+            strokeWidth = 8.dp.toPx(),
+        )
+        slash += 96.dp.toPx()
     }
 }
 
@@ -559,7 +573,7 @@ fun TechPanel(
     val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
     if (cybergrunge) {
         CompositionLocalProvider(LocalCollapsibleSectionTitle provides null) {
-            CyberGrungePanel(modifier, resolvedAccent, compactCards, content)
+            CyberGrungePanel(resolvedAccent, compactCards, modifier, content = content)
         }
         return
     }
@@ -598,7 +612,7 @@ fun SdoInsetCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CyberGrungeInsetPanel(modifier, accent, contentPadding, verticalSpacing, content)
+        CyberGrungeInsetPanel(accent, contentPadding, verticalSpacing, modifier, content)
         return
     }
     val shape = SdoShapeTokens.control
@@ -703,14 +717,25 @@ fun SectionHeader(index: String, title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TelemetryTag(text: String, color: Color? = null) {
-    val resolved = color ?: MaterialTheme.colorScheme.primary
+fun TelemetryTag(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    TelemetryTag(text = text, color = MaterialTheme.colorScheme.primary, modifier = modifier)
+}
+
+@Composable
+fun TelemetryTag(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = text.uppercase(),
-        color = resolved,
+        color = color,
         style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier
-            .border(1.dp, resolved.copy(alpha = .65f))
+        modifier = modifier
+            .border(1.dp, color.copy(alpha = .65f))
             .padding(horizontal = 7.dp, vertical = 4.dp),
     )
 }
@@ -780,7 +805,7 @@ fun HudTextField(
     onValue: (String) -> Unit,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CyberGrungeField(label, value, modifier, multiline, placeholder, enabled, keyboardOptions, keyboardActions, onValue)
+        CyberGrungeField(label, value, multiline, placeholder, enabled, keyboardOptions, modifier, keyboardActions, onValue)
         return
     }
     val interaction =

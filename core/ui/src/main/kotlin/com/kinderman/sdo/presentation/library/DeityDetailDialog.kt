@@ -27,8 +27,11 @@ import com.kinderman.sdo.ui.SdoOutlinedButton
 import com.kinderman.sdo.ui.SdoTextButton
 
 @Composable
-fun DeityDetailButton(onClick: () -> Unit) {
-    SdoOutlinedButton(onClick = onClick, modifier = Modifier.testTag("deity_detail_open")) {
+fun DeityDetailButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SdoOutlinedButton(onClick = onClick, modifier = modifier.testTag("deity_detail_open")) {
         Text(stringResource(R.string.deity_open_detail))
     }
 }
@@ -94,27 +97,56 @@ fun DeityDetailDialog(
 @Composable
 private fun DeityStructuredDetails(gm: DeityGmContent) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DeityIdentityBlock(gm)
+        DeityPillarsBlock(gm)
+        DeityTacticalStatsBlock(gm)
+        DeityField(R.string.deity_detail_destiny, gm.destinyPoints.toString())
+        DeityCorruptionBlock(gm)
+        DeityDomainActsBlock(gm)
+        DeityPassivesBlock(gm)
+        DeityHeraldGiftBlock(gm)
+        DeitySection(R.string.deity_detail_behavior, gm.behavior)
+        DeitySection(R.string.deity_detail_mystery, gm.centralMystery)
+        DeitySection(R.string.deity_detail_hooks, gm.tableHooks)
+        if (gm.tags.isNotEmpty()) DeityField(R.string.deity_detail_tags, gm.tags.joinToString(", "))
+    }
+}
+
+@Composable
+private fun DeityIdentityBlock(gm: DeityGmContent) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DeitySection(R.string.deity_detail_epigraph, gm.epigraph)
-    DeitySection(R.string.deity_detail_overview, gm.overview)
-    DeitySection(R.string.deity_detail_public_image, gm.publicImageSummary)
-    SdoCardTitle(stringResource(R.string.deity_detail_identity))
-    DeityField(R.string.deity_detail_name, gm.name)
-    DeityField(R.string.deity_detail_category, gm.identity.categoria.ifBlank { gm.rawCategory })
-    DeityField(R.string.deity_detail_domain, gm.identity.dominio)
-    DeityField(R.string.deity_detail_sanctuary, gm.identity.santuario)
-    DeityField(R.string.deity_detail_stance, gm.identity.postura)
-    DeityField(R.string.deity_detail_cult, gm.identity.culto)
-    DeityField(R.string.deity_detail_manifestation, gm.identity.manifestacao)
-    DeitySection(R.string.deity_detail_thought, gm.linhaDePensamento)
-    DeitySection(R.string.deity_detail_tabu, gm.tabu)
-    gm.pillars?.let { pillars ->
+        DeitySection(R.string.deity_detail_overview, gm.overview)
+        DeitySection(R.string.deity_detail_public_image, gm.publicImageSummary)
+        SdoCardTitle(stringResource(R.string.deity_detail_identity))
+        DeityField(R.string.deity_detail_name, gm.name)
+        DeityField(R.string.deity_detail_category, gm.identity.categoria.ifBlank { gm.rawCategory })
+        DeityField(R.string.deity_detail_domain, gm.identity.dominio)
+        DeityField(R.string.deity_detail_sanctuary, gm.identity.santuario)
+        DeityField(R.string.deity_detail_stance, gm.identity.postura)
+        DeityField(R.string.deity_detail_cult, gm.identity.culto)
+        DeityField(R.string.deity_detail_manifestation, gm.identity.manifestacao)
+        DeitySection(R.string.deity_detail_thought, gm.linhaDePensamento)
+        DeitySection(R.string.deity_detail_tabu, gm.tabu)
+    }
+}
+
+@Composable
+private fun DeityPillarsBlock(gm: DeityGmContent) {
+    val pillars = gm.pillars ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SdoCardTitle(stringResource(R.string.deity_detail_pillars))
         DeityField(R.string.deity_detail_aspect, pillars.aspecto.toString())
         DeityField(R.string.deity_detail_domain, pillars.dominio.toString())
         DeityField(R.string.deity_detail_sanctuary, pillars.santuario.toString())
         DeityField(R.string.deity_detail_presence, pillars.presenca.toString())
     }
-    gm.tacticalStats?.let { stats ->
+}
+
+@Composable
+private fun DeityTacticalStatsBlock(gm: DeityGmContent) {
+    val stats = gm.tacticalStats ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SdoCardTitle(stringResource(R.string.deity_detail_stats))
         Text(stringResource(R.string.deity_detail_pools, stats.pv, stats.pe, stats.pm, stats.ps, stats.pd))
         if (stats.attributes.isNotEmpty()) {
@@ -130,14 +162,23 @@ private fun DeityStructuredDetails(gm: DeityGmContent) {
             }
         }
     }
-    DeityField(R.string.deity_detail_destiny, gm.destinyPoints.toString())
+}
+
+@Composable
+private fun DeityCorruptionBlock(gm: DeityGmContent) {
     val corruption = gm.irradiatedCorruption
-    if (corruption.intensidade.isNotBlank() || corruption.efeitoPeculiar.isNotBlank()) {
+    if (corruption.intensidade.isBlank() && corruption.efeitoPeculiar.isBlank()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SdoCardTitle(stringResource(R.string.deity_detail_corruption))
         DeityField(R.string.deity_detail_intensity, corruption.intensidade)
         DeityField(R.string.deity_detail_peculiar_effect, corruption.efeitoPeculiar)
     }
-    if (gm.domainActs.isNotEmpty()) {
+}
+
+@Composable
+private fun DeityDomainActsBlock(gm: DeityGmContent) {
+    if (gm.domainActs.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SdoCardTitle(gm.actsHeading.ifBlank { stringResource(R.string.deity_detail_acts) })
         gm.domainActs.forEach { act ->
             SdoCardTitle(act.name)
@@ -146,26 +187,32 @@ private fun DeityStructuredDetails(gm: DeityGmContent) {
             if (act.description.isNotBlank()) Text(act.description)
         }
     }
-    if (gm.passiveCapabilities.isNotEmpty()) {
+}
+
+@Composable
+private fun DeityPassivesBlock(gm: DeityGmContent) {
+    if (gm.passiveCapabilities.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SdoCardTitle(stringResource(R.string.deity_detail_passives))
         gm.passiveCapabilities.forEach { passive ->
             SdoCardTitle(passive.name)
             if (passive.description.isNotBlank()) Text(passive.description)
         }
     }
+}
+
+@Composable
+private fun DeityHeraldGiftBlock(gm: DeityGmContent) {
     val gift = gm.heraldGift
-    if (listOf(gift.heading, gift.name, gift.headerNote, gift.effect, gift.downside).any { it.isNotBlank() }) {
+    val hasContent = listOf(gift.heading, gift.name, gift.headerNote, gift.effect, gift.downside).any(String::isNotBlank)
+    if (!hasContent) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SdoCardTitle(gift.heading.ifBlank { stringResource(R.string.deity_detail_gift) })
         DeityField(R.string.deity_detail_name, gift.name)
         DeityField(R.string.deity_detail_execution, gift.execution)
         if (gift.headerNote.isNotBlank()) Text(gift.headerNote)
         DeityField(R.string.deity_detail_effect, gift.effect)
         DeityField(R.string.deity_detail_downside, gift.downside)
-    }
-    DeitySection(R.string.deity_detail_behavior, gm.behavior)
-    DeitySection(R.string.deity_detail_mystery, gm.centralMystery)
-    DeitySection(R.string.deity_detail_hooks, gm.tableHooks)
-        if (gm.tags.isNotEmpty()) DeityField(R.string.deity_detail_tags, gm.tags.joinToString(", "))
     }
 }
 

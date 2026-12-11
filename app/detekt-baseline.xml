@@ -1,47 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
-    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
-    <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>CognitiveComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>CognitiveComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
-    <ID>CognitiveComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
-    <ID>CognitiveComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
-    <ID>ComplexCondition:AppViewModel.kt:AppViewModel$!wasOnline &amp;&amp; online &amp;&amp; currentSession.value != null &amp;&amp; currentSession.value?.uid != DEMO_USER_ID</ID>
-    <ID>ComplexCondition:AppViewModel.kt:AppViewModel$active &amp;&amp; (!isSheetSurfaceActive || (activePresenceCharacterId != null &amp;&amp; activePresenceCharacterId != characterId))</ID>
-    <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue$numbers[0] &lt; 0 || numbers[1] &lt; 0 || (fieldKey == "corruption" &amp;&amp; numbers[0] &gt; 100)</ID>
-    <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue.Companion$local.keys != keys.toSet() || remote.keys != keys.toSet() || (local.values + remote.values).any { it !is JsonPrimitive || it.isString || it.intOrNull == null }</ID>
-    <ID>ComplexCondition:SdoApp.kt:!offlineReadOnly &amp;&amp; (status.isSyncing || status.sendingCount &gt; 0 || status.pendingCount &gt; 0)</ID>
-    <ID>ComplexCondition:SdoApp.kt:(finishedSync || confirmedIncreased) &amp;&amp; !isSyncingNow &amp;&amp; !offlineReadOnly &amp;&amp; syncFailure == null</ID>
-    <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun AccessDeniedDraftDialog</ID>
-    <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
-    <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
-    <ID>CyclomaticComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
-    <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
-    <ID>CyclomaticComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
-    <ID>CyclomaticComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
-    <ID>LargeClass:AppViewModel.kt:AppViewModel : ViewModel</ID>
-    <ID>LongMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>ModifierMissing:SdoApp.kt:@Composable fun SdoApp</ID>
-    <ID>ParameterNaming:SdoApp.kt:onDiscardAccessDenied: () -&gt; Unit</ID>
-    <ID>ParameterNaming:SdoApp.kt:onDismissConfirmed: () -&gt; Unit</ID>
-    <ID>ParameterNaming:SdoApp.kt:onRetryAccessDenied: () -&gt; Unit</ID>
-    <ID>ParameterNaming:SdoApp.kt:onReviewAccessDenied: () -&gt; Unit</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$fun changeItemState</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun ensureOnlineForMutation: Boolean</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun ensureSheetMutation: Boolean</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun handleRemoteSyncEvent</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
-    <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
-    <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
-    <ID>TooGenericExceptionCaught:AppViewModel.kt:AppViewModel$error: Throwable</ID>
-    <ID>TooManyFunctions:AppViewModel.kt:AppViewModel : ViewModel</ID>
-    <ID>UnusedParameter:AppViewModel.kt:AppViewModel$notify: Boolean</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

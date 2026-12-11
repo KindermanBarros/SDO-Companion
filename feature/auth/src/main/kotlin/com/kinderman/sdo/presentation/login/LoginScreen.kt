@@ -81,56 +81,23 @@ fun LoginScreen(
                 TelemetryTag("AUTH_GATE", MaterialTheme.colorScheme.error)
             }
             SdoScreenMasthead("AUTH//GATE", "SOLIDÃO DOS OPRIMIDOS", "COMPANION // TERMINAL DE PERSONAGEM")
-            TechPanel(accent = MaterialTheme.colorScheme.primary) {
-                Text("SOLIDÃO DOS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                Text("OPRIMIDOS", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.displayLarge)
-                Text("COMPANION // TERMINAL DE PERSONAGEM", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                Barcode("SDO-COMPANION-AUTH")
-                Text("Identifique-se para acessar arquivos locais e sincronizar a ficha.", color = MaterialTheme.colorScheme.onSurface)
-                state.error?.let {
-                    Box(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.error).background(MaterialTheme.colorScheme.error.copy(alpha = .12f)).padding(10.dp)) {
-                        Text("ERR_AUTH // $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                SdoButton(
-                    onClick = onGoogleLogin,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    enabled = !state.loading,
-                    shape = CutCornerShape(topEnd = 15.dp, bottomStart = 15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                ) {
-                    if (state.loading) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp)
-                    else {
-                        Icon(Icons.Default.AccountCircle, null)
-                        Spacer(Modifier.size(9.dp))
-                        Text("INICIAR COM GOOGLE", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                if (allowDemo) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SdoOutlinedButton(
-                        onClick = onDemo,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    ) {
-                        Text("MODO LOCAL // OFFLINE")
-                    }
-                }
-                ComplianceMark(
-                    modifier = if (onDevEmailLogin != null) {
-                        Modifier.testTag("dev_login_secret_trigger").sdoClickable {
-                            devArrowTapCount += 1
-                            if (devArrowTapCount >= 3) {
-                                devArrowTapCount = 0
-                                showDevEmailDialog = true
-                            }
+            LoginAuthCard(
+                state = state,
+                allowDemo = allowDemo,
+                onGoogleLogin = onGoogleLogin,
+                onDemo = onDemo,
+                onDevSecretTap = if (onDevEmailLogin != null) {
+                    {
+                        devArrowTapCount += 1
+                        if (devArrowTapCount >= 3) {
+                            devArrowTapCount = 0
+                            showDevEmailDialog = true
                         }
-                    } else {
-                        Modifier
-                    },
-                )
-            }
+                    }
+                } else {
+                    null
+                },
+            )
         }
         if (showDevEmailDialog && onDevEmailLogin != null) {
             DevEmailLoginDialog(
@@ -142,6 +109,60 @@ fun LoginScreen(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun LoginAuthCard(
+    state: AuthUiState,
+    allowDemo: Boolean,
+    onGoogleLogin: () -> Unit,
+    onDemo: () -> Unit,
+    onDevSecretTap: (() -> Unit)?,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+        Text("SOLIDÃO DOS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        Text("OPRIMIDOS", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.displayLarge)
+        Text("COMPANION // TERMINAL DE PERSONAGEM", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        Barcode("SDO-COMPANION-AUTH")
+        Text("Identifique-se para acessar arquivos locais e sincronizar a ficha.", color = MaterialTheme.colorScheme.onSurface)
+        state.error?.let {
+            Box(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.error).background(MaterialTheme.colorScheme.error.copy(alpha = .12f)).padding(10.dp)) {
+                Text("ERR_AUTH // $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        SdoButton(
+            onClick = onGoogleLogin,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            enabled = !state.loading,
+            shape = CutCornerShape(topEnd = 15.dp, bottomStart = 15.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+        ) {
+            if (state.loading) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp)
+            else {
+                Icon(Icons.Default.AccountCircle, null)
+                Spacer(Modifier.size(9.dp))
+                Text("INICIAR COM GOOGLE", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (allowDemo) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SdoOutlinedButton(
+                onClick = onDemo,
+                modifier = Modifier.fillMaxWidth(),
+                shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            ) {
+                Text("MODO LOCAL // OFFLINE")
+            }
+        }
+        ComplianceMark(
+            modifier = if (onDevSecretTap != null) {
+                Modifier.testTag("dev_login_secret_trigger").sdoClickable(onClick = onDevSecretTap)
+            } else {
+                Modifier
+            },
+        )
     }
 }
 

@@ -120,52 +120,13 @@
     <ID>MatchingDeclarationName:StructuredPowers.kt:PathChangePreview</ID>
     <ID>NestedBlockDepth:SparkSyncModels.kt:fun applyPendingIntentsOnConfirmed: OptimisticReplayResult</ID>
     <ID>NestedBlockDepth:SparkSyncModels.kt:private fun readTargetJson: String</ID>
-    <ID>ReturnCount:AbilityManagement.kt:fun Character.withAddedAbility: Character</ID>
-    <ID>ReturnCount:AbilityManagement.kt:fun Character.withRemovedAshInventoryItem: Character</ID>
-    <ID>ReturnCount:AbilityManagement.kt:fun Character.withUpdatedAbility: Character</ID>
-    <ID>ReturnCount:CampaignJournalEntry.kt:CampaignJournalPolicy$fun canCreate: Boolean</ID>
-    <ID>ReturnCount:CampaignJournalEntry.kt:CampaignJournalPolicy$fun canMutateEntry: Boolean</ID>
-    <ID>ReturnCount:Character.kt:Character$fun equipItems: Character</ID>
-    <ID>ReturnCount:CharacterSyncPatch.kt:fun isTouchedByRemote: Boolean</ID>
-    <ID>ReturnCount:CharacterSyncPatch.kt:fun resolveConcurrentEditKeys: Set&lt;String&gt;</ID>
-    <ID>ReturnCount:CharacterSyncPatch.kt:private fun &lt;T&gt; patchElements: List&lt;T&gt;</ID>
-    <ID>ReturnCount:DeityAccessPolicy.kt:DeityAccessPolicy$fun canReadGmContent: Boolean</ID>
-    <ID>ReturnCount:DeityAccessPolicy.kt:DeityAccessPolicy$fun resolveLibraryCampaignContext: String?</ID>
-    <ID>ReturnCount:DivineAscensionCreation.kt:DivineAscensionCreation$fun isAuthorizedPlayerPromotionCompletion: Boolean</ID>
-    <ID>ReturnCount:DivinePower.kt:fun Character.withVesselActive: Character</ID>
     <ID>ReturnCount:DivineSystem.kt:DivineRules$fun calculateCorruptionDelta: Int</ID>
-    <ID>ReturnCount:DivineSystem.kt:DivineRules$fun validAscensionPillars: Boolean</ID>
     <ID>ReturnCount:ItemCategory.kt:ItemCategoryMapper$fun resolve: ResolvedItemCategory</ID>
-    <ID>ReturnCount:ItemCreation.kt:fun Character.damageInventoryItem: Character</ID>
-    <ID>ReturnCount:ItemCreation.kt:fun Character.withItemInventoryState: Character</ID>
-    <ID>ReturnCount:ItemCreationRules.kt:ItemCreationRules$internal fun inventoryTemplate: Pair&lt;CatalogEntry, BuiltItem&gt;?</ID>
-    <ID>ReturnCount:ItemNormalization.kt:internal fun InventoryItem.normalized: InventoryItem?</ID>
-    <ID>ReturnCount:KnowledgeProgression.kt:fun Character.requestKnowledgeLevel: Character</ID>
-    <ID>ReturnCount:SessionOperations.kt:internal fun Character.payCanonicalAbilityCost: Character</ID>
-    <ID>ReturnCount:SessionOperations.kt:private fun Character.useAbility: Character</ID>
-    <ID>ReturnCount:SparkSyncModels.kt:private fun applyItemFieldTarget: Character</ID>
-    <ID>ReturnCount:SparkSyncModels.kt:private fun canonicalizeJsonOrString: JsonElement</ID>
     <ID>ThrowsCount:ItemRuntimeState.kt:internal fun Character.consumeRuntimeItem: Character</ID>
     <ID>ThrowsCount:SessionOperations.kt:fun Character.applySessionCommand: SessionMutation</ID>
     <ID>ThrowsCount:StructuredRules.kt:fun ConditionEffect.toCanonicalInstance: ConditionInstance</ID>
     <ID>ThrowsCount:StructuredRules.kt:fun consumeAshAtomically: AshConsumptionResult</ID>
-    <ID>TooManyFunctions:AbilityManagement.kt:com.kinderman.sdo.domain.model.AbilityManagement.kt</ID>
-    <ID>TooManyFunctions:CampaignRepository.kt:CampaignRepository</ID>
-    <ID>TooManyFunctions:Character.kt:Character</ID>
-    <ID>TooManyFunctions:CharacterRepository.kt:CharacterRepository</ID>
-    <ID>TooManyFunctions:CharacterSyncConflict.kt:com.kinderman.sdo.domain.model.CharacterSyncConflict.kt</ID>
-    <ID>TooManyFunctions:CharacterSyncPatch.kt:com.kinderman.sdo.domain.model.CharacterSyncPatch.kt</ID>
-    <ID>TooManyFunctions:DivineAscensionCreation.kt:DivineAscensionCreation</ID>
     <ID>TooManyFunctions:DivinePower.kt:com.kinderman.sdo.domain.model.DivinePower.kt</ID>
-    <ID>TooManyFunctions:DivineSystem.kt:com.kinderman.sdo.domain.model.DivineSystem.kt</ID>
-    <ID>TooManyFunctions:ItemCreation.kt:com.kinderman.sdo.domain.model.ItemCreation.kt</ID>
-    <ID>TooManyFunctions:ItemCreationRules.kt:ItemCreationRules</ID>
-    <ID>TooManyFunctions:KnowledgeProgression.kt:com.kinderman.sdo.domain.catalog.KnowledgeProgression.kt</ID>
-    <ID>TooManyFunctions:OperationsRepository.kt:OperationsRepository</ID>
-    <ID>TooManyFunctions:SessionOperations.kt:com.kinderman.sdo.domain.model.SessionOperations.kt</ID>
-    <ID>TooManyFunctions:SparkSyncModels.kt:com.kinderman.sdo.domain.model.SparkSyncModels.kt</ID>
-    <ID>TooManyFunctions:StructuredPowers.kt:com.kinderman.sdo.domain.catalog.StructuredPowers.kt</ID>
-    <ID>TooManyFunctions:StructuredRules.kt:com.kinderman.sdo.domain.model.StructuredRules.kt</ID>
     <ID>UnusedParameter:CharacterAccessPolicy.kt:CharacterAccessPolicy$isCampaignHistorian: Boolean = false</ID>
     <ID>UnusedParameter:SparkSyncModels.kt:default: String</ID>
   </CurrentIssues>

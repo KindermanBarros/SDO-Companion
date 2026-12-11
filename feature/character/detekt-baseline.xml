@@ -105,11 +105,6 @@
     <ID>ModifierWithoutDefault:CharacterSheetPager.kt:modifier: Modifier</ID>
     <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
     <ID>ParameterNaming:RacePickerDialog.kt:onChecked: (Boolean) -&gt; Unit</ID>
-    <ID>ReturnCount:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>ReturnCount:ItemDialogs.kt:private fun toggleEquipment: Set&lt;String&gt;</ID>
-    <ID>TooManyFunctions:CharacterAdvancedSections.kt:com.kinderman.sdo.presentation.character.CharacterAdvancedSections.kt</ID>
-    <ID>TooManyFunctions:CharacterCoreSections.kt:com.kinderman.sdo.presentation.character.CharacterCoreSections.kt</ID>
-    <ID>TooManyFunctions:InventoryItemModal.kt:com.kinderman.sdo.presentation.character.InventoryItemModal.kt</ID>
     <ID>ViewModelInjection:CharacterSheetScreen.kt:val draft = viewModel(key = "sheet-draft:${session.uid}:${character.id}") { CharacterSheetDraftViewModel(character) }</ID>
     <ID>WildcardImport:AbilitySection.kt:import com.kinderman.sdo.domain.model.*</ID>
   </CurrentIssues>

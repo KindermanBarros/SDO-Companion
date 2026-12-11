@@ -1,16 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
-    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$fun deriveKeywords: List&lt;String&gt;</ID>
-    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
-    <ID>LongMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>ModifierMissing:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>ReturnCount:GameRulesGuide.kt:GameRulesGuide$fun load: List&lt;GameRuleTopic&gt;</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

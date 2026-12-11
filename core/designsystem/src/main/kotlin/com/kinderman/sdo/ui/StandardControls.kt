@@ -12,16 +12,16 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 @Composable
 internal fun StandardTextAction(
     onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) = TextButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
 
 @Composable
 internal fun StandardIconAction(
     onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) = IconButton(
     onClick = onClick,

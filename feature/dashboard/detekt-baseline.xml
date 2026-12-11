@@ -1,19 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
-    <ID>ComposableParamOrder:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
-    <ID>ModifierMissing:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>TooManyFunctions:DashboardScreen.kt:com.kinderman.sdo.presentation.dashboard.DashboardScreen.kt</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onOpenHistorian: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onOpenSession: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onSync: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:syncing: Boolean</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

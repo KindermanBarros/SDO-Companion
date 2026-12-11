@@ -33,7 +33,7 @@ fun SdoActionButton(
     style: SdoActionStyle = SdoActionStyle.SECONDARY,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CyberGrungeAction(label, onClick, modifier, enabled, style)
+        CyberGrungeAction(label, onClick, enabled, style, modifier)
         return
     }
     val shape = SdoShapeTokens.control

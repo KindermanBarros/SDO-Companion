@@ -63,11 +63,12 @@ fun CollaborativeSheetField(
     label: String,
     value: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     multiline: Boolean = false,
     onValue: (String) -> Unit,
 ) {
     val collaboration = LocalSheetFieldCollaboration.current
-    Column {
+    Column(modifier = modifier) {
         SheetTextField(
             label = label,
             value = value,
@@ -82,6 +83,30 @@ fun CollaborativeSheetField(
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.labelSmall,
             )
+        }
+    }
+}
+
+@Composable
+internal fun SheetFieldRegistrationEffect(
+    fieldKey: String,
+    collaboration: SheetFieldCollaboration,
+    deferCommit: Boolean,
+    isFocused: () -> Boolean,
+    commitIfDirty: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+) {
+    val currentIsFocused by rememberUpdatedState(isFocused)
+    val currentCommitIfDirty by rememberUpdatedState(commitIfDirty)
+    val currentOnFocusChange by rememberUpdatedState(onFocusChange)
+    DisposableEffect(fieldKey, collaboration.commitRegistry, collaboration.isSheetContext, deferCommit) {
+        if (collaboration.isSheetContext) {
+            collaboration.commitRegistry.register(fieldKey) { currentCommitIfDirty() }
+        }
+        onDispose {
+            if (collaboration.isSheetContext) collaboration.commitRegistry.unregister(fieldKey)
+            if (deferCommit) currentCommitIfDirty()
+            if (currentIsFocused()) currentOnFocusChange(false)
         }
     }
 }
@@ -123,38 +148,17 @@ fun SheetTextField(
         }
     }
 
-    DisposableEffect(fieldKey, collaboration.commitRegistry) {
-        if (collaboration.isSheetContext) {
-            collaboration.commitRegistry.register(fieldKey, commitIfDirty)
-        }
-        onDispose {
-            if (collaboration.isSheetContext) {
-                collaboration.commitRegistry.unregister(fieldKey)
-            }
-            if (deferCommit) {
-                commitIfDirty()
-            }
-            if (focused) {
-                currentOnFocus(fieldKey, false)
-            }
-        }
-    }
+    SheetFieldRegistrationEffect(
+        fieldKey = fieldKey,
+        collaboration = collaboration,
+        deferCommit = deferCommit,
+        isFocused = { focused },
+        commitIfDirty = commitIfDirty,
+        onFocusChange = { currentOnFocus(fieldKey, it) },
+    )
 
-    val effectiveKeyboardOptions = if (!multiline && keyboardOptions.imeAction == ImeAction.Unspecified) {
-        keyboardOptions.copy(imeAction = ImeAction.Done)
-    } else {
-        keyboardOptions
-    }
-    val effectiveKeyboardActions = if (!multiline) {
-        KeyboardActions(
-            onDone = {
-                if (deferCommit) commitIfDirty()
-                focusManager.clearFocus()
-            },
-        )
-    } else {
-        KeyboardActions.Default
-    }
+    val effectiveKeyboardOptions = resolveSheetKeyboardOptions(multiline, keyboardOptions)
+    val effectiveKeyboardActions = resolveSheetKeyboardActions(multiline, deferCommit, commitIfDirty, focusManager::clearFocus)
 
     HudTextField(
         label = label,
@@ -167,9 +171,7 @@ fun SheetTextField(
         modifier = modifier.onFocusChanged { state ->
             if (focused != state.isFocused) {
                 focused = state.isFocused
-                if (!focused && deferCommit) {
-                    commitIfDirty()
-                }
+                if (!focused && deferCommit) commitIfDirty()
                 currentOnFocus(fieldKey, focused)
             }
         },
@@ -180,4 +182,27 @@ fun SheetTextField(
             currentOnValue(next)
         }
     }
+}
+
+private fun resolveSheetKeyboardOptions(multiline: Boolean, keyboardOptions: KeyboardOptions): KeyboardOptions =
+    if (!multiline && keyboardOptions.imeAction == ImeAction.Unspecified) {
+        keyboardOptions.copy(imeAction = ImeAction.Done)
+    } else {
+        keyboardOptions
+    }
+
+private fun resolveSheetKeyboardActions(
+    multiline: Boolean,
+    deferCommit: Boolean,
+    commitIfDirty: () -> Unit,
+    clearFocus: () -> Unit,
+): KeyboardActions = if (multiline) {
+    KeyboardActions.Default
+} else {
+    KeyboardActions(
+        onDone = {
+            if (deferCommit) commitIfDirty()
+            clearFocus()
+        },
+    )
 }

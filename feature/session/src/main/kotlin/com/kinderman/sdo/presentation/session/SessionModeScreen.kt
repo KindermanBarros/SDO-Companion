@@ -135,19 +135,24 @@ fun SessionModeScreen(
     onOpenSheet: (String) -> Unit,
     onCommand: (Character, SessionCommand) -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     canOpenJournal: (Character) -> Boolean = { false },
     onOpenJournal: (Character) -> Unit = {},
-    onInventoryStateChange: (Character, String, InventoryState) -> Unit,
+    onInventoryStateChange: (Character, String, InventoryState) -> Unit = { _, _, _ -> },
     onToggleAbilityFavorite: (Character, String) -> Unit = { _, _ -> },
 ) {
     BackHandler(onBack = onBack)
     val character = characters.firstOrNull { it.id == selectedId }
-    HudBackground {
+    HudBackground(modifier = modifier) {
         Scaffold(
             containerColor = Color.Transparent,
         ) { padding ->
             if (character == null) {
-                CharacterSelector(characters, Modifier.padding(padding), onSelect)
+                CharacterSelector(
+                    characters = characters,
+                    onSelect = onSelect,
+                    modifier = Modifier.padding(padding),
+                )
             } else {
                 key(character.id) {
                     SessionContent(
@@ -157,9 +162,9 @@ fun SessionModeScreen(
                         canOpenJournal = canOpenJournal(character),
                         onOpenJournal = { onOpenJournal(character) },
                         onOpenSheet = { onOpenSheet(character.id) },
-                        modifier = Modifier.padding(padding),
                         onCommand = onCommand,
                         onInventoryStateChange = onInventoryStateChange,
+                        modifier = Modifier.padding(padding),
                         onToggleAbilityFavorite = onToggleAbilityFavorite,
                     )
                 }
@@ -169,7 +174,11 @@ fun SessionModeScreen(
 }
 
 @Composable
-private fun CharacterSelector(characters: List<Character>, modifier: Modifier, onSelect: (String) -> Unit) {
+private fun CharacterSelector(
+    characters: List<Character>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(18.dp),
@@ -236,9 +245,9 @@ private fun SessionContent(
     canOpenJournal: Boolean,
     onOpenJournal: () -> Unit,
     onOpenSheet: () -> Unit,
-    modifier: Modifier,
     onCommand: (Character, SessionCommand) -> Unit,
     onInventoryStateChange: (Character, String, InventoryState) -> Unit,
+    modifier: Modifier = Modifier,
     onToggleAbilityFavorite: (Character, String) -> Unit = { _, _ -> },
 ) {
     var damageDialog by rememberSaveable(character.id) { mutableStateOf(false) }
@@ -251,26 +260,13 @@ private fun SessionContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val entries = remember(character.abilities, character.powers, character.mysticAbilities) {
-        val occurrences = mutableMapOf<String, Int>()
-        character.allCanonicalAbilitiesSafely()
-            .sortedWith(compareByDescending<Ability> { it.favorite }.thenBy { it.name })
-            .map { ability ->
-                val occurrence = occurrences.getOrDefault(ability.id, 0)
-                occurrences[ability.id] = occurrence + 1
-                SessionAbilityEntry(ability, buildString {
-                    if (ability.effect.isNotBlank()) append(ability.effect)
-                    ability.mechanicalEffect?.operations.orEmpty().forEach { operation ->
-                        if (isNotEmpty()) append('\n')
-                        append("• ")
-                        append(operation.sessionLabel())
-                    }
-                }, "ability:${ability.id}:$occurrence")
-            }
+        buildSessionAbilityEntries(character)
     }
     val filteredEntries = remember(entries, abilityFilter, favoritesOnly, availableOnly) {
         entries.filter {
             (abilityFilter == ALL_ABILITIES || it.ability.kind.name == abilityFilter) &&
-                (!favoritesOnly || it.ability.favorite) && (!availableOnly || it.ability.available)
+                (!favoritesOnly || it.ability.favorite) &&
+                (!availableOnly || it.ability.available)
         }
     }
     val sectionIndices = linkedMapOf(
@@ -285,31 +281,16 @@ private fun SessionContent(
     val sectionLabels = SessionSection.entries.associateWith { stringResource(it.label) }
     val currentSection = sectionIndices.entries.lastOrNull { it.value <= listState.firstVisibleItemIndex }?.key
         ?: SessionSection.OVERVIEW
-    val allAbilitiesLabel = stringResource(R.string.session_all_abilities)
     val spacing = if (compact) 8.dp else 14.dp
     Column(modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChoiceField(
-                label = stringResource(R.string.session_jump_to),
-                value = currentSection,
-                options = SessionSection.entries,
-                enabled = true,
-                modifier = Modifier.weight(1f).testTag("session_section_jump"),
-                display = { sectionLabels.getValue(it) },
-            ) { section -> scope.launch { listState.scrollToItem(sectionIndices.getValue(section)) } }
-            if (canOpenJournal) {
-                SdoIconButton(onOpenJournal) {
-                    Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
-                }
-            }
-            SdoIconButton(onOpenSheet) {
-                Icon(Icons.Default.EditNote, "Abrir ficha completa")
-            }
-        }
+        SessionJumpBar(
+            currentSection = currentSection,
+            sectionLabels = sectionLabels,
+            canOpenJournal = canOpenJournal,
+            onJump = { section -> scope.launch { listState.scrollToItem(sectionIndices.getValue(section)) } },
+            onOpenJournal = onOpenJournal,
+            onOpenSheet = onOpenSheet,
+        )
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().testTag("session_list"),
             state = listState,
@@ -317,199 +298,44 @@ private fun SessionContent(
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             item(key = "session_overview") {
-                SdoScreenMasthead(
-                    eyebrow = stringResource(R.string.session_eyebrow),
-                    title = stringResource(R.string.session_title),
-                    metadata = stringResource(
-                        when {
-                            readOnly -> R.string.session_read_only
-                            character.dirty -> R.string.session_pending_sync
-                            else -> R.string.session_synced
-                        },
-                    ),
-                )
+                SessionOverviewHeader(character = character, readOnly = readOnly)
             }
             item(key = "session_actions") {
-                SdoInsetCard(
-                    accent = if (character.dirty) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
-                    contentPadding = 12.dp,
-                    verticalSpacing = 10.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        com.kinderman.sdo.ui.SdoCharacterAvatar(
-                            photoUri = character.photoUri,
-                            name = character.name,
-                            size = 44.dp,
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                character.name.ifBlank { "Personagem sem nome" }.uppercase(),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            SdoMetadataText(
-                                text = listOf(character.race, "NV.${character.level}").filter(String::isNotBlank).joinToString(" // "),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                    val isDeity = character.isConceptualDeity()
-                    val vesselOperational = character.isVesselOperational()
-                    if (isDeity) {
-                        val p = character.currentDivinePillars()
-                        val effects = character.derivedDivineEffects()
-                        com.kinderman.sdo.ui.SdoInsetCard(accent = DivineGoldAccent, contentPadding = 10.dp, verticalSpacing = 4.dp) {
-                            com.kinderman.sdo.ui.TelemetryTag(
-                                "${character.divineAscension.tier.label.uppercase()} · PD ${character.destiny.current}/${character.destinyMaximum} · CORRUPÇÃO ${character.corruption.current}%",
-                                DivineGoldAccent,
-                            )
-                            SdoMetadataText(
-                                text = "PILARES: ASP ${p.aspecto} · DOM ${p.dominio} · SAN ${p.santuario} · PRE ${p.presenca} · PRESENÇA ${character.divineLinkLoad()}/${character.divineLinkCapacity()}",
-                                color = DivinePinkAccent,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                            if (effects.domainActsBlockedByTabu) {
-                                Text("Tabu violado na cena — Atos de Domínio bloqueados.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (!vesselOperational) {
-                                Text(
-                                    "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos na ficha).",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                    }
-                    SdoMetadataText(
-                        text = stringResource(
-                            R.string.session_resources_summary,
-                            character.life.current,
-                            character.lifeMaximum,
-                            character.energy.current,
-                            character.energyMaximum,
-                            character.arcane.current,
-                            character.arcaneMaximum,
-                            character.currentLoad,
-                            character.maximumLoad,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    when (character.loadCondition) {
-                        LoadCondition.OVERLOADED -> {
-                            Text(stringResource(R.string.session_overloaded), color = MaterialTheme.colorScheme.error)
-                            SdoMetadataText(stringResource(R.string.session_overload_details), style = MaterialTheme.typography.labelSmall)
-                        }
-                        LoadCondition.IMMOBILE -> {
-                            Text(stringResource(R.string.session_immobile), color = MaterialTheme.colorScheme.error)
-                            Text(stringResource(R.string.session_immobile_details), color = MaterialTheme.colorScheme.error)
-                        }
-                        else -> Unit
-                    }
-                    Text(stringResource(R.string.session_quick_actions), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CharacterActionButton(stringResource(R.string.session_damage), !readOnly && vesselOperational, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage")) { damageDialog = true }
-                        CharacterActionButton(stringResource(R.string.session_heal), !readOnly && vesselOperational, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal")) { healingDialog = true }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CharacterActionButton(stringResource(R.string.session_quick_items), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_items")) {
-                            scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.EQUIPMENT)) }
-                        }
-                        CharacterActionButton(stringResource(R.string.session_quick_conditions), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_conditions")) {
-                            scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.CONDITIONS)) }
-                        }
-                    }
-                    if (readOnly) Text(stringResource(R.string.session_controls_locked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                }
+                SessionQuickActionsCard(
+                    character = character,
+                    readOnly = readOnly,
+                    onDamage = { damageDialog = true },
+                    onHeal = { healingDialog = true },
+                    onJumpToEquipment = { scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.EQUIPMENT)) } },
+                    onJumpToConditions = { scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.CONDITIONS)) } },
+                )
             }
             item(key = "session_resources") {
-                TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-                    SectionHeader("01", stringResource(R.string.session_resources))
-                    val resources = if (character.isConceptualDeity()) {
-                        listOf(
-                            SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY),
-                            SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION),
-                            SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE),
-                            SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY),
-                            SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY),
-                            SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE),
-                            SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION),
-                        )
-                    } else {
-                        listOf(
-                            SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE),
-                            SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY),
-                            SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY),
-                            SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE),
-                            SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY),
-                            SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION),
-                            SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION),
-                        )
-                    }
-                    val columns = if (LocalDensity.current.fontScale > 1.2f) 1 else 2
-                    (if (allResources) resources else resources.take(2)).chunked(columns).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { resource ->
-                                ResourceControl(resource.label, resource.current, resource.maximum, !readOnly, compact, Modifier.weight(1f)) { next ->
-                                    onCommand(character, SessionCommand(type = resource.operationType, resource = resource.resource, amount = next - resource.current))
-                                }
-                            }
-                            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        }
-                    }
-                    SdoTextButton(
-                        onClick = { allResources = !allResources },
-                        modifier = Modifier.fillMaxWidth().testTag("session_toggle_resources"),
-                    ) { Text(stringResource(if (allResources) R.string.session_fewer_resources else R.string.session_all_resources)) }
-                    if (allResources) MoneyControl(character.money, !readOnly, compact) { next ->
-                        onCommand(
-                            character,
-                            SessionCommand(
-                                type = SessionOperationType.MONEY,
-                                amount = next - character.money,
-                            ),
-                        )
-                    }
-                }
+                SessionResourcesPanel(
+                    character = character,
+                    compact = compact,
+                    readOnly = readOnly,
+                    allResources = allResources,
+                    onToggleAllResources = { allResources = !allResources },
+                    onCommand = onCommand,
+                )
             }
             item(key = "session_ability_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ChoiceField(
-                        label = stringResource(R.string.session_ability_filter),
-                        value = abilityFilter,
-                        options = listOf(ALL_ABILITIES) + AbilityKind.entries.map { it.name },
-                        enabled = true,
-                        modifier = Modifier.fillMaxWidth().testTag("session_ability_filter"),
-                        display = { value -> AbilityKind.entries.firstOrNull { it.name == value }?.label ?: allAbilitiesLabel },
-                    ) { abilityFilter = it }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SdoFilterChip(
-                            label = stringResource(R.string.session_favorites),
-                            selected = favoritesOnly,
-                            onClick = { favoritesOnly = !favoritesOnly },
-                            modifier = Modifier.weight(1f).testTag("session_favorites"),
-                        )
-                        SdoFilterChip(
-                            label = stringResource(R.string.session_available),
-                            selected = availableOnly,
-                            onClick = { availableOnly = !availableOnly },
-                            modifier = Modifier.weight(1f).testTag("session_available"),
-                        )
-                    }
-                    if (abilityFilter != ALL_ABILITIES || favoritesOnly || availableOnly) {
-                        SdoTextButton(
-                            onClick = { abilityFilter = ALL_ABILITIES; favoritesOnly = false; availableOnly = false },
-                            modifier = Modifier.testTag("session_clear_filters"),
-                        ) { Text(stringResource(R.string.session_clear_filters)) }
-                    }
-                    SdoMetadataText(
-                        stringResource(R.string.session_ability_count, filteredEntries.size, entries.size),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
+                SessionAbilityFiltersPanel(
+                    abilityFilter = abilityFilter,
+                    favoritesOnly = favoritesOnly,
+                    availableOnly = availableOnly,
+                    filteredCount = filteredEntries.size,
+                    totalCount = entries.size,
+                    onAbilityFilterChange = { abilityFilter = it },
+                    onToggleFavorites = { favoritesOnly = !favoritesOnly },
+                    onToggleAvailable = { availableOnly = !availableOnly },
+                    onClearFilters = {
+                        abilityFilter = ALL_ABILITIES
+                        favoritesOnly = false
+                        availableOnly = false
+                    },
+                )
             }
             item(key = "session_ability_header") {
                 SectionHeader("02", stringResource(R.string.session_ability_section))
@@ -531,30 +357,10 @@ private fun SessionContent(
                 )
             }
             item(key = "session_protections") {
-                TechPanel {
-                    SectionHeader("03", stringResource(R.string.session_protections))
-                    character.calculatedProtections().forEach { (name, value) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(value.toString(), color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
+                SessionProtectionsPanel(character = character)
             }
             item(key = "session_body") {
-                TechPanel(accent = MaterialTheme.colorScheme.error) {
-                    SectionHeader("04", stringResource(R.string.session_body))
-                    com.kinderman.sdo.ui.SdoResponsiveGrid(character.canonicalBodyState().regions, minItemWidth = 148.dp) { region, modifier ->
-                        SdoInsetCard(
-                            modifier = modifier, contentPadding = if (compact) 9.dp else 12.dp,
-                            verticalSpacing = 6.dp,
-                        ) {
-                            SdoCardTitle(region.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                            SessionBodyStatus(region.state.label.uppercase(), region.failures)
-                            Text("PL ${character.localProtection(region)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                SessionBodyPanel(character = character, compact = compact)
             }
             item(key = "session_equipment") {
                 TechPanel {
@@ -563,67 +369,445 @@ private fun SessionContent(
                 }
             }
             item(key = "session_conditions") {
-                val conditions = character.canonicalConditions()
-                TechPanel(accent = if (conditions.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) {
-                    SectionHeader("06", "Condições // ${conditions.size}")
-                    if (conditions.isEmpty()) Text("Nenhuma condição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SessionAddCondition(readOnly) { payload ->
-                        onCommand(character, SessionCommand(type = SessionOperationType.CONDITION_ADD, condition = payload))
-                    }
-                    conditions.forEach { condition ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            SdoMetadataText(condition.sessionLabel(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            SdoTextButton(
-                                enabled = !readOnly,
-                                onClick = {
-                                    onCommand(
-                                        character,
-                                        SessionCommand(
-                                            type = SessionOperationType.CONDITION_REMOVE,
-                                            conditionId = condition.instanceId,
-                                        ),
-                                    )
-                                },
-                            ) { Text("REMOVER") }
-                        }
-                    }
-                }
+                SessionConditionsPanel(character = character, readOnly = readOnly, onCommand = onCommand)
             }
         }
     }
 
-    if (damageDialog) DamageDialog(character, enabled = !readOnly, onDismiss = { damageDialog = false }) { amount, region ->
-        damageDialog = false
-        if (!readOnly) onCommand(character, SessionCommand(type = SessionOperationType.DAMAGE, amount = amount, bodyRegion = region))
+    SessionDialogs(
+        character = character,
+        entries = entries,
+        readOnly = readOnly,
+        damageDialog = damageDialog,
+        healingDialog = healingDialog,
+        pendingAbilityId = pendingAbilityId,
+        onDismissDamage = { damageDialog = false },
+        onDismissHealing = { healingDialog = false },
+        onDismissAbility = { pendingAbilityId = null },
+        onCommand = onCommand,
+    )
+}
+
+private fun buildSessionAbilityEntries(character: Character): List<SessionAbilityEntry> {
+    val occurrences = mutableMapOf<String, Int>()
+    return character.allCanonicalAbilitiesSafely()
+        .sortedWith(compareByDescending<Ability> { it.favorite }.thenBy { it.name })
+        .map { ability ->
+            val occurrence = occurrences.getOrDefault(ability.id, 0)
+            occurrences[ability.id] = occurrence + 1
+            val description = buildString {
+                if (ability.effect.isNotBlank()) append(ability.effect)
+                ability.mechanicalEffect?.operations.orEmpty().forEach { operation ->
+                    if (isNotEmpty()) append('\n')
+                    append("• ")
+                    append(operation.sessionLabel())
+                }
+            }
+            SessionAbilityEntry(ability, description, "ability:${ability.id}:$occurrence")
+        }
+}
+
+@Composable
+private fun SessionJumpBar(
+    currentSection: SessionSection,
+    sectionLabels: Map<SessionSection, String>,
+    canOpenJournal: Boolean,
+    onJump: (SessionSection) -> Unit,
+    onOpenJournal: () -> Unit,
+    onOpenSheet: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChoiceField(
+            label = stringResource(R.string.session_jump_to),
+            value = currentSection,
+            options = SessionSection.entries,
+            enabled = true,
+            modifier = Modifier.weight(1f).testTag("session_section_jump"),
+            display = { sectionLabels.getValue(it) },
+            onValue = onJump,
+        )
+        if (canOpenJournal) {
+            SdoIconButton(onOpenJournal) {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
+            }
+        }
+        SdoIconButton(onOpenSheet) {
+            Icon(Icons.Default.EditNote, "Abrir ficha completa")
+        }
     }
-    if (healingDialog) AmountDialog(stringResource(R.string.session_heal), character.life.current, character.lifeMaximum, !readOnly, { healingDialog = false }) { amount ->
-        healingDialog = false
-        if (!readOnly) onCommand(character, SessionCommand(type = SessionOperationType.HEAL, resource = SessionResource.LIFE, amount = amount))
+}
+
+@Composable
+private fun SessionOverviewHeader(character: Character, readOnly: Boolean) {
+    SdoScreenMasthead(
+        eyebrow = stringResource(R.string.session_eyebrow),
+        title = stringResource(R.string.session_title),
+        metadata = stringResource(
+            when {
+                readOnly -> R.string.session_read_only
+                character.dirty -> R.string.session_pending_sync
+                else -> R.string.session_synced
+            },
+        ),
+    )
+}
+
+@Composable
+private fun SessionQuickActionsCard(
+    character: Character,
+    readOnly: Boolean,
+    onDamage: () -> Unit,
+    onHeal: () -> Unit,
+    onJumpToEquipment: () -> Unit,
+    onJumpToConditions: () -> Unit,
+) {
+    val vesselOperational = character.isVesselOperational()
+    SdoInsetCard(
+        accent = if (character.dirty) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+        contentPadding = 12.dp,
+        verticalSpacing = 10.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.kinderman.sdo.ui.SdoCharacterAvatar(
+                photoUri = character.photoUri,
+                name = character.name,
+                size = 44.dp,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    character.name.ifBlank { "Personagem sem nome" }.uppercase(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                SdoMetadataText(
+                    text = listOf(character.race, "NV.${character.level}").filter(String::isNotBlank).joinToString(" // "),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        if (character.isConceptualDeity()) {
+            SessionDeitySummaryBanner(character = character, vesselOperational = vesselOperational)
+        }
+        SdoMetadataText(
+            text = stringResource(
+                R.string.session_resources_summary,
+                character.life.current,
+                character.lifeMaximum,
+                character.energy.current,
+                character.energyMaximum,
+                character.arcane.current,
+                character.arcaneMaximum,
+                character.currentLoad,
+                character.maximumLoad,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+        )
+        SessionLoadConditionBanner(character.loadCondition)
+        Text(stringResource(R.string.session_quick_actions), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CharacterActionButton(stringResource(R.string.session_damage), !readOnly && vesselOperational, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage"), onDamage)
+            CharacterActionButton(stringResource(R.string.session_heal), !readOnly && vesselOperational, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal"), onHeal)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CharacterActionButton(stringResource(R.string.session_quick_items), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_items"), onJumpToEquipment)
+            CharacterActionButton(stringResource(R.string.session_quick_conditions), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_conditions"), onJumpToConditions)
+        }
+        if (readOnly) {
+            Text(stringResource(R.string.session_controls_locked), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        }
     }
-    pendingAbilityId?.let { id ->
-        val ability = entries.firstOrNull { it.ability.id == id }?.ability
-        if (ability != null) {
-            AlertDialog(
-                onDismissRequest = { pendingAbilityId = null },
-                title = { Text("CONFIRMAR USO") },
-                text = {
-                    SdoMetadataText(
-                        "${ability.name} // ${abilityCostLabel(ability.cost)}. O custo será descontado antes da ação e o recurso nunca ficará negativo.",
-                    )
-                },
-                confirmButton = {
-                    SdoTextButton(
-                        onClick = {
-                            pendingAbilityId = null
-                            onCommand(character, SessionCommand(type = SessionOperationType.ABILITY_USE, targetId = id))
-                        },
-                        modifier = Modifier.testTag("session_confirm_ability"),
-                        enabled = !readOnly && ability.available,
-                    ) { Text("USAR") }
-                },
-                dismissButton = { SdoTextButton({ pendingAbilityId = null }) { Text("CANCELAR") } },
+}
+
+@Composable
+private fun SessionDeitySummaryBanner(character: Character, vesselOperational: Boolean) {
+    val pillars = character.currentDivinePillars()
+    val effects = character.derivedDivineEffects()
+    SdoInsetCard(accent = DivineGoldAccent, contentPadding = 10.dp, verticalSpacing = 4.dp) {
+        TelemetryTag(
+            "${character.divineAscension.tier.label.uppercase()} · PD ${character.destiny.current}/${character.destinyMaximum} · CORRUPÇÃO ${character.corruption.current}%",
+            DivineGoldAccent,
+        )
+        SdoMetadataText(
+            text = "PILARES: ASP ${pillars.aspecto} · DOM ${pillars.dominio} · SAN ${pillars.santuario} · PRE ${pillars.presenca} · PRESENÇA ${character.divineLinkLoad()}/${character.divineLinkCapacity()}",
+            color = DivinePinkAccent,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        if (effects.domainActsBlockedByTabu) {
+            Text("Tabu violado na cena — Atos de Domínio bloqueados.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        }
+        if (!vesselOperational) {
+            Text(
+                "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos na ficha).",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
+    }
+}
+
+@Composable
+private fun SessionLoadConditionBanner(loadCondition: LoadCondition) {
+    val message = when (loadCondition) {
+        LoadCondition.OVERLOADED -> stringResource(R.string.session_overloaded) to stringResource(R.string.session_overload_details)
+        LoadCondition.IMMOBILE -> stringResource(R.string.session_immobile) to stringResource(R.string.session_immobile_details)
+        else -> null
+    } ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(message.first, color = MaterialTheme.colorScheme.error)
+        if (loadCondition == LoadCondition.OVERLOADED) {
+            SdoMetadataText(message.second, style = MaterialTheme.typography.labelSmall)
+        } else {
+            Text(message.second, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun SessionResourcesPanel(
+    character: Character,
+    compact: Boolean,
+    readOnly: Boolean,
+    allResources: Boolean,
+    onToggleAllResources: () -> Unit,
+    onCommand: (Character, SessionCommand) -> Unit,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
+        SectionHeader("01", stringResource(R.string.session_resources))
+        val resources = buildSessionResources(character)
+        val visibleResources = if (allResources) resources else resources.take(2)
+        SessionResourceRows(
+            resources = visibleResources,
+            compact = compact,
+            readOnly = readOnly,
+            onChangeResource = { resource, next ->
+                onCommand(character, SessionCommand(type = resource.operationType, resource = resource.resource, amount = next - resource.current))
+            },
+        )
+        SdoTextButton(
+            onClick = onToggleAllResources,
+            modifier = Modifier.fillMaxWidth().testTag("session_toggle_resources"),
+        ) { Text(stringResource(if (allResources) R.string.session_fewer_resources else R.string.session_all_resources)) }
+        if (allResources) {
+            MoneyControl(character.money, !readOnly, compact) { next ->
+                onCommand(character, SessionCommand(type = SessionOperationType.MONEY, amount = next - character.money))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionResourceRows(
+    resources: List<SessionResourceValue>,
+    compact: Boolean,
+    readOnly: Boolean,
+    onChangeResource: (SessionResourceValue, Int) -> Unit,
+) {
+    val columns = if (LocalDensity.current.fontScale > 1.2f) 1 else 2
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        resources.chunked(columns).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { resource ->
+                    ResourceControl(
+                        label = resource.label,
+                        current = resource.current,
+                        maximum = resource.maximum,
+                        enabled = !readOnly,
+                        compact = compact,
+                        onChange = { next -> onChangeResource(resource, next) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun buildSessionResources(character: Character): List<SessionResourceValue> {
+    val destiny = SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY)
+    val corruption = SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION)
+    val life = SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE)
+    val energy = SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY)
+    val sanity = SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY)
+    val arcane = SessionResourceValue(stringResource(R.string.session_arcane), character.arcane.current, character.arcaneMaximum, SessionResource.ARCANE)
+    val exhaustion = SessionResourceValue(stringResource(R.string.session_exhaustion), character.exhaustion.current, character.exhaustion.maximum, SessionResource.EXHAUSTION)
+    return if (character.isConceptualDeity()) {
+        listOf(destiny, corruption, life, energy, sanity, arcane, exhaustion)
+    } else {
+        listOf(life, energy, sanity, arcane, destiny, exhaustion, corruption)
+    }
+}
+
+@Composable
+private fun SessionAbilityFiltersPanel(
+    abilityFilter: String,
+    favoritesOnly: Boolean,
+    availableOnly: Boolean,
+    filteredCount: Int,
+    totalCount: Int,
+    onAbilityFilterChange: (String) -> Unit,
+    onToggleFavorites: () -> Unit,
+    onToggleAvailable: () -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    val allAbilitiesLabel = stringResource(R.string.session_all_abilities)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ChoiceField(
+            label = stringResource(R.string.session_ability_filter),
+            value = abilityFilter,
+            options = listOf(ALL_ABILITIES) + AbilityKind.entries.map { it.name },
+            enabled = true,
+            modifier = Modifier.fillMaxWidth().testTag("session_ability_filter"),
+            display = { value -> AbilityKind.entries.firstOrNull { it.name == value }?.label ?: allAbilitiesLabel },
+            onValue = onAbilityFilterChange,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SdoFilterChip(
+                label = stringResource(R.string.session_favorites),
+                selected = favoritesOnly,
+                onClick = onToggleFavorites,
+                modifier = Modifier.weight(1f).testTag("session_favorites"),
+            )
+            SdoFilterChip(
+                label = stringResource(R.string.session_available),
+                selected = availableOnly,
+                onClick = onToggleAvailable,
+                modifier = Modifier.weight(1f).testTag("session_available"),
+            )
+        }
+        if (abilityFilter != ALL_ABILITIES || favoritesOnly || availableOnly) {
+            SdoTextButton(
+                onClick = onClearFilters,
+                modifier = Modifier.testTag("session_clear_filters"),
+            ) { Text(stringResource(R.string.session_clear_filters)) }
+        }
+        SdoMetadataText(
+            stringResource(R.string.session_ability_count, filteredCount, totalCount),
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+@Composable
+private fun SessionProtectionsPanel(character: Character) {
+    TechPanel {
+        SectionHeader("03", stringResource(R.string.session_protections))
+        character.calculatedProtections().forEach { (name, value) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value.toString(), color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionBodyPanel(character: Character, compact: Boolean) {
+    TechPanel(accent = MaterialTheme.colorScheme.error) {
+        SectionHeader("04", stringResource(R.string.session_body))
+        com.kinderman.sdo.ui.SdoResponsiveGrid(character.canonicalBodyState().regions, minItemWidth = 148.dp) { region, itemModifier ->
+            SdoInsetCard(
+                modifier = itemModifier,
+                contentPadding = if (compact) 9.dp else 12.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                SdoCardTitle(region.name.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                SessionBodyStatus(region.state.label.uppercase(), region.failures)
+                Text("PL ${character.localProtection(region)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionConditionsPanel(
+    character: Character,
+    readOnly: Boolean,
+    onCommand: (Character, SessionCommand) -> Unit,
+) {
+    val conditions = character.canonicalConditions()
+    TechPanel(accent = if (conditions.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) {
+        SectionHeader("06", "Condições // ${conditions.size}")
+        if (conditions.isEmpty()) Text("Nenhuma condição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SessionAddCondition(readOnly) { payload ->
+            onCommand(character, SessionCommand(type = SessionOperationType.CONDITION_ADD, condition = payload))
+        }
+        conditions.forEach { condition ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SdoMetadataText(condition.sessionLabel(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                SdoTextButton(
+                    enabled = !readOnly,
+                    onClick = {
+                        onCommand(
+                            character,
+                            SessionCommand(
+                                type = SessionOperationType.CONDITION_REMOVE,
+                                conditionId = condition.instanceId,
+                            ),
+                        )
+                    },
+                ) { Text("REMOVER") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionDialogs(
+    character: Character,
+    entries: List<SessionAbilityEntry>,
+    readOnly: Boolean,
+    damageDialog: Boolean,
+    healingDialog: Boolean,
+    pendingAbilityId: String?,
+    onDismissDamage: () -> Unit,
+    onDismissHealing: () -> Unit,
+    onDismissAbility: () -> Unit,
+    onCommand: (Character, SessionCommand) -> Unit,
+) {
+    if (damageDialog) {
+        DamageDialog(character, enabled = !readOnly, onDismiss = onDismissDamage) { amount, region ->
+            onDismissDamage()
+            if (!readOnly) onCommand(character, SessionCommand(type = SessionOperationType.DAMAGE, amount = amount, bodyRegion = region))
+        }
+    }
+    if (healingDialog) {
+        AmountDialog(stringResource(R.string.session_heal), character.life.current, character.lifeMaximum, !readOnly, onDismissHealing) { amount ->
+            onDismissHealing()
+            if (!readOnly) onCommand(character, SessionCommand(type = SessionOperationType.HEAL, resource = SessionResource.LIFE, amount = amount))
+        }
+    }
+    pendingAbilityId?.let { id ->
+        val ability = entries.firstOrNull { it.ability.id == id }?.ability ?: return@let
+        AlertDialog(
+            onDismissRequest = onDismissAbility,
+            title = { Text("CONFIRMAR USO") },
+            text = {
+                SdoMetadataText(
+                    "${ability.name} // ${abilityCostLabel(ability.cost)}. O custo será descontado antes da ação e o recurso nunca ficará negativo.",
+                )
+            },
+            confirmButton = {
+                SdoTextButton(
+                    onClick = {
+                        onDismissAbility()
+                        onCommand(character, SessionCommand(type = SessionOperationType.ABILITY_USE, targetId = id))
+                    },
+                    modifier = Modifier.testTag("session_confirm_ability"),
+                    enabled = !readOnly && ability.available,
+                ) { Text("USAR") }
+            },
+            dismissButton = { SdoTextButton(onDismissAbility) { Text("CANCELAR") } },
+        )
     }
 }
 
@@ -641,8 +825,6 @@ private fun SessionAbilityCard(
         entry.ability.available -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outlineVariant
     }
-    val expandedLabel = stringResource(if (expanded) R.string.session_collapse_ability else R.string.session_expand_ability)
-    val unavailableLabel = stringResource(R.string.session_unavailable)
     val largeText = LocalDensity.current.fontScale * LocalSdoPreferences.current.fontScale.multiplier > 1.15f
     SdoInsetCard(
         modifier = Modifier.fillMaxWidth(),
@@ -650,62 +832,113 @@ private fun SessionAbilityCard(
         contentPadding = if (compact) 11.dp else 14.dp,
         verticalSpacing = 9.dp,
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SdoIconButton(
-                onClick = onToggleFavorite,
-                enabled = editable,
-                modifier = Modifier.testTag("session_ability_favorite"),
-            ) {
-                Icon(
-                    imageVector = if (entry.ability.favorite) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = if (entry.ability.favorite) "Desfavoritar ${entry.ability.name}" else "Favoritar ${entry.ability.name}",
-                    tint = if (entry.ability.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                Modifier.weight(1f).heightIn(min = 48.dp)
-                    .testTag("session_ability_expand")
-                    .semantics { stateDescription = expandedLabel }
-                    .sdoClickable { expanded = !expanded },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        entry.ability.name,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (!largeText) SessionAbilityMetadata(entry)
-                }
-                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, expandedLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (!expanded) {
-                CharacterActionButton(
-                    label = stringResource(if (entry.ability.available) R.string.session_use_short else R.string.session_unavailable_mark),
-                    enabled = editable && entry.ability.available,
-                    style = CharacterActionStyle.PRIMARY,
-                    modifier = Modifier.widthIn(min = 64.dp, max = 96.dp).testTag("session_ability_use")
-                        .then(if (entry.ability.available) Modifier else Modifier.semantics { contentDescription = unavailableLabel }),
-                    onClick = onUse,
-                )
-            }
-        }
+        SessionAbilityHeaderRow(
+            entry = entry,
+            expanded = expanded,
+            editable = editable,
+            largeText = largeText,
+            onToggleFavorite = onToggleFavorite,
+            onToggleExpand = { expanded = !expanded },
+            onUse = onUse,
+        )
         if (largeText) SessionAbilityMetadata(entry)
         if (expanded) {
-            val description = if (entry.description.isBlank()) stringResource(R.string.session_no_ability_details) else entry.description
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            CharacterActionButton(
-                label = stringResource(if (entry.ability.available) R.string.session_use_ability else R.string.session_unavailable),
-                enabled = editable && entry.ability.available,
-                style = CharacterActionStyle.PRIMARY,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onUse,
-            )
+            SessionAbilityExpandedDetails(entry = entry, editable = editable, onUse = onUse)
         }
+    }
+}
+
+@Composable
+private fun SessionAbilityHeaderRow(
+    entry: SessionAbilityEntry,
+    expanded: Boolean,
+    editable: Boolean,
+    largeText: Boolean,
+    onToggleFavorite: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onUse: () -> Unit,
+) {
+    val expandedLabel = stringResource(if (expanded) R.string.session_collapse_ability else R.string.session_expand_ability)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SessionAbilityFavoriteButton(
+            ability = entry.ability,
+            editable = editable,
+            onToggleFavorite = onToggleFavorite,
+        )
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .testTag("session_ability_expand")
+                .semantics { stateDescription = expandedLabel }
+                .sdoClickable(onClick = onToggleExpand),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.ability.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+                if (!largeText) SessionAbilityMetadata(entry)
+            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, expandedLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!expanded) {
+            SessionAbilityQuickUseButton(available = entry.ability.available, editable = editable, onUse = onUse)
+        }
+    }
+}
+
+@Composable
+private fun SessionAbilityFavoriteButton(
+    ability: Ability,
+    editable: Boolean,
+    onToggleFavorite: () -> Unit,
+) {
+    val icon = if (ability.favorite) Icons.Default.Star else Icons.Default.StarBorder
+    val description = if (ability.favorite) "Desfavoritar ${ability.name}" else "Favoritar ${ability.name}"
+    val tint = if (ability.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+    SdoIconButton(
+        onClick = onToggleFavorite,
+        enabled = editable,
+        modifier = Modifier.testTag("session_ability_favorite"),
+    ) {
+        Icon(imageVector = icon, contentDescription = description, tint = tint)
+    }
+}
+
+@Composable
+private fun SessionAbilityQuickUseButton(
+    available: Boolean,
+    editable: Boolean,
+    onUse: () -> Unit,
+) {
+    val unavailableLabel = stringResource(R.string.session_unavailable)
+    val semanticsModifier = if (available) Modifier else Modifier.semantics { contentDescription = unavailableLabel }
+    CharacterActionButton(
+        label = stringResource(if (available) R.string.session_use_short else R.string.session_unavailable_mark),
+        enabled = editable && available,
+        style = CharacterActionStyle.PRIMARY,
+        modifier = Modifier.widthIn(min = 64.dp, max = 96.dp).testTag("session_ability_use").then(semanticsModifier),
+        onClick = onUse,
+    )
+}
+
+@Composable
+private fun SessionAbilityExpandedDetails(
+    entry: SessionAbilityEntry,
+    editable: Boolean,
+    onUse: () -> Unit,
+) {
+    val description = if (entry.description.isBlank()) stringResource(R.string.session_no_ability_details) else entry.description
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        CharacterActionButton(
+            label = stringResource(if (entry.ability.available) R.string.session_use_ability else R.string.session_unavailable),
+            enabled = editable && entry.ability.available,
+            style = CharacterActionStyle.PRIMARY,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onUse,
+        )
     }
 }
 
@@ -744,8 +977,8 @@ private fun ResourceControl(
     maximum: Int,
     enabled: Boolean,
     compact: Boolean,
-    modifier: Modifier = Modifier,
     onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier
@@ -817,7 +1050,7 @@ private fun DamageDialog(character: Character, enabled: Boolean, onDismiss: () -
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("1. Informe o dano")
-                Stepper(amount, 0, 999, Modifier.testTag("session_damage_amount")) { amount = it }
+                Stepper(amount, 0, 999, onChange = { amount = it }, modifier = Modifier.testTag("session_damage_amount"))
                 Text("2. Escolha a região")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SdoTextButton({ regionIndex = (regionIndex - 1).floorMod(regions.size) }) { Text("‹") }
@@ -842,7 +1075,7 @@ private fun AmountDialog(title: String, current: Int, maximum: Int, enabled: Boo
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stepper(amount, 0, 999) { amount = it }
+                Stepper(amount, 0, 999, onChange = { amount = it })
                 Text("Vida: $current → ${(current + amount).coerceAtMost(maximum)} / $maximum")
             }
         },
@@ -852,7 +1085,13 @@ private fun AmountDialog(title: String, current: Int, maximum: Int, enabled: Boo
 }
 
 @Composable
-private fun Stepper(value: Int, minimum: Int, maximum: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+private fun Stepper(
+    value: Int,
+    minimum: Int,
+    maximum: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SdoIconButton({ onChange((value - 1).coerceAtLeast(minimum)) }) { Icon(Icons.Default.Remove, "Reduzir") }
         Text(value.toString(), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)

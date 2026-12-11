@@ -6,6 +6,7 @@ import com.kinderman.sdo.domain.model.Campaign
 import com.kinderman.sdo.domain.model.CampaignJournalDraft
 import com.kinderman.sdo.domain.model.CampaignJournalEntry
 import com.kinderman.sdo.domain.model.CampaignJournalPolicy
+import com.kinderman.sdo.domain.model.JournalSnapshot
 import com.kinderman.sdo.domain.model.JournalSaveResult
 import com.kinderman.sdo.domain.model.JournalSyncState
 import com.kinderman.sdo.domain.model.UserSession
@@ -108,43 +109,46 @@ class JournalViewModel(
     private fun startObserving(session: UserSession, campaign: Campaign) {
         observerJob = scope.launch {
             repository.observe(session, campaign).collect { snapshot ->
-                _state.update { current ->
-                    if (snapshot.syncState == JournalSyncState.ACCESS_REVOKED) {
-                        current.copy(
-                            entries = emptyList(),
-                            syncState = JournalSyncState.ACCESS_REVOKED,
-                            mode = JournalMode.LIST,
-                            selectedEntryId = null,
-                            draft = null,
-                            editingBaseline = null,
-                            conflictServerEntry = null,
-                            deleteConfirmEntry = null,
-                            discardConfirmVisible = false,
-                            replaceConfirmVisible = false,
-                            statusMessage = "Você não tem mais acesso a este diário.",
-                        )
-                    } else {
-                        val updatedSelected = current.selectedEntryId?.let { id ->
-                            snapshot.entries.firstOrNull { it.id == id }
-                        }
-                        val nextMode = if (current.mode == JournalMode.DETAIL && updatedSelected == null) {
-                            JournalMode.LIST
-                        } else {
-                            current.mode
-                        }
-                        current.copy(
-                            entries = snapshot.entries,
-                            syncState = snapshot.syncState,
-                            mode = nextMode,
-                            selectedEntryId = if (nextMode == JournalMode.DETAIL) current.selectedEntryId else null,
-                            disconnectedDuringEdit = current.disconnectedDuringEdit &&
-                                snapshot.syncState != JournalSyncState.LIVE,
-                            statusMessage = snapshot.errorMessage ?: current.statusMessage,
-                        )
-                    }
-                }
+                _state.update { current -> applyObservedSnapshot(current, snapshot) }
             }
         }
+    }
+
+    private fun applyObservedSnapshot(
+        current: JournalUiState,
+        snapshot: JournalSnapshot,
+    ): JournalUiState {
+        if (snapshot.syncState == JournalSyncState.ACCESS_REVOKED) {
+            return current.copy(
+                entries = emptyList(),
+                syncState = JournalSyncState.ACCESS_REVOKED,
+                mode = JournalMode.LIST,
+                selectedEntryId = null,
+                draft = null,
+                editingBaseline = null,
+                conflictServerEntry = null,
+                deleteConfirmEntry = null,
+                discardConfirmVisible = false,
+                replaceConfirmVisible = false,
+                statusMessage = "Você não tem mais acesso a este diário.",
+            )
+        }
+        val selectedStillExists = current.selectedEntryId != null &&
+            snapshot.entries.any { it.id == current.selectedEntryId }
+        val nextMode = if (current.mode == JournalMode.DETAIL && !selectedStillExists) {
+            JournalMode.LIST
+        } else {
+            current.mode
+        }
+        return current.copy(
+            entries = snapshot.entries,
+            syncState = snapshot.syncState,
+            mode = nextMode,
+            selectedEntryId = if (nextMode == JournalMode.DETAIL) current.selectedEntryId else null,
+            disconnectedDuringEdit = current.disconnectedDuringEdit &&
+                snapshot.syncState != JournalSyncState.LIVE,
+            statusMessage = snapshot.errorMessage ?: current.statusMessage,
+        )
     }
 
     fun clearContext() {
@@ -223,84 +227,75 @@ class JournalViewModel(
         }
         scope.launch {
             _state.update { it.copy(saving = true, validationError = null, statusMessage = null) }
-            if (current.uncertainSave) {
-                val reconciled = repository.verifyOperation(session, campaign.id, draft.entryId, draft.operationId)
-                if (reconciled != null) {
-                    _state.update {
-                        it.copy(
-                            saving = false,
-                            uncertainSave = false,
-                            disconnectedDuringEdit = false,
-                            mode = JournalMode.LIST,
-                            draft = null,
-                            editingBaseline = null,
-                            selectedEntryId = null,
-                            conflictServerEntry = null,
-                            replaceConfirmVisible = false,
-                        )
-                    }
-                    return@launch
-                }
+            if (current.uncertainSave && reconcileUncertainSave(session, campaign.id, draft)) {
+                return@launch
             }
-            when (val result = repository.save(session, campaign, draft, current.editingBaseline?.revision)) {
-                is JournalSaveResult.Confirmed -> _state.update {
-                    it.copy(
-                        saving = false,
-                        uncertainSave = false,
-                        disconnectedDuringEdit = false,
-                        mode = JournalMode.LIST,
-                        draft = null,
-                        editingBaseline = null,
-                        selectedEntryId = null,
-                        conflictServerEntry = null,
-                        replaceConfirmVisible = false,
-                        statusMessage = null,
-                    )
-                }
+            val result = repository.save(session, campaign, draft, current.editingBaseline?.revision)
+            applySaveResult(result)
+        }
+    }
 
-                is JournalSaveResult.Conflict -> _state.update {
-                    it.copy(
-                        saving = false,
-                        mode = JournalMode.CONFLICT,
-                        conflictServerEntry = result.serverEntry,
-                        replaceConfirmVisible = false,
-                        statusMessage = "Este registro foi alterado por outra pessoa.",
-                    )
-                }
+    private suspend fun reconcileUncertainSave(
+        session: UserSession,
+        campaignId: String,
+        draft: CampaignJournalDraft,
+    ): Boolean {
+        val reconciled = repository.verifyOperation(session, campaignId, draft.entryId, draft.operationId)
+            ?: return false
+        reconciled.let { clearEditorAfterSave(clearStatus = false) }
+        return true
+    }
 
-                is JournalSaveResult.Offline -> _state.update {
-                    it.copy(
-                        saving = false,
-                        disconnectedDuringEdit = true,
-                        statusMessage = result.message,
-                    )
-                }
-
-                is JournalSaveResult.Uncertain -> _state.update {
-                    it.copy(
-                        saving = false,
-                        uncertainSave = true,
-                        statusMessage = result.message,
-                    )
-                }
-
-                is JournalSaveResult.PermissionDenied -> _state.update {
-                    it.copy(
-                        saving = false,
-                        syncState = JournalSyncState.ACCESS_REVOKED,
-                        entries = emptyList(),
-                        mode = JournalMode.LIST,
-                        draft = null,
-                        editingBaseline = null,
-                        selectedEntryId = null,
-                        statusMessage = result.message,
-                    )
-                }
-
-                is JournalSaveResult.ValidationError -> _state.update {
-                    it.copy(saving = false, validationError = result.message)
-                }
+    private fun applySaveResult(result: JournalSaveResult) {
+        when (result) {
+            is JournalSaveResult.Confirmed -> clearEditorAfterSave(clearStatus = true)
+            is JournalSaveResult.Conflict -> _state.update {
+                it.copy(
+                    saving = false,
+                    mode = JournalMode.CONFLICT,
+                    conflictServerEntry = result.serverEntry,
+                    replaceConfirmVisible = false,
+                    statusMessage = "Este registro foi alterado por outra pessoa.",
+                )
             }
+            is JournalSaveResult.Offline -> _state.update {
+                it.copy(saving = false, disconnectedDuringEdit = true, statusMessage = result.message)
+            }
+            is JournalSaveResult.Uncertain -> _state.update {
+                it.copy(saving = false, uncertainSave = true, statusMessage = result.message)
+            }
+            is JournalSaveResult.PermissionDenied -> _state.update {
+                it.copy(
+                    saving = false,
+                    syncState = JournalSyncState.ACCESS_REVOKED,
+                    entries = emptyList(),
+                    mode = JournalMode.LIST,
+                    draft = null,
+                    editingBaseline = null,
+                    selectedEntryId = null,
+                    statusMessage = result.message,
+                )
+            }
+            is JournalSaveResult.ValidationError -> _state.update {
+                it.copy(saving = false, validationError = result.message)
+            }
+        }
+    }
+
+    private fun clearEditorAfterSave(clearStatus: Boolean) {
+        _state.update {
+            it.copy(
+                saving = false,
+                uncertainSave = false,
+                disconnectedDuringEdit = false,
+                mode = JournalMode.LIST,
+                draft = null,
+                editingBaseline = null,
+                selectedEntryId = null,
+                conflictServerEntry = null,
+                replaceConfirmVisible = false,
+                statusMessage = if (clearStatus) null else it.statusMessage,
+            )
         }
     }
 

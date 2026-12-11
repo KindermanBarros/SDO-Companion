@@ -116,9 +116,9 @@ fun CharacterConflictDialog(
 @Composable
 fun CharacterConflictDialog(
     conflict: SheetConflictItem,
-    characterName: String = "",
     onResolve: (useRemote: Boolean, customValueJson: String?) -> Unit,
     onDiscard: () -> Unit,
+    characterName: String = "",
 ) {
     var useRemote by rememberSaveable(conflict.id, conflict.remoteRevision) { mutableStateOf(false) }
     var manual by rememberSaveable(conflict.id, conflict.remoteRevision) { mutableStateOf(false) }
@@ -127,7 +127,6 @@ fun CharacterConflictDialog(
         mutableStateOf(editor?.initialValues.orEmpty())
     }
     val customValueJson = editor?.encode(values)
-    val emptyValue = stringResource(R.string.conflict_dialog_empty_value)
 
     AlertDialog(
         modifier = Modifier.imePadding().testTag("conflict_dialog"),
@@ -135,122 +134,21 @@ fun CharacterConflictDialog(
         containerColor = MaterialTheme.colorScheme.background,
         shape = CutCornerShape(topEnd = 24.dp, bottomStart = 16.dp),
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    stringResource(R.string.conflict_dialog_title),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    text = listOf(characterName.ifBlank { conflict.sheetId }, conflict.label)
-                        .filter(String::isNotBlank)
-                        .joinToString(stringResource(R.string.conflict_dialog_title_separator)),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            SheetConflictDialogTitle(conflict = conflict, characterName = characterName)
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    stringResource(R.string.conflict_dialog_field_message),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                SdoInsetCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    accent = MaterialTheme.colorScheme.outlineVariant,
-                    contentPadding = 10.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    Text(
-                        stringResource(R.string.conflict_dialog_base_label),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Text(
-                        conflict.baseSummary.ifBlank { emptyValue },
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                VersionChoice(
-                    label = stringResource(R.string.conflict_dialog_local_device_label),
-                    summary = conflict.localSummary.ifBlank { emptyValue },
-                    selected = !useRemote && !manual,
-                    onClick = { useRemote = false; manual = false },
-                    modifier = Modifier.testTag("conflict_choose_local"),
-                )
-                VersionChoice(
-                    label = stringResource(R.string.conflict_dialog_online_cloud_label),
-                    summary = conflict.remoteSummary.ifBlank { emptyValue },
-                    selected = useRemote && !manual,
-                    onClick = { useRemote = true; manual = false },
-                    modifier = Modifier.testTag("conflict_choose_remote"),
-                )
-                VersionChoice(
-                    label = stringResource(R.string.conflict_dialog_manual_label),
-                    summary = stringResource(if (editor != null) R.string.conflict_dialog_manual_hint
-                        else R.string.conflict_dialog_manual_unsupported),
-                    selected = manual,
-                    onClick = { manual = true },
-                    enabled = editor != null,
-                    modifier = Modifier.testTag("conflict_choose_manual"),
-                )
-                if (manual && editor != null) {
-                    if (editor.kind == ManualConflictValue.Kind.BOOLEAN) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(true, false).forEach { choice ->
-                                val isSelected = values.firstOrNull() == choice.toString()
-                                SdoOutlinedButton(
-                                    onClick = { values = listOf(choice.toString()) },
-                                    modifier = Modifier.weight(1f).testTag("conflict_manual_" + choice),
-                                    border = BorderStroke(
-                                        if (isSelected) 2.dp else 1.dp,
-                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    ),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                        contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                ) { Text(stringResource(if (choice) R.string.conflict_dialog_manual_yes
-                                    else R.string.conflict_dialog_manual_no)) }
-                            }
-                        }
-                    } else {
-                        val labels = if (editor.kind == ManualConflictValue.Kind.RESOURCE) listOf(
-                            R.string.conflict_dialog_manual_current, R.string.conflict_dialog_manual_maximum,
-                            R.string.conflict_dialog_manual_adjustment,
-                        ) else listOf(R.string.conflict_dialog_manual_value)
-                        labels.forEachIndexed { index, label ->
-                            SdoField(
-                                label = stringResource(label),
-                                value = values[index],
-                                onValueChange = { next -> values = values.toMutableList().apply { set(index, next) } },
-                                modifier = Modifier.fillMaxWidth().testTag("conflict_manual_value_" + index),
-                                multiline = editor.kind == ManualConflictValue.Kind.TEXT,
-                                keyboardOptions = KeyboardOptions(keyboardType = when {
-                                    editor.kind == ManualConflictValue.Kind.RESOURCE && index == 2 -> KeyboardType.Text
-                                    editor.kind == ManualConflictValue.Kind.INTEGER || editor.kind == ManualConflictValue.Kind.RESOURCE -> KeyboardType.Number
-                                    editor.kind == ManualConflictValue.Kind.DECIMAL -> KeyboardType.Decimal
-                                    else -> KeyboardType.Text
-                                }),
-                            )
-                        }
-                    }
-                    if (customValueJson == null) Text(
-                        stringResource(R.string.conflict_dialog_manual_invalid),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
+            SheetConflictDialogBody(
+                conflict = conflict,
+                useRemote = useRemote,
+                manual = manual,
+                editor = editor,
+                values = values,
+                customValueJson = customValueJson,
+                onSelectLocal = { useRemote = false; manual = false },
+                onSelectRemote = { useRemote = true; manual = false },
+                onSelectManual = { manual = true },
+                onValuesChange = { values = it },
+            )
         },
         confirmButton = {
             SdoButton(
@@ -280,12 +178,188 @@ fun CharacterConflictDialog(
 }
 
 @Composable
+private fun SheetConflictDialogTitle(conflict: SheetConflictItem, characterName: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(R.string.conflict_dialog_title),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            text = listOf(characterName.ifBlank { conflict.sheetId }, conflict.label)
+                .filter(String::isNotBlank)
+                .joinToString(stringResource(R.string.conflict_dialog_title_separator)),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+@Composable
+private fun SheetConflictDialogBody(
+    conflict: SheetConflictItem,
+    useRemote: Boolean,
+    manual: Boolean,
+    editor: ManualConflictValue?,
+    values: List<String>,
+    customValueJson: String?,
+    onSelectLocal: () -> Unit,
+    onSelectRemote: () -> Unit,
+    onSelectManual: () -> Unit,
+    onValuesChange: (List<String>) -> Unit,
+) {
+    val emptyValue = stringResource(R.string.conflict_dialog_empty_value)
+    Column(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.conflict_dialog_field_message),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        SdoInsetCard(
+            modifier = Modifier.fillMaxWidth(),
+            accent = MaterialTheme.colorScheme.outlineVariant,
+            contentPadding = 10.dp,
+            verticalSpacing = 4.dp,
+        ) {
+            Text(stringResource(R.string.conflict_dialog_base_label), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text(conflict.baseSummary.ifBlank { emptyValue }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+        }
+        VersionChoice(
+            label = stringResource(R.string.conflict_dialog_local_device_label),
+            summary = conflict.localSummary.ifBlank { emptyValue },
+            selected = !useRemote && !manual,
+            onClick = onSelectLocal,
+            modifier = Modifier.testTag("conflict_choose_local"),
+        )
+        VersionChoice(
+            label = stringResource(R.string.conflict_dialog_online_cloud_label),
+            summary = conflict.remoteSummary.ifBlank { emptyValue },
+            selected = useRemote && !manual,
+            onClick = onSelectRemote,
+            modifier = Modifier.testTag("conflict_choose_remote"),
+        )
+        VersionChoice(
+            label = stringResource(R.string.conflict_dialog_manual_label),
+            summary = stringResource(if (editor != null) R.string.conflict_dialog_manual_hint else R.string.conflict_dialog_manual_unsupported),
+            selected = manual,
+            onClick = onSelectManual,
+            enabled = editor != null,
+            modifier = Modifier.testTag("conflict_choose_manual"),
+        )
+        if (manual && editor != null) {
+            ManualConflictEditorInputs(
+                editor = editor,
+                values = values,
+                isValid = customValueJson != null,
+                onValuesChange = onValuesChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualConflictEditorInputs(
+    editor: ManualConflictValue,
+    values: List<String>,
+    isValid: Boolean,
+    onValuesChange: (List<String>) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (editor.kind == ManualConflictValue.Kind.BOOLEAN) {
+            ManualBooleanConflictToggle(values = values, onSelect = { onValuesChange(listOf(it.toString())) })
+        } else {
+            ManualFieldConflictInputs(editor = editor, values = values, onValuesChange = onValuesChange)
+        }
+        if (!isValid) {
+            Text(
+                stringResource(R.string.conflict_dialog_manual_invalid),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualBooleanConflictToggle(values: List<String>, onSelect: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(true, false).forEach { choice ->
+            ManualBooleanChoiceButton(
+                choice = choice,
+                isSelected = values.firstOrNull() == choice.toString(),
+                onClick = { onSelect(choice) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualBooleanChoiceButton(
+    choice: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val borderColor = if (isSelected) colors.primary else colors.outlineVariant
+    val containerColor = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surface
+    val contentColor = if (isSelected) colors.primary else colors.onSurface
+    val labelRes = if (choice) R.string.conflict_dialog_manual_yes else R.string.conflict_dialog_manual_no
+    SdoOutlinedButton(
+        onClick = onClick,
+        modifier = modifier.testTag("conflict_manual_$choice"),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = containerColor, contentColor = contentColor),
+    ) {
+        Text(stringResource(labelRes))
+    }
+}
+
+@Composable
+private fun ManualFieldConflictInputs(
+    editor: ManualConflictValue,
+    values: List<String>,
+    onValuesChange: (List<String>) -> Unit,
+) {
+    val labels = if (editor.kind == ManualConflictValue.Kind.RESOURCE) {
+        listOf(
+            R.string.conflict_dialog_manual_current,
+            R.string.conflict_dialog_manual_maximum,
+            R.string.conflict_dialog_manual_adjustment,
+        )
+    } else {
+        listOf(R.string.conflict_dialog_manual_value)
+    }
+    labels.forEachIndexed { index, label ->
+        SdoField(
+            label = stringResource(label),
+            value = values[index],
+            onValueChange = { next -> onValuesChange(values.toMutableList().apply { set(index, next) }) },
+            modifier = Modifier.fillMaxWidth().testTag("conflict_manual_value_$index"),
+            multiline = editor.kind == ManualConflictValue.Kind.TEXT,
+            keyboardOptions = KeyboardOptions(keyboardType = manualConflictKeyboardType(editor.kind, index)),
+        )
+    }
+}
+
+private fun manualConflictKeyboardType(kind: ManualConflictValue.Kind, index: Int): KeyboardType = when {
+    kind == ManualConflictValue.Kind.RESOURCE && index == 2 -> KeyboardType.Text
+    kind == ManualConflictValue.Kind.INTEGER || kind == ManualConflictValue.Kind.RESOURCE -> KeyboardType.Number
+    kind == ManualConflictValue.Kind.DECIMAL -> KeyboardType.Decimal
+    else -> KeyboardType.Text
+}
+
+@Composable
 fun AccessDeniedDraftDialog(
     intent: SheetIntent,
-    characterName: String = "",
     onRetry: () -> Unit,
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
+    characterName: String = "",
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,

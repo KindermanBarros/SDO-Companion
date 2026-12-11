@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +65,7 @@ import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoPreferences
 import com.kinderman.sdo.ui.SdoResponsiveGrid
 import com.kinderman.sdo.ui.SdoScreenMasthead
+import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SdoTheme
 import com.kinderman.sdo.ui.SdoThemeVariant
 import com.kinderman.sdo.ui.SectionHeader
@@ -190,6 +192,7 @@ fun LibraryScreen(
     campaignLibrary: List<CampaignLibraryEntry>,
     audit: List<SessionOperation>,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     session: UserSession? = null,
     memberships: List<CampaignMember> = emptyList(),
     loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
@@ -214,75 +217,21 @@ fun LibraryScreen(
     val query = search.trim()
 
     val filteredCampaignEntries = remember(campaignLibrary, activeCampaignId, kindFilter, query, scopeFilter) {
-        if (scopeFilter == LibraryScopeFilter.BASE || scopeFilter == LibraryScopeFilter.SESSION) {
-            emptyMap()
-        } else {
-            campaignLibrary.filter { entry ->
-                !entry.archived &&
-                    (activeCampaignId.isBlank() || normalizeCampaignId(entry.campaignId) == activeCampaignId) &&
-                    kindFilter.matchesCampaignEntry(entry.kind) &&
-                    (query.isBlank() || listOf(entry.name, entry.summary, entry.payload, entry.kind.name)
-                        .any { it.contains(query, ignoreCase = true) })
-            }.groupBy { normalizeCampaignId(it.campaignId) }
-        }
+        filterCampaignEntries(campaignLibrary, activeCampaignId, kindFilter, query, scopeFilter)
     }
-
     val filteredSessionAdditions = remember(audit, activeCampaignId, kindFilter, query, scopeFilter, characterById) {
-        if (scopeFilter == LibraryScopeFilter.BASE || scopeFilter == LibraryScopeFilter.CAMPAIGN) {
-            emptyList()
-        } else {
-            audit.asSequence()
-                .filter { it.type in sessionAdditionTypes }
-                .filter { activeCampaignId.isBlank() || normalizeCampaignId(it.campaignId) == activeCampaignId }
-                .filter { kindFilter.matchesSessionOp(it.type) }
-                .filter { op ->
-                    if (query.isBlank()) true
-                    else {
-                        val charName = characterById[op.characterId]?.name.orEmpty()
-                        listOf(op.target, op.newValue, op.reason, charName, op.type.displayLabel())
-                            .any { it.contains(query, ignoreCase = true) }
-                    }
-                }
-                .sortedByDescending { it.createdAt }
-                .toList()
-        }
+        filterSessionAdditions(audit, activeCampaignId, kindFilter, query, scopeFilter, characterById)
     }
-
     val filteredBaseEntries = remember(catalog, kindFilter, query, scopeFilter) {
-        if (scopeFilter == LibraryScopeFilter.CAMPAIGN || scopeFilter == LibraryScopeFilter.SESSION) {
-            emptyList()
-        } else {
-            (catalog + racialReferences()).filter { entry ->
-                kindFilter.matchesCatalog(entry.kind) &&
-                    (query.isBlank() || listOf(entry.name, entry.group, entry.summary, entry.mechanicalEffect)
-                        .plus(entry.keywords)
-                        .any { it.contains(query, ignoreCase = true) })
-            }
-        }
+        filterBaseEntries(catalog, kindFilter, query, scopeFilter)
     }
-
     val ruleQuery = ruleSearch.trim()
     val filteredRules = remember(handbookRules, ruleQuery, ruleCategory, ruleKeyword) {
-        handbookRules.filter { topic ->
-            val keywords = topic.effectiveKeywords()
-            (ruleCategory == "Todas" || topic.category == ruleCategory) &&
-                (ruleKeyword == "Todas" || keywords.any { it.equals(ruleKeyword, ignoreCase = true) }) &&
-                (ruleQuery.isBlank() ||
-                    listOf(topic.title, topic.chapter, topic.part, topic.category, topic.summary)
-                        .asSequence()
-                        .plus(keywords)
-                        .plus(topic.formulas)
-                        .plus(topic.scales)
-                        .plus(topic.examples)
-                        .plus(topic.blocks.flatMap { listOf(it.heading) + it.paragraphs + it.bullets })
-                        .any { it.contains(ruleQuery, ignoreCase = true) })
-        }
+        filterHandbookRules(handbookRules, ruleQuery, ruleCategory, ruleKeyword)
     }
 
-    HudBackground {
-        Scaffold(
-            containerColor = Color.Transparent,
-        ) { padding ->
+    HudBackground(modifier = modifier) {
+        Scaffold(containerColor = Color.Transparent) { padding ->
             LazyColumn(
                 modifier = Modifier.padding(padding).fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -297,309 +246,546 @@ fun LibraryScreen(
                 }
 
                 item(key = "section-selector") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LibraryTab.entries.forEach { tab ->
-                            SdoFilterChip(
-                                label = tab.label,
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                    LibraryTabSelector(activeTab = activeTab, onSelectTab = { activeTab = it })
                 }
 
                 if (activeTab == LibraryTab.COMPENDIUM) {
-                item(key = "filters") {
-                    val total = filteredCampaignEntries.values.sumOf { it.size } +
-                        filteredSessionAdditions.size +
-                        filteredBaseEntries.size
-                    TechPanel(accent = MaterialTheme.colorScheme.primary) {
-                        HudTextField(
-                            label = "Buscar na biblioteca",
-                            value = search,
-                            placeholder = "Nome, efeito ou campanha",
-                            onValue = { search = it },
-                        )
-                        SdoCompactFilterBar(
-                            activeFilters = buildList {
-                                if (scopeFilter != LibraryScopeFilter.ALL) add(scopeFilter.label)
-                                if (kindFilter != LibraryKindFilter.ALL) add(kindFilter.label)
-                                campaignById[activeCampaignId]?.name?.let(::add)
-                            },
-                            onClear = {
-                                scopeFilter = LibraryScopeFilter.ALL
-                                kindFilter = LibraryKindFilter.ALL
-                                selectedCampaignId = ""
-                            },
-                            modifier = Modifier.testTag("library_filter_trigger"),
-                        ) {
-                            SdoResponsiveGrid(LibraryScopeFilter.entries, minItemWidth = 112.dp) { option, modifier ->
-                                SdoFilterChip(option.label, scopeFilter == option, { scopeFilter = option }, modifier)
-                            }
-                            if (campaigns.isNotEmpty()) {
-                                ChoiceField(
-                                    label = "Campanha",
-                                    value = activeCampaignId,
-                                    options = campaignOptions,
-                                    enabled = true,
-                                    display = { campaignById[it]?.name ?: "Todas as campanhas" },
-                                ) { selectedCampaignId = it }
-                            }
-                            SdoResponsiveGrid(LibraryKindFilter.entries, minItemWidth = 116.dp) { option, modifier ->
-                                SdoFilterChip(option.label, kindFilter == option, { kindFilter = option }, modifier)
-                            }
-                        }
-                        SdoMetadataText("$total REGISTROS")
-                    }
-                }
-
-                if (filteredSessionAdditions.isNotEmpty()) {
-                    item(key = "session-header") {
-                        SectionHeader("02", "Adições em sessão pelo Mestre")
-                    }
-                    items(filteredSessionAdditions, key = { "session:${it.id}" }) { op ->
-                        val campaignName = campaignById[normalizeCampaignId(op.campaignId)]?.name
-                        val charName = characterById[op.characterId]?.name
-                        TechPanel(accent = MaterialTheme.colorScheme.tertiary) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                TelemetryTag(op.type.displayLabel(), MaterialTheme.colorScheme.tertiary)
-                                if (!campaignName.isNullOrBlank()) {
-                                    TelemetryTag(campaignName.uppercase(), MaterialTheme.colorScheme.secondary)
-                                }
-                            }
-                            SdoCardTitle(
-                                text = listOfNotNull(charName?.uppercase(), op.target.takeIf(String::isNotBlank))
-                                    .joinToString(" // ")
-                                    .ifBlank { op.type.displayLabel() },
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (op.newValue.isNotBlank()) {
-                                Text(
-                                    text = op.newValue,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            if (op.reason.isNotBlank()) {
-                                Text(
-                                    text = op.reason,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            SdoMetadataText(
-                                text = formatLibraryTime(op.createdAt),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (filteredCampaignEntries.isNotEmpty()) {
-                    item(key = "campaign-header") {
-                        SectionHeader("03", "Modelos por campanha")
-                    }
-                    filteredCampaignEntries.forEach { (cid, entries) ->
-                        val campaignName = campaignById[cid]?.name ?: "Campanha"
-                        item(key = "campaign-group:$cid") {
-                            SdoMetadataText(
-                                "CAMPANHA // ${campaignName.uppercase()} (${entries.size})",
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                        items(entries, key = { "camp:${it.id}" }) { entry ->
-                            TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    TelemetryTag(entry.kind.displayLabel(), MaterialTheme.colorScheme.secondary)
-                                    TelemetryTag("V.${entry.version}")
-                                }
-                                SdoCardTitle(entry.name, color = MaterialTheme.colorScheme.primary)
-                                if (entry.summary.isNotBlank()) {
-                                    Text(
-                                        text = entry.summary,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (entry.payload.isNotBlank()) {
-                                    SdoInsetCard(contentPadding = 10.dp) {
-                                        Text(
-                                            text = entry.payload,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (filteredBaseEntries.isNotEmpty()) {
-                    item(key = "base-header") {
-                        SectionHeader("04", "Conhecimento base local")
-                    }
-                    items(filteredBaseEntries, key = { "base:${it.id}" }) { entry ->
-                        TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                TelemetryTag(entry.kind.displayLabel(), MaterialTheme.colorScheme.primary)
-                                TelemetryTag("BASE LOCAL", MaterialTheme.colorScheme.secondary)
-                                TelemetryTag("V.${entry.version}")
-                            }
-                            SdoCardTitle(entry.name, color = MaterialTheme.colorScheme.onSurface)
-                            if (entry.group.isNotBlank()) {
-                                Text(entry.group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (entry.summary.isNotBlank()) {
-                                Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (entry.kind == CatalogKind.DEITY) {
-                                DeityDetailButton(onClick = { deityId = entry.id })
-                            } else {
-                                CompendiumDetails(entry)
-                            }
-                        }
-                    }
-                }
-
-                if (filteredCampaignEntries.isEmpty() && filteredSessionAdditions.isEmpty() && filteredBaseEntries.isEmpty()) {
-                    item(key = "empty") {
-                        SdoInsetCard(contentPadding = 16.dp) {
-                            Text(
-                                "Nenhum registro encontrado para os filtros selecionados.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                    compendiumItems(
+                        campaigns = campaigns,
+                        campaignOptions = campaignOptions,
+                        campaignById = campaignById,
+                        characterById = characterById,
+                        activeCampaignId = activeCampaignId,
+                        search = search,
+                        scopeFilter = scopeFilter,
+                        kindFilter = kindFilter,
+                        filteredCampaignEntries = filteredCampaignEntries,
+                        filteredSessionAdditions = filteredSessionAdditions,
+                        filteredBaseEntries = filteredBaseEntries,
+                        onSearchChange = { search = it },
+                        onScopeChange = { scopeFilter = it },
+                        onKindChange = { kindFilter = it },
+                        onCampaignChange = { selectedCampaignId = it },
+                        onClearFilters = {
+                            scopeFilter = LibraryScopeFilter.ALL
+                            kindFilter = LibraryKindFilter.ALL
+                            selectedCampaignId = ""
+                        },
+                        onOpenDeity = { deityId = it },
+                    )
                 } else {
-                    item(key = "rules-filters") {
-                        TechPanel(accent = MaterialTheme.colorScheme.primary) {
-                            SectionHeader("01", "Livro do Jogador • Regras")
-                            HudTextField(
-                                label = "Buscar regra ou keyword",
-                                value = ruleSearch,
-                                placeholder = "Ex.: combate, deidades, pilares, trauma, runas",
-                                onValue = { ruleSearch = it },
-                            )
-                            SdoCompactFilterBar(
-                                activeFilters = listOf(ruleKeyword, ruleCategory).filterNot { it == "Todas" },
-                                onClear = {
-                                    ruleKeyword = "Todas"
-                                    ruleCategory = "Todas"
-                                },
-                            ) {
-                                SdoMetadataText("KEYWORDS", color = MaterialTheme.colorScheme.primary)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    GameRulesGuide.featuredKeywords.forEach { keyword ->
-                                        SdoFilterChip(
-                                            label = keyword,
-                                            selected = ruleKeyword == keyword,
-                                            onClick = { ruleKeyword = if (ruleKeyword == keyword) "Todas" else keyword },
-                                        )
-                                    }
-                                }
-                                SdoMetadataText("TEMA", color = MaterialTheme.colorScheme.secondary)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    GameRulesGuide.categories.forEach { category ->
-                                        SdoFilterChip(
-                                            label = category,
-                                            selected = ruleCategory == category,
-                                            onClick = { ruleCategory = if (ruleCategory == category) "Todas" else category },
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SdoMetadataText(
-                                    "${filteredRules.size} regras encontradas",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (ruleQuery.isNotBlank() || ruleCategory != "Todas" || ruleKeyword != "Todas") {
-                                    com.kinderman.sdo.ui.SdoTextButton(
-                                        onClick = {
-                                            ruleSearch = ""
-                                            ruleCategory = "Todas"
-                                            ruleKeyword = "Todas"
-                                        },
-                                    ) { Text("LIMPAR FILTROS") }
-                                }
-                            }
-                        }
-                    }
-
-                    if (filteredRules.isEmpty()) {
-                        item(key = "rules-empty") {
-                            SdoInsetCard(contentPadding = 16.dp, verticalSpacing = 8.dp) {
-                                Text(
-                                    "Nenhuma regra encontrada para os filtros selecionados.",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                com.kinderman.sdo.ui.SdoTextButton(
-                                    onClick = {
-                                        ruleSearch = ""
-                                        ruleCategory = "Todas"
-                                        ruleKeyword = "Todas"
-                                    },
-                                ) { Text("LIMPAR FILTROS") }
-                            }
-                        }
-                    } else {
-                        items(filteredRules, key = { "rule:${it.id}" }) { topic ->
-                            GameRuleCard(
-                                topic = topic,
-                                forceExpanded = ruleQuery.isNotBlank(),
-                                activeKeyword = ruleKeyword,
-                                onSelectKeyword = { selected ->
-                                    ruleKeyword = if (ruleKeyword == selected) "Todas" else selected
-                                },
-                            )
-                        }
-                    }
+                    handbookRuleItems(
+                        ruleSearch = ruleSearch,
+                        ruleQuery = ruleQuery,
+                        ruleCategory = ruleCategory,
+                        ruleKeyword = ruleKeyword,
+                        filteredRules = filteredRules,
+                        onRuleSearchChange = { ruleSearch = it },
+                        onRuleCategoryChange = { ruleCategory = it },
+                        onRuleKeywordChange = { ruleKeyword = it },
+                        onClearRuleFilters = {
+                            ruleSearch = ""
+                            ruleCategory = "Todas"
+                            ruleKeyword = "Todas"
+                        },
+                    )
                 }
             }
         }
     }
     deityId?.let { id ->
+        val activeMemberCampaignIds = memberships
+            .filter { it.isActive && it.userId == session?.uid }
+            .mapTo(mutableSetOf()) { it.campaignId }
         val campaignContext = DeityAccessPolicy.resolveLibraryCampaignContext(
             session,
             activeCampaignId,
             campaigns,
-            memberships.filter { it.isActive && it.userId == session?.uid }
-                .mapTo(mutableSetOf()) { it.campaignId },
+            activeMemberCampaignIds,
         )
         val canShowGm = DeityAccessPolicy.canReadGmContent(session, campaignContext, campaignById)
         DeityDetailDialog(id, campaignContext, session, canShowGm, loadDeityDetail) { deityId = null }
+    }
+}
+
+private fun filterCampaignEntries(
+    campaignLibrary: List<CampaignLibraryEntry>,
+    activeCampaignId: String,
+    kindFilter: LibraryKindFilter,
+    query: String,
+    scopeFilter: LibraryScopeFilter,
+): Map<String, List<CampaignLibraryEntry>> {
+    if (scopeFilter == LibraryScopeFilter.BASE || scopeFilter == LibraryScopeFilter.SESSION) return emptyMap()
+    return campaignLibrary.filter { entry ->
+        !entry.archived &&
+            (activeCampaignId.isBlank() || normalizeCampaignId(entry.campaignId) == activeCampaignId) &&
+            kindFilter.matchesCampaignEntry(entry.kind) &&
+            (query.isBlank() || listOf(entry.name, entry.summary, entry.payload, entry.kind.name)
+                .any { it.contains(query, ignoreCase = true) })
+    }.groupBy { normalizeCampaignId(it.campaignId) }
+}
+
+private fun filterSessionAdditions(
+    audit: List<SessionOperation>,
+    activeCampaignId: String,
+    kindFilter: LibraryKindFilter,
+    query: String,
+    scopeFilter: LibraryScopeFilter,
+    characterById: Map<String, Character>,
+): List<SessionOperation> {
+    if (scopeFilter == LibraryScopeFilter.BASE || scopeFilter == LibraryScopeFilter.CAMPAIGN) return emptyList()
+    return audit.asSequence()
+        .filter { it.type in sessionAdditionTypes }
+        .filter { activeCampaignId.isBlank() || normalizeCampaignId(it.campaignId) == activeCampaignId }
+        .filter { kindFilter.matchesSessionOp(it.type) }
+        .filter { op ->
+            query.isBlank() || listOf(
+                op.target,
+                op.newValue,
+                op.reason,
+                characterById[op.characterId]?.name.orEmpty(),
+                op.type.displayLabel(),
+            ).any { it.contains(query, ignoreCase = true) }
+        }
+        .sortedByDescending { it.createdAt }
+        .toList()
+}
+
+private fun filterBaseEntries(
+    catalog: List<CatalogEntry>,
+    kindFilter: LibraryKindFilter,
+    query: String,
+    scopeFilter: LibraryScopeFilter,
+): List<CatalogEntry> {
+    if (scopeFilter == LibraryScopeFilter.CAMPAIGN || scopeFilter == LibraryScopeFilter.SESSION) return emptyList()
+    return (catalog + racialReferences()).filter { entry ->
+        kindFilter.matchesCatalog(entry.kind) &&
+            (query.isBlank() || listOf(entry.name, entry.group, entry.summary, entry.mechanicalEffect)
+                .plus(entry.keywords)
+                .any { it.contains(query, ignoreCase = true) })
+    }
+}
+
+private fun filterHandbookRules(
+    handbookRules: List<GameRuleTopic>,
+    ruleQuery: String,
+    ruleCategory: String,
+    ruleKeyword: String,
+): List<GameRuleTopic> = handbookRules.filter { topic ->
+    val keywords = topic.effectiveKeywords()
+    val matchesCategory = ruleCategory == "Todas" || topic.category == ruleCategory
+    val matchesKeyword = ruleKeyword == "Todas" || keywords.any { it.equals(ruleKeyword, ignoreCase = true) }
+    matchesCategory && matchesKeyword && (ruleQuery.isBlank() || topicMatchesQuery(topic, keywords, ruleQuery))
+}
+
+private fun topicMatchesQuery(
+    topic: GameRuleTopic,
+    keywords: List<String>,
+    query: String,
+): Boolean = listOf(topic.title, topic.chapter, topic.part, topic.category, topic.summary)
+    .asSequence()
+    .plus(keywords)
+    .plus(topic.formulas)
+    .plus(topic.scales)
+    .plus(topic.examples)
+    .plus(topic.blocks.flatMap { listOf(it.heading) + it.paragraphs + it.bullets })
+    .any { it.contains(query, ignoreCase = true) }
+
+@Composable
+private fun LibraryTabSelector(
+    activeTab: LibraryTab,
+    onSelectTab: (LibraryTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LibraryTab.entries.forEach { tab ->
+            SdoFilterChip(
+                label = tab.label,
+                selected = activeTab == tab,
+                onClick = { onSelectTab(tab) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.compendiumItems(
+    campaigns: List<Campaign>,
+    campaignOptions: List<String>,
+    campaignById: Map<String, Campaign>,
+    characterById: Map<String, Character>,
+    activeCampaignId: String,
+    search: String,
+    scopeFilter: LibraryScopeFilter,
+    kindFilter: LibraryKindFilter,
+    filteredCampaignEntries: Map<String, List<CampaignLibraryEntry>>,
+    filteredSessionAdditions: List<SessionOperation>,
+    filteredBaseEntries: List<CatalogEntry>,
+    onSearchChange: (String) -> Unit,
+    onScopeChange: (LibraryScopeFilter) -> Unit,
+    onKindChange: (LibraryKindFilter) -> Unit,
+    onCampaignChange: (String) -> Unit,
+    onClearFilters: () -> Unit,
+    onOpenDeity: (String) -> Unit,
+) {
+    item(key = "filters") {
+        val total = filteredCampaignEntries.values.sumOf { it.size } +
+            filteredSessionAdditions.size +
+            filteredBaseEntries.size
+        CompendiumFilterPanel(
+            campaigns = campaigns,
+            campaignOptions = campaignOptions,
+            campaignById = campaignById,
+            activeCampaignId = activeCampaignId,
+            search = search,
+            scopeFilter = scopeFilter,
+            kindFilter = kindFilter,
+            totalCount = total,
+            onSearchChange = onSearchChange,
+            onScopeChange = onScopeChange,
+            onKindChange = onKindChange,
+            onCampaignChange = onCampaignChange,
+            onClearFilters = onClearFilters,
+        )
+    }
+
+    if (filteredSessionAdditions.isNotEmpty()) {
+        item(key = "session-header") { SectionHeader("02", "Adições em sessão pelo Mestre") }
+        items(filteredSessionAdditions, key = { "session:${it.id}" }) { op ->
+            SessionAdditionCard(
+                op = op,
+                campaignName = campaignById[normalizeCampaignId(op.campaignId)]?.name,
+                charName = characterById[op.characterId]?.name,
+            )
+        }
+    }
+
+    if (filteredCampaignEntries.isNotEmpty()) {
+        campaignEntryItems(filteredCampaignEntries, campaignById)
+    }
+
+    if (filteredBaseEntries.isNotEmpty()) {
+        item(key = "base-header") { SectionHeader("04", "Conhecimento base local") }
+        items(filteredBaseEntries, key = { "base:${it.id}" }) { entry ->
+            BaseCatalogEntryCard(entry = entry, onOpenDeity = onOpenDeity)
+        }
+    }
+
+    if (filteredCampaignEntries.isEmpty() && filteredSessionAdditions.isEmpty() && filteredBaseEntries.isEmpty()) {
+        item(key = "empty") {
+            SdoInsetCard(contentPadding = 16.dp) {
+                Text(
+                    "Nenhum registro encontrado para os filtros selecionados.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.campaignEntryItems(
+    filteredCampaignEntries: Map<String, List<CampaignLibraryEntry>>,
+    campaignById: Map<String, Campaign>,
+) {
+    item(key = "campaign-header") { SectionHeader("03", "Modelos por campanha") }
+    filteredCampaignEntries.forEach { (cid, entries) ->
+        val campaignName = campaignById[cid]?.name ?: "Campanha"
+        item(key = "campaign-group:$cid") {
+            SdoMetadataText(
+                "CAMPANHA // ${campaignName.uppercase()} (${entries.size})",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        items(entries, key = { "camp:${it.id}" }) { entry ->
+            CampaignLibraryEntryCard(entry = entry)
+        }
+    }
+}
+
+@Composable
+private fun CompendiumFilterPanel(
+    campaigns: List<Campaign>,
+    campaignOptions: List<String>,
+    campaignById: Map<String, Campaign>,
+    activeCampaignId: String,
+    search: String,
+    scopeFilter: LibraryScopeFilter,
+    kindFilter: LibraryKindFilter,
+    totalCount: Int,
+    onSearchChange: (String) -> Unit,
+    onScopeChange: (LibraryScopeFilter) -> Unit,
+    onKindChange: (LibraryKindFilter) -> Unit,
+    onCampaignChange: (String) -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+        HudTextField(
+            label = "Buscar na biblioteca",
+            value = search,
+            placeholder = "Nome, efeito ou campanha",
+            onValue = onSearchChange,
+        )
+        SdoCompactFilterBar(
+            activeFilters = buildList {
+                if (scopeFilter != LibraryScopeFilter.ALL) add(scopeFilter.label)
+                if (kindFilter != LibraryKindFilter.ALL) add(kindFilter.label)
+                campaignById[activeCampaignId]?.name?.let(::add)
+            },
+            onClear = onClearFilters,
+            modifier = Modifier.testTag("library_filter_trigger"),
+        ) {
+            SdoResponsiveGrid(LibraryScopeFilter.entries, minItemWidth = 112.dp) { option, modifier ->
+                SdoFilterChip(option.label, scopeFilter == option, { onScopeChange(option) }, modifier)
+            }
+            if (campaigns.isNotEmpty()) {
+                ChoiceField(
+                    label = "Campanha",
+                    value = activeCampaignId,
+                    options = campaignOptions,
+                    enabled = true,
+                    display = { campaignById[it]?.name ?: "Todas as campanhas" },
+                    onValue = onCampaignChange,
+                )
+            }
+            SdoResponsiveGrid(LibraryKindFilter.entries, minItemWidth = 116.dp) { option, modifier ->
+                SdoFilterChip(option.label, kindFilter == option, { onKindChange(option) }, modifier)
+            }
+        }
+        SdoMetadataText("$totalCount REGISTROS")
+    }
+}
+
+@Composable
+private fun SessionAdditionCard(
+    op: SessionOperation,
+    campaignName: String?,
+    charName: String?,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.tertiary) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag(op.type.displayLabel(), MaterialTheme.colorScheme.tertiary)
+            if (!campaignName.isNullOrBlank()) {
+                TelemetryTag(campaignName.uppercase(), MaterialTheme.colorScheme.secondary)
+            }
+        }
+        SdoCardTitle(
+            text = listOfNotNull(charName?.uppercase(), op.target.takeIf(String::isNotBlank))
+                .joinToString(" // ")
+                .ifBlank { op.type.displayLabel() },
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (op.newValue.isNotBlank()) {
+            Text(
+                text = op.newValue,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (op.reason.isNotBlank()) {
+            Text(
+                text = op.reason,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        SdoMetadataText(
+            text = formatLibraryTime(op.createdAt),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CampaignLibraryEntryCard(entry: CampaignLibraryEntry) {
+    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TelemetryTag(entry.kind.displayLabel(), MaterialTheme.colorScheme.secondary)
+            TelemetryTag("V.${entry.version}")
+        }
+        SdoCardTitle(entry.name, color = MaterialTheme.colorScheme.primary)
+        if (entry.summary.isNotBlank()) {
+            Text(
+                text = entry.summary,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (entry.payload.isNotBlank()) {
+            SdoInsetCard(contentPadding = 10.dp) {
+                Text(
+                    text = entry.payload,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BaseCatalogEntryCard(
+    entry: CatalogEntry,
+    onOpenDeity: (String) -> Unit,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag(entry.kind.displayLabel(), MaterialTheme.colorScheme.primary)
+            TelemetryTag("BASE LOCAL", MaterialTheme.colorScheme.secondary)
+            TelemetryTag("V.${entry.version}")
+        }
+        SdoCardTitle(entry.name, color = MaterialTheme.colorScheme.onSurface)
+        if (entry.group.isNotBlank()) {
+            Text(entry.group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (entry.summary.isNotBlank()) {
+            Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        if (entry.kind == CatalogKind.DEITY) {
+            DeityDetailButton(onClick = { onOpenDeity(entry.id) })
+        } else {
+            CompendiumDetails(entry)
+        }
+    }
+}
+
+private fun LazyListScope.handbookRuleItems(
+    ruleSearch: String,
+    ruleQuery: String,
+    ruleCategory: String,
+    ruleKeyword: String,
+    filteredRules: List<GameRuleTopic>,
+    onRuleSearchChange: (String) -> Unit,
+    onRuleCategoryChange: (String) -> Unit,
+    onRuleKeywordChange: (String) -> Unit,
+    onClearRuleFilters: () -> Unit,
+) {
+    item(key = "rules-filters") {
+        RulesFilterPanel(
+            ruleSearch = ruleSearch,
+            ruleQuery = ruleQuery,
+            ruleCategory = ruleCategory,
+            ruleKeyword = ruleKeyword,
+            resultCount = filteredRules.size,
+            onRuleSearchChange = onRuleSearchChange,
+            onRuleCategoryChange = onRuleCategoryChange,
+            onRuleKeywordChange = onRuleKeywordChange,
+            onClearRuleFilters = onClearRuleFilters,
+        )
+    }
+
+    if (filteredRules.isEmpty()) {
+        item(key = "rules-empty") {
+            SdoInsetCard(contentPadding = 16.dp, verticalSpacing = 8.dp) {
+                Text(
+                    "Nenhuma regra encontrada para os filtros selecionados.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SdoTextButton(onClick = onClearRuleFilters) { Text("LIMPAR FILTROS") }
+            }
+        }
+    } else {
+        items(filteredRules, key = { "rule:${it.id}" }) { topic ->
+            GameRuleCard(
+                topic = topic,
+                forceExpanded = ruleQuery.isNotBlank(),
+                activeKeyword = ruleKeyword,
+                onSelectKeyword = { selected ->
+                    onRuleKeywordChange(if (ruleKeyword == selected) "Todas" else selected)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RulesFilterPanel(
+    ruleSearch: String,
+    ruleQuery: String,
+    ruleCategory: String,
+    ruleKeyword: String,
+    resultCount: Int,
+    onRuleSearchChange: (String) -> Unit,
+    onRuleCategoryChange: (String) -> Unit,
+    onRuleKeywordChange: (String) -> Unit,
+    onClearRuleFilters: () -> Unit,
+) {
+    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+        SectionHeader("01", "Livro do Jogador • Regras")
+        HudTextField(
+            label = "Buscar regra ou keyword",
+            value = ruleSearch,
+            placeholder = "Ex.: combate, deidades, pilares, trauma, runas",
+            onValue = onRuleSearchChange,
+        )
+        SdoCompactFilterBar(
+            activeFilters = listOf(ruleKeyword, ruleCategory).filterNot { it == "Todas" },
+            onClear = {
+                onRuleKeywordChange("Todas")
+                onRuleCategoryChange("Todas")
+            },
+        ) {
+            SdoMetadataText("KEYWORDS", color = MaterialTheme.colorScheme.primary)
+            RuleFilterChipStrip(
+                options = GameRulesGuide.featuredKeywords,
+                selected = ruleKeyword,
+                onToggle = { onRuleKeywordChange(if (ruleKeyword == it) "Todas" else it) },
+            )
+            SdoMetadataText("TEMA", color = MaterialTheme.colorScheme.secondary)
+            RuleFilterChipStrip(
+                options = GameRulesGuide.categories,
+                selected = ruleCategory,
+                onToggle = { onRuleCategoryChange(if (ruleCategory == it) "Todas" else it) },
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoMetadataText(
+                "$resultCount regras encontradas",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (ruleQuery.isNotBlank() || ruleCategory != "Todas" || ruleKeyword != "Todas") {
+                SdoTextButton(onClick = onClearRuleFilters) { Text("LIMPAR FILTROS") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleFilterChipStrip(
+    options: List<String>,
+    selected: String,
+    onToggle: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { option ->
+            SdoFilterChip(
+                label = option,
+                selected = selected == option,
+                onClick = { onToggle(option) },
+            )
+        }
     }
 }
 
@@ -614,30 +800,13 @@ private fun GameRuleCard(
     val isExpanded = forceExpanded || expanded
     val keywords = remember(topic) { topic.effectiveKeywords() }
 
-    TechPanel(
-        accent = MaterialTheme.colorScheme.primary,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SdoMetadataText(
-                    text = "${topic.category.uppercase()} // ${topic.chapter.uppercase()}",
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                SdoCardTitle(topic.title, color = MaterialTheme.colorScheme.onSurface)
-            }
-            SdoIconButton(onClick = { expanded = !expanded }, enabled = !forceExpanded) {
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (isExpanded) "Recolher regra" else "Expandir regra",
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+        GameRuleHeader(
+            topic = topic,
+            isExpanded = isExpanded,
+            forceExpanded = forceExpanded,
+            onToggleExpand = { expanded = !expanded },
+        )
 
         if (keywords.isNotEmpty()) {
             FlowRow(
@@ -652,102 +821,145 @@ private fun GameRuleCard(
             }
         }
 
-        val preview = topic.summary.ifBlank {
-            topic.formulas.firstOrNull() ?: topic.scales.firstOrNull().orEmpty()
-        }
         if (!isExpanded) {
-            if (preview.isNotBlank()) {
+            GameRuleCollapsedSummary(topic = topic)
+        } else {
+            GameRuleExpandedContent(topic = topic)
+        }
+    }
+}
+
+@Composable
+private fun GameRuleHeader(
+    topic: GameRuleTopic,
+    isExpanded: Boolean,
+    forceExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SdoMetadataText(
+                text = "${topic.category.uppercase()} // ${topic.chapter.uppercase()}",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            SdoCardTitle(topic.title, color = MaterialTheme.colorScheme.onSurface)
+        }
+        SdoIconButton(onClick = onToggleExpand, enabled = !forceExpanded) {
+            Icon(
+                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (isExpanded) "Recolher regra" else "Expandir regra",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameRuleCollapsedSummary(topic: GameRuleTopic) {
+    val preview = topic.summary.ifBlank {
+        topic.formulas.firstOrNull() ?: topic.scales.firstOrNull().orEmpty()
+    }
+    if (preview.isNotBlank()) {
+        Text(
+            text = preview,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+        )
+    }
+    val detailCount = topic.blocks.sumOf { it.paragraphs.size + it.bullets.size } +
+        topic.formulas.size + topic.scales.size + topic.examples.size
+    SdoMetadataText(
+        text = "TOQUE PARA LER A REGRA COMPLETA ($detailCount ITENS)",
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+@Composable
+private fun GameRuleExpandedContent(topic: GameRuleTopic) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    if (topic.formulas.isNotEmpty()) {
+        SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
+            SdoMetadataText("FÓRMULA / REGRA-CHAVE", color = MaterialTheme.colorScheme.primary)
+            topic.formulas.forEach { formula ->
                 Text(
-                    text = preview,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = formula,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 21.sp),
+                )
+            }
+        }
+    }
+    topic.blocks.forEach { block -> GameRuleBlockSection(block = block) }
+    if (topic.scales.isNotEmpty()) {
+        SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
+            SdoMetadataText("ESCALA / REFERÊNCIA", color = MaterialTheme.colorScheme.secondary)
+            topic.scales.forEachIndexed { index, row ->
+                Text(
+                    text = row,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                )
+                if (index < topic.scales.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                }
+            }
+        }
+    }
+    if (topic.examples.isNotEmpty()) {
+        SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
+            SdoMetadataText("EXEMPLO PRÁTICO", color = MaterialTheme.colorScheme.primary)
+            topic.examples.forEach { example ->
+                Text(
+                    text = example,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                 )
             }
-            val detailCount = topic.blocks.sumOf { it.paragraphs.size + it.bullets.size } +
-                topic.formulas.size + topic.scales.size + topic.examples.size
+        }
+    }
+}
+
+@Composable
+private fun GameRuleBlockSection(block: RuleBlock) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (block.heading.isNotBlank()) {
             SdoMetadataText(
-                text = "TOQUE PARA LER A REGRA COMPLETA ($detailCount ITENS)",
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelSmall,
+                text = block.heading.uppercase(),
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelLarge,
             )
-        } else {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (topic.formulas.isNotEmpty()) {
-                SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
-                    SdoMetadataText("FÓRMULA / REGRA-CHAVE", color = MaterialTheme.colorScheme.primary)
-                    topic.formulas.forEach { formula ->
+        }
+        block.paragraphs.forEach { paragraph ->
+            Text(
+                text = paragraph,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+            )
+        }
+        if (block.bullets.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                block.bullets.forEach { bullet ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
                         Text(
-                            text = formula,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleSmall.copy(lineHeight = 21.sp),
+                            text = "▸",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                    }
-                }
-            }
-            topic.blocks.forEach { block ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (block.heading.isNotBlank()) {
-                        SdoMetadataText(
-                            text = block.heading.uppercase(),
-                            color = MaterialTheme.colorScheme.secondary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    block.paragraphs.forEach { paragraph ->
                         Text(
-                            text = paragraph,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        )
-                    }
-                    if (block.bullets.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            block.bullets.forEach { bullet ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Text(
-                                        text = "▸",
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    Text(
-                                        text = bullet,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (topic.scales.isNotEmpty()) {
-                SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
-                    SdoMetadataText("ESCALA / REFERÊNCIA", color = MaterialTheme.colorScheme.secondary)
-                    topic.scales.forEachIndexed { index, row ->
-                        Text(
-                            text = row,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
-                        )
-                        if (index < topic.scales.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        }
-                    }
-                }
-            }
-            if (topic.examples.isNotEmpty()) {
-                SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
-                    SdoMetadataText("EXEMPLO PRÁTICO", color = MaterialTheme.colorScheme.primary)
-                    topic.examples.forEach { example ->
-                        Text(
-                            text = example,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                            text = bullet,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }

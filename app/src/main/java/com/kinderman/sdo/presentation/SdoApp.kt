@@ -1,61 +1,75 @@
 package com.kinderman.sdo.presentation
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kinderman.sdo.BuildConfig
 import com.kinderman.sdo.MainActivity
-import com.kinderman.sdo.core.ui.R
-import com.kinderman.sdo.SdoApplication
+import com.kinderman.sdo.domain.model.AchievementIcon
+import com.kinderman.sdo.domain.model.Campaign
+import com.kinderman.sdo.domain.model.CampaignAlertSettings
+import com.kinderman.sdo.domain.model.CampaignDelivery
+import com.kinderman.sdo.domain.model.CampaignInvite
+import com.kinderman.sdo.domain.model.CampaignInvitePreview
+import com.kinderman.sdo.domain.model.CampaignJournalEntry
+import com.kinderman.sdo.domain.model.CampaignLibraryEntry
+import com.kinderman.sdo.domain.model.CampaignMember
+import com.kinderman.sdo.domain.model.CatalogEntry
+import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.ConflictResolutionStatus
+import com.kinderman.sdo.domain.model.DeityDetailView
+import com.kinderman.sdo.domain.model.InventoryState
+import com.kinderman.sdo.domain.model.SessionOperation
+import com.kinderman.sdo.domain.model.SessionCommand
+import com.kinderman.sdo.domain.model.SheetConflictItem
+import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.SheetSyncStatus
+import com.kinderman.sdo.domain.model.UserProfile
+import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import com.kinderman.sdo.presentation.character.CharacterSheetScreen
 import com.kinderman.sdo.presentation.dashboard.DashboardScreen
 import com.kinderman.sdo.presentation.historian.HistorianDashboardScreen
 import com.kinderman.sdo.presentation.journal.JournalScreen
+import com.kinderman.sdo.presentation.journal.JournalUiState
 import com.kinderman.sdo.presentation.journal.JournalViewModel
+import com.kinderman.sdo.presentation.library.LibraryScreen
+import com.kinderman.sdo.presentation.library.LibraryUiState
+import com.kinderman.sdo.presentation.library.LibraryViewModel
 import com.kinderman.sdo.presentation.login.LoginScreen
 import com.kinderman.sdo.presentation.session.SessionModeScreen
 import com.kinderman.sdo.presentation.settings.SettingsScreen
@@ -66,25 +80,115 @@ import com.kinderman.sdo.ui.CyberLoadingScreen
 import com.kinderman.sdo.ui.LocalSdoUseNavigationRail
 import com.kinderman.sdo.ui.SdoContentDensity
 import com.kinderman.sdo.ui.SdoContentFrame
-import com.kinderman.sdo.ui.SdoMetadataText
+import com.kinderman.sdo.ui.SdoGlobalSyncStatusPill
 import com.kinderman.sdo.ui.SdoNavigationBar
 import com.kinderman.sdo.ui.SdoNavigationItem
 import com.kinderman.sdo.ui.SdoNavigationRail
 import com.kinderman.sdo.ui.SdoPreferences
-import com.kinderman.sdo.ui.SdoTextButton
 import kotlinx.coroutines.delay
 
 private enum class AppSurface { DASHBOARD, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, SETTINGS }
+
+private data class SdoNavigationState(
+    val surface: AppSurface,
+    val selectedId: String?,
+    val selectedJournalCampaignId: String?,
+    val backStack: List<String>,
+)
+
+private data class SdoShellData(
+    val session: UserSession,
+    val preferences: SdoPreferences,
+    val characters: List<Character>,
+    val campaigns: List<Campaign>,
+    val memberships: List<CampaignMember>,
+    val campaignInvites: List<CampaignInvite>,
+    val campaignMembers: List<CampaignMember>,
+    val owners: List<UserProfile>,
+    val loadState: CharacterLoadState,
+    val offlineReadOnly: Boolean,
+    val syncFailure: String?,
+    val sheetSyncStatus: SheetSyncStatus,
+    val offlineEditableIds: Set<String>,
+    val invitePreview: CampaignInvitePreview?,
+    val saveErrors: Map<String, String>,
+    val catalog: List<CatalogEntry>,
+    val deliveries: List<CampaignDelivery>,
+    val audit: List<SessionOperation>,
+    val campaignLibrary: List<CampaignLibraryEntry>,
+    val alertSettings: List<CampaignAlertSettings>,
+    val journalState: JournalUiState,
+    val libraryState: LibraryUiState,
+    val fieldPresence: Map<String, String>,
+    val isSyncingNow: Boolean,
+    val justUpdated: Boolean,
+    val hasAccessDeniedDraft: Boolean,
+)
+
+private data class SdoShellCallbacks(
+    val loadDeityDetail: suspend (String, String?) -> DeityDetailView?,
+    val onSync: () -> Unit,
+    val onPreferencesChange: (SdoPreferences) -> Unit,
+    val onNavigate: (AppSurface, String?, String?) -> Unit,
+    val onGoBack: () -> Unit,
+    val onReviewDeniedDraft: () -> Unit,
+    val onLogout: () -> Unit,
+    val onAdd: () -> Unit,
+    val onAddToCampaign: (Campaign, String) -> Unit,
+    val onLinkCharacter: (Character, Campaign) -> Unit,
+    val onUnlinkCharacter: (Character) -> Unit,
+    val onTransferOwner: (Character, UserProfile) -> Unit,
+    val onCreateCampaign: (String, String) -> Unit,
+    val onArchiveCampaign: (Campaign, Boolean) -> Unit,
+    val onDeleteCampaign: (Campaign) -> Unit,
+    val onLeaveCampaign: (Campaign) -> Unit,
+    val onPreviewInvite: (String) -> Unit,
+    val onAcceptInvite: (String, Character?, Boolean) -> Unit,
+    val onDismissInvitePreview: () -> Unit,
+    val onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
+    val onFieldFocus: (String, String?, Boolean) -> Unit,
+    val onCloseCharacter: (Character) -> Unit,
+    val onSave: (Character) -> Unit,
+    val onAutosave: (Character) -> Unit,
+    val onImportAchievementIcon: (Context, Uri, (AchievementIcon) -> Unit) -> Unit,
+    val onPlayerLock: (Character, Boolean) -> Unit,
+    val onHistorianLock: (Character, Boolean) -> Unit,
+    val onDeleteCharacter: (Character) -> Unit,
+    val onApplySessionCommand: (Character, SessionCommand) -> Unit,
+    val onChangeItemState: (Character, String, InventoryState) -> Unit,
+    val onSaveLibrary: (CampaignLibraryEntry) -> Unit,
+    val onDuplicateLibrary: (CampaignLibraryEntry) -> Unit,
+    val onArchiveLibrary: (CampaignLibraryEntry, Boolean) -> Unit,
+    val onDeliverLibrary: (CampaignLibraryEntry, List<Character>, Map<String, String>) -> Unit,
+    val onSaveAlertSettings: (CampaignAlertSettings) -> Unit,
+    val onJournalRetry: () -> Unit,
+    val onJournalOpenEntry: (String) -> Unit,
+    val onJournalNewEntry: () -> Unit,
+    val onJournalEditEntry: (CampaignJournalEntry) -> Unit,
+    val onJournalUpdateDraft: (String, String) -> Unit,
+    val onJournalSaveDraft: () -> Unit,
+    val onJournalReloadConflict: () -> Unit,
+    val onJournalRequestReplaceConflict: () -> Unit,
+    val onJournalDismissReplaceConflict: () -> Unit,
+    val onJournalConfirmReplaceConflict: () -> Unit,
+    val onJournalRequestDelete: (CampaignJournalEntry) -> Unit,
+    val onJournalDismissDelete: () -> Unit,
+    val onJournalConfirmDelete: () -> Unit,
+    val onJournalBack: () -> Unit,
+    val onJournalDismissDiscard: () -> Unit,
+    val onJournalConfirmDiscard: () -> Unit,
+)
 
 @Composable
 fun SdoApp(
     activity: MainActivity,
     preferences: SdoPreferences,
     onPreferencesChange: (SdoPreferences) -> Unit,
+    modifier: Modifier = Modifier,
     appViewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel(),
     journalViewModel: JournalViewModel = viewModel(),
-    libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel(),
+    libraryViewModel: LibraryViewModel = viewModel(),
 ) {
     val authenticatedSession by authViewModel.session.collectAsStateWithLifecycle()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
@@ -108,633 +212,869 @@ fun SdoApp(
     val saveErrors by appViewModel.saveErrors.collectAsStateWithLifecycle()
     val catalog by appViewModel.catalog.collectAsStateWithLifecycle()
     val deliveries by appViewModel.deliveries.collectAsStateWithLifecycle()
+    val audit by appViewModel.audit.collectAsStateWithLifecycle()
+    val campaignLibrary by appViewModel.library.collectAsStateWithLifecycle()
+    val alertSettings by appViewModel.alertSettings.collectAsStateWithLifecycle()
     val journalState by journalViewModel.state.collectAsStateWithLifecycle()
+    val libraryState by libraryViewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var demo by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedJournalCampaignId by rememberSaveable { mutableStateOf<String?>(null) }
     var surface by rememberSaveable { mutableStateOf(AppSurface.DASHBOARD) }
-    var reviewingAccessDenied by rememberSaveable { mutableStateOf(false) }
-    var lastSeenConfirmedCount by rememberSaveable(appSession?.uid) { mutableStateOf<Int?>(null) }
-    var showConfirmedBanner by rememberSaveable(appSession?.uid) { mutableStateOf(false) }
-
-    val openSheetConflicts = remember(sheetConflicts) {
-        sheetConflicts.filter { it.resolutionStatus == ConflictResolutionStatus.OPEN }
-    }
-    val accessDeniedIntents = remember(sheetIntents) {
-        sheetIntents.filter { it.status == SheetIntentStatus.ACCESS_DENIED }
-    }
-
-    val activeSheetIds = remember(characters) { characters.asSequence().filterNot { it.deleted }.map { it.id }.toSet() }
-    val activeSheetConflict = openSheetConflicts.firstOrNull { it.sheetId in activeSheetIds }
-    val activeLegacyConflict = conflicts.firstOrNull { it.local.id in activeSheetIds }
-    val activeDeniedIntent = accessDeniedIntents.firstOrNull { it.sheetId in activeSheetIds }
-
-    LaunchedEffect(activeDeniedIntent) {
-        if (activeDeniedIntent == null) reviewingAccessDenied = false
-    }
-
-    LaunchedEffect(activeSheetIds, selectedId) {
-        if (selectedId != null && selectedId !in activeSheetIds) {
-            selectedId = null
-        }
-    }
-
-    val isSyncingNow = characterLoadState.syncing ||
-        characterLoadState.cloudSyncing ||
-        sheetSyncStatus.isSyncing ||
-        sheetSyncStatus.sendingCount > 0 ||
-        sheetSyncStatus.pendingCount > 0
-    var justUpdated by rememberSaveable(appSession?.uid) { mutableStateOf(false) }
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncingNow, sheetSyncStatus.confirmedCount, offlineReadOnly, syncFailure) {
-        val previous = lastSeenConfirmedCount
-        lastSeenConfirmedCount = sheetSyncStatus.confirmedCount
-        val confirmedIncreased = previous != null && sheetSyncStatus.confirmedCount > previous
-        val finishedSync = wasSyncing && !isSyncingNow
-        wasSyncing = isSyncingNow
-        showConfirmedBanner = false
-        if ((finishedSync || confirmedIncreased) && !isSyncingNow && !offlineReadOnly && syncFailure == null) {
-            justUpdated = true
-            delay(2_000L)
-            justUpdated = false
-        } else if (isSyncingNow || offlineReadOnly || syncFailure != null) {
-            justUpdated = false
-        }
-    }
-
-    LaunchedEffect(surface, selectedJournalCampaignId, appSession?.uid, campaigns, memberships) {
-        if (appSession == null) {
-            journalViewModel.clearContext()
-            return@LaunchedEffect
-        }
-        if (surface == AppSurface.JOURNAL) {
-            val selectedCampaign = campaigns.firstOrNull { it.id == selectedJournalCampaignId }
-            val isActiveMember = selectedCampaign != null && memberships.any {
-                it.campaignId == selectedCampaign.id && it.isActive
-            }
-            journalViewModel.bind(appSession, selectedCampaign, isActiveMember)
-        }
-    }
-
+    var reviewingDeniedDraft by rememberSaveable { mutableStateOf(false) }
     var backStack by rememberSaveable(stateSaver = listSaver(save = { it }, restore = { it })) {
         mutableStateOf(emptyList<String>())
     }
     val screenState = rememberSaveableStateHolder()
-    fun navigate(
-        target: AppSurface,
-        characterId: String? = selectedId,
-        campaignId: String? = selectedJournalCampaignId,
-    ) {
-        if (target == surface && characterId == selectedId && campaignId == selectedJournalCampaignId) return
-        backStack = backStack + "${surface.name}|${selectedId.orEmpty()}|${selectedJournalCampaignId.orEmpty()}"
-        selectedId = characterId
-        selectedJournalCampaignId = campaignId
-        surface = target
+
+    val activeSheetIds = remember(characters) { activeCharacterIds(characters) }
+    val activeSheetConflict = remember(sheetConflicts, activeSheetIds) { findActiveSheetConflict(sheetConflicts, activeSheetIds) }
+    val activeLegacyConflict = conflicts.firstOrNull { it.local.id in activeSheetIds }
+    val activeDeniedIntent = remember(sheetIntents, activeSheetIds) { findActiveDeniedIntent(sheetIntents, activeSheetIds) }
+
+    SdoSelectionEffects(
+        activeDeniedIntent = activeDeniedIntent,
+        activeSheetIds = activeSheetIds,
+        selectedId = selectedId,
+        campaigns = campaigns,
+        activeSheetId = selectedId?.takeIf { surface == AppSurface.SHEET }.orEmpty(),
+        sessionUid = appSession?.uid,
+        onClearDeniedReview = { reviewingDeniedDraft = false },
+        onClearSelectedId = { selectedId = null },
+        onSetLibraryCampaignIds = libraryViewModel::setAccessibleCampaignIds,
+        onClearFieldPresence = { id -> appViewModel.setFieldPresence(id, null, false) },
+    )
+
+    val isSyncingNow = isAppSyncingNow(characterLoadState, sheetSyncStatus)
+    val justUpdated = rememberJustUpdatedPulse(
+        uid = appSession?.uid,
+        isSyncingNow = isSyncingNow,
+        confirmedCount = sheetSyncStatus.confirmedCount,
+        offlineReadOnly = offlineReadOnly,
+        syncFailure = syncFailure,
+    )
+
+    SdoAppLifecycleEffects(
+        surface = surface,
+        selectedId = selectedId,
+        selectedJournalCampaignId = selectedJournalCampaignId,
+        authenticatedSession = authenticatedSession,
+        appSession = appSession,
+        demo = demo,
+        autoSync = preferences.autoSync,
+        campaigns = campaigns,
+        memberships = memberships,
+        message = message,
+        snackbar = snackbar,
+        isChangingConfigurations = { activity.isChangingConfigurations },
+        onClearJournal = journalViewModel::clearContext,
+        onBindJournal = journalViewModel::bind,
+        onSyncSession = { session, isDemo, auto -> syncAppSession(appViewModel, session, isDemo, auto) },
+        onSetSheetPresence = appViewModel::setSheetPresenceActive,
+        onClearFieldPresence = { id -> appViewModel.setFieldPresence(id, null, false) },
+        onForeground = appViewModel::onAppForegrounded,
+        onBackground = appViewModel::onAppBackgrounded,
+        onDismissMessage = appViewModel::dismissMessage,
+    )
+
+    val activeSheetId = selectedId?.takeIf { surface == AppSurface.SHEET }.orEmpty()
+    val presenceFlow = remember(activeSheetId, appSession?.uid) { appViewModel.observeFieldPresence(activeSheetId) }
+    val fieldPresence by presenceFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
+
+    val navigate: (AppSurface, String?, String?) -> Unit = { target, characterId, campaignId ->
+        computeNextNavigation(
+            current = SdoNavigationState(surface, selectedId, selectedJournalCampaignId, backStack),
+            target = target,
+            characterId = characterId,
+            campaignId = campaignId,
+        )?.let { next ->
+            backStack = next.backStack
+            selectedId = next.selectedId
+            selectedJournalCampaignId = next.selectedJournalCampaignId
+            surface = next.surface
+        }
     }
-    fun goBack() {
-        val previous = backStack.lastOrNull()
-        backStack = backStack.dropLast(1)
-        val parts = previous?.split('|').orEmpty()
-        surface = parts.getOrNull(0)?.takeIf(String::isNotBlank)?.let(AppSurface::valueOf) ?: AppSurface.DASHBOARD
-        selectedId = parts.getOrNull(1)?.takeIf(String::isNotBlank)
-        selectedJournalCampaignId = parts.getOrNull(2)?.takeIf(String::isNotBlank)
+    val goBack: () -> Unit = {
+        val next = popNavigationBackStack(backStack)
+        backStack = next.backStack
+        surface = next.surface
+        selectedId = next.selectedId
+        selectedJournalCampaignId = next.selectedJournalCampaignId
     }
 
-    LaunchedEffect(authenticatedSession, demo, preferences.autoSync) {
-        appViewModel.setAutomaticSync(preferences.autoSync)
-        when {
-            demo -> appViewModel.setDemoSession()
-            authenticatedSession != null -> appViewModel.setSession(authenticatedSession!!)
-            else -> appViewModel.clearSession()
+    SdoRootGate(
+        authState = authState,
+        authenticatedSession = authenticatedSession,
+        appSession = appSession,
+        demo = demo,
+        allowDemo = !authViewModel.configured,
+        onGoogleLogin = { authViewModel.login(activity) },
+        onDemo = { demo = true },
+        onDevEmailLogin = authViewModel::loginWithEmailPassword,
+        modifier = modifier,
+    ) { session, rootModifier ->
+        val shellData = SdoShellData(
+            session = session,
+            preferences = preferences,
+            characters = characters,
+            campaigns = campaigns,
+            memberships = memberships,
+            campaignInvites = campaignInvites,
+            campaignMembers = campaignMembers,
+            owners = owners,
+            loadState = characterLoadState,
+            offlineReadOnly = offlineReadOnly,
+            syncFailure = syncFailure,
+            sheetSyncStatus = sheetSyncStatus,
+            offlineEditableIds = offlineEditableIds,
+            invitePreview = invitePreview,
+            saveErrors = saveErrors,
+            catalog = catalog,
+            deliveries = deliveries,
+            audit = audit,
+            campaignLibrary = campaignLibrary,
+            alertSettings = alertSettings,
+            journalState = journalState,
+            libraryState = libraryState,
+            fieldPresence = fieldPresence,
+            isSyncingNow = isSyncingNow,
+            justUpdated = justUpdated,
+            hasAccessDeniedDraft = activeDeniedIntent != null,
+        )
+        val callbacks = buildSdoShellCallbacks(
+            appViewModel = appViewModel,
+            journalViewModel = journalViewModel,
+            onPreferencesChange = onPreferencesChange,
+            onNavigate = navigate,
+            onGoBack = goBack,
+            onReviewDeniedDraft = { reviewingDeniedDraft = true },
+            onLogout = {
+                selectedId = null
+                selectedJournalCampaignId = null
+                surface = AppSurface.DASHBOARD
+                backStack = emptyList()
+                demo = false
+                journalViewModel.clearContext()
+                authViewModel.logout()
+                appViewModel.clearSession()
+            },
+            onDeleteCharacter = { deletedChar ->
+                appViewModel.delete(deletedChar)
+                backStack = purgeDeletedCharacterFromBackStack(backStack, deletedChar.id)
+                goBack()
+                if (selectedId == deletedChar.id) selectedId = null
+            },
+        )
+        SdoAuthenticatedShell(
+            nav = SdoNavigationState(surface, selectedId, selectedJournalCampaignId, backStack),
+            data = shellData,
+            callbacks = callbacks,
+            appContext = activity.applicationContext,
+            snackbar = snackbar,
+            screenState = screenState,
+            modifier = rootModifier,
+        )
+    }
+
+    SdoSyncModalDialogs(
+        characters = characters,
+        activeSheetConflict = activeSheetConflict,
+        activeLegacyConflict = activeLegacyConflict,
+        activeDeniedIntent = activeDeniedIntent,
+        reviewingDeniedDraft = reviewingDeniedDraft,
+        onResolveSheetConflict = { conflict, useRemote, custom ->
+            appViewModel.resolveIntentConflict(conflict.id, useRemote, custom)
+        },
+        onDiscardDraft = appViewModel::discardDraft,
+        onResolveLegacyConflict = appViewModel.ops::resolveConflict,
+        onRetryDeniedDraft = { intent ->
+            appViewModel.retryAccessDeniedDraft(intent.operationId)
+            reviewingDeniedDraft = false
+        },
+        onDiscardDeniedDraft = { intent ->
+            appViewModel.discardDraft(intent.operationId)
+            reviewingDeniedDraft = false
+        },
+        onDismissDeniedDialog = { reviewingDeniedDraft = false },
+    )
+}
+
+private fun activeCharacterIds(characters: List<Character>): Set<String> =
+    characters.asSequence().filterNot { it.deleted }.map { it.id }.toSet()
+
+private fun activeCampaignIds(campaigns: List<Campaign>): Set<String> =
+    campaigns.filterNot { it.isDeleted }.mapTo(linkedSetOf()) { it.id }
+
+private fun findActiveSheetConflict(
+    conflicts: List<SheetConflictItem>,
+    activeSheetIds: Set<String>,
+): SheetConflictItem? = conflicts.firstOrNull {
+    it.resolutionStatus == ConflictResolutionStatus.OPEN && it.sheetId in activeSheetIds
+}
+
+private fun findActiveDeniedIntent(
+    intents: List<SheetIntent>,
+    activeSheetIds: Set<String>,
+): SheetIntent? = intents.firstOrNull {
+    it.status == SheetIntentStatus.ACCESS_DENIED && it.sheetId in activeSheetIds
+}
+
+private fun syncAppSession(
+    appViewModel: AppViewModel,
+    session: UserSession?,
+    isDemo: Boolean,
+    autoSync: Boolean,
+) {
+    appViewModel.setAutomaticSync(autoSync)
+    when {
+        isDemo -> appViewModel.setDemoSession()
+        session != null -> appViewModel.setSession(session)
+        else -> appViewModel.clearSession()
+    }
+}
+
+private fun computeNextNavigation(
+    current: SdoNavigationState,
+    target: AppSurface,
+    characterId: String?,
+    campaignId: String?,
+): SdoNavigationState? {
+    if (target == current.surface && characterId == current.selectedId && campaignId == current.selectedJournalCampaignId) {
+        return null
+    }
+    val entry = "${current.surface.name}|${current.selectedId.orEmpty()}|${current.selectedJournalCampaignId.orEmpty()}"
+    return SdoNavigationState(
+        surface = target,
+        selectedId = characterId,
+        selectedJournalCampaignId = campaignId,
+        backStack = current.backStack + entry,
+    )
+}
+
+private fun popNavigationBackStack(backStack: List<String>): SdoNavigationState {
+    val parts = backStack.lastOrNull()?.split('|').orEmpty()
+    return SdoNavigationState(
+        surface = parts.getOrNull(0)?.takeIf(String::isNotBlank)?.let(AppSurface::valueOf) ?: AppSurface.DASHBOARD,
+        selectedId = parts.getOrNull(1)?.takeIf(String::isNotBlank),
+        selectedJournalCampaignId = parts.getOrNull(2)?.takeIf(String::isNotBlank),
+        backStack = backStack.dropLast(1),
+    )
+}
+
+private fun buildSdoShellCallbacks(
+    appViewModel: AppViewModel,
+    journalViewModel: JournalViewModel,
+    onPreferencesChange: (SdoPreferences) -> Unit,
+    onNavigate: (AppSurface, String?, String?) -> Unit,
+    onGoBack: () -> Unit,
+    onReviewDeniedDraft: () -> Unit,
+    onLogout: () -> Unit,
+    onDeleteCharacter: (Character) -> Unit,
+): SdoShellCallbacks = SdoShellCallbacks(
+    loadDeityDetail = appViewModel.deityDetailLoader,
+    onSync = appViewModel::sync,
+    onPreferencesChange = onPreferencesChange,
+    onNavigate = onNavigate,
+    onGoBack = onGoBack,
+    onReviewDeniedDraft = onReviewDeniedDraft,
+    onLogout = onLogout,
+    onAdd = appViewModel.ops::add,
+    onAddToCampaign = appViewModel.ops::addToCampaign,
+    onLinkCharacter = appViewModel::linkCharacter,
+    onUnlinkCharacter = appViewModel::unlinkCharacter,
+    onTransferOwner = appViewModel.ops::transferOwner,
+    onCreateCampaign = appViewModel::createCampaign,
+    onArchiveCampaign = appViewModel.ops::archiveCampaign,
+    onDeleteCampaign = appViewModel.ops::deleteCampaign,
+    onLeaveCampaign = appViewModel.ops::leaveCampaign,
+    onPreviewInvite = appViewModel.ops::previewCampaignInvite,
+    onAcceptInvite = appViewModel::acceptCampaignInvite,
+    onDismissInvitePreview = appViewModel.ops::dismissInvitePreview,
+    onRespondDelivery = appViewModel.ops::respondDelivery,
+    onFieldFocus = appViewModel::setFieldPresence,
+    onCloseCharacter = appViewModel::closeCharacter,
+    onSave = appViewModel::save,
+    onAutosave = appViewModel::autosave,
+    onImportAchievementIcon = appViewModel.ops::importAchievementIcon,
+    onPlayerLock = appViewModel.ops::setPlayerLocked,
+    onHistorianLock = appViewModel.ops::setHistorianLocked,
+    onDeleteCharacter = onDeleteCharacter,
+    onApplySessionCommand = appViewModel::applySessionCommand,
+    onChangeItemState = appViewModel.ops::changeItemState,
+    onSaveLibrary = appViewModel.ops::saveLibrary,
+    onDuplicateLibrary = appViewModel.ops::duplicateLibrary,
+    onArchiveLibrary = appViewModel.ops::archiveLibrary,
+    onDeliverLibrary = appViewModel.ops::deliverLibrary,
+    onSaveAlertSettings = appViewModel.ops::saveAlertSettings,
+    onJournalRetry = journalViewModel::retryObserve,
+    onJournalOpenEntry = journalViewModel::openEntry,
+    onJournalNewEntry = journalViewModel::startNewEntry,
+    onJournalEditEntry = journalViewModel::startEditEntry,
+    onJournalUpdateDraft = journalViewModel::updateDraft,
+    onJournalSaveDraft = journalViewModel::saveDraft,
+    onJournalReloadConflict = journalViewModel::reloadConflict,
+    onJournalRequestReplaceConflict = journalViewModel::requestReplaceConflict,
+    onJournalDismissReplaceConflict = journalViewModel::dismissReplaceConflict,
+    onJournalConfirmReplaceConflict = journalViewModel::confirmReplaceConflict,
+    onJournalRequestDelete = journalViewModel::requestDelete,
+    onJournalDismissDelete = journalViewModel::dismissDelete,
+    onJournalConfirmDelete = journalViewModel::confirmDelete,
+    onJournalBack = {
+        journalViewModel.handleBack {
+            journalViewModel.clearContext()
+            onGoBack()
         }
+    },
+    onJournalDismissDiscard = journalViewModel::dismissDiscard,
+    onJournalConfirmDiscard = journalViewModel::confirmDiscard,
+)
+
+@Composable
+private fun SdoSelectionEffects(
+    activeDeniedIntent: SheetIntent?,
+    activeSheetIds: Set<String>,
+    selectedId: String?,
+    campaigns: List<Campaign>,
+    activeSheetId: String,
+    sessionUid: String?,
+    onClearDeniedReview: () -> Unit,
+    onClearSelectedId: () -> Unit,
+    onSetLibraryCampaignIds: (Set<String>) -> Unit,
+    onClearFieldPresence: (String) -> Unit,
+) {
+    val latestClearReview by rememberUpdatedState(onClearDeniedReview)
+    val latestClearSelected by rememberUpdatedState(onClearSelectedId)
+    val latestSetLibrary by rememberUpdatedState(onSetLibraryCampaignIds)
+    val latestClearPresence by rememberUpdatedState(onClearFieldPresence)
+    LaunchedEffect(activeDeniedIntent) {
+        if (activeDeniedIntent == null) latestClearReview()
+    }
+    LaunchedEffect(activeSheetIds, selectedId) {
+        if (selectedId != null && selectedId !in activeSheetIds) latestClearSelected()
+    }
+    val libraryCampaignIds = remember(campaigns) { activeCampaignIds(campaigns) }
+    LaunchedEffect(libraryCampaignIds) {
+        latestSetLibrary(libraryCampaignIds)
+    }
+    DisposableEffect(activeSheetId, sessionUid) {
+        onDispose {
+            if (activeSheetId.isNotBlank()) latestClearPresence(activeSheetId)
+        }
+    }
+}
+
+@Composable
+private fun SdoRootGate(
+    authState: AuthUiState,
+    authenticatedSession: UserSession?,
+    appSession: UserSession?,
+    demo: Boolean,
+    allowDemo: Boolean,
+    onGoogleLogin: () -> Unit,
+    onDemo: () -> Unit,
+    onDevEmailLogin: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
+    authenticatedContent: @Composable (UserSession, Modifier) -> Unit,
+) {
+    when {
+        authState.initializing -> CyberLoadingScreen(CyberLoadingMode.AUTH_BOOT)
+        authState.loading -> CyberLoadingScreen(CyberLoadingMode.GOOGLE_AUTH)
+        authenticatedSession == null && !demo -> SdoLoginGate(
+            authState = authState,
+            allowDemo = allowDemo,
+            onGoogleLogin = onGoogleLogin,
+            onDemo = onDemo,
+            onDevEmailLogin = if (BuildConfig.IS_DEV_ENV) onDevEmailLogin else null,
+            modifier = modifier,
+        )
+        appSession == null -> CyberLoadingScreen(CyberLoadingMode.CHARACTERS)
+        else -> authenticatedContent(appSession, modifier)
+    }
+}
+
+@Composable
+private fun SdoLoginGate(
+    authState: AuthUiState,
+    allowDemo: Boolean,
+    onGoogleLogin: () -> Unit,
+    onDemo: () -> Unit,
+    onDevEmailLogin: ((String, String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    SdoContentFrame(modifier = modifier, maxContentWidth = 640.dp) {
+        LoginScreen(
+            state = authState,
+            allowDemo = allowDemo,
+            onGoogleLogin = onGoogleLogin,
+            onDemo = onDemo,
+            onDevEmailLogin = onDevEmailLogin,
+        )
+    }
+}
+
+private fun purgeDeletedCharacterFromBackStack(backStack: List<String>, deletedId: String): List<String> =
+    ArrayList(
+        backStack.map { entry ->
+            val parts = entry.split('|')
+            if (parts.getOrNull(1) == deletedId) {
+                "${parts.getOrNull(0).orEmpty()}||${parts.getOrNull(2).orEmpty()}"
+            } else {
+                entry
+            }
+        },
+    )
+
+private fun isAppSyncingNow(
+    loadState: CharacterLoadState,
+    sheetSyncStatus: SheetSyncStatus,
+): Boolean = loadState.syncing ||
+    loadState.cloudSyncing ||
+    sheetSyncStatus.isSyncing ||
+    sheetSyncStatus.sendingCount > 0 ||
+    sheetSyncStatus.pendingCount > 0
+
+@Composable
+private fun rememberJustUpdatedPulse(
+    uid: String?,
+    isSyncingNow: Boolean,
+    confirmedCount: Int,
+    offlineReadOnly: Boolean,
+    syncFailure: String?,
+): Boolean {
+    var lastSeenConfirmedCount by rememberSaveable(uid) { mutableStateOf<Int?>(null) }
+    var justUpdated by rememberSaveable(uid) { mutableStateOf(false) }
+    var wasSyncing by remember { mutableStateOf(false) }
+    LaunchedEffect(isSyncingNow, confirmedCount, offlineReadOnly, syncFailure) {
+        val previous = lastSeenConfirmedCount
+        lastSeenConfirmedCount = confirmedCount
+        val confirmedIncreased = previous != null && confirmedCount > previous
+        val finishedSync = wasSyncing && !isSyncingNow
+        wasSyncing = isSyncingNow
+        val healthyCompletion = !isSyncingNow && !offlineReadOnly && syncFailure == null
+        if ((finishedSync || confirmedIncreased) && healthyCompletion) {
+            justUpdated = true
+            delay(2_000L)
+            justUpdated = false
+        } else if (!healthyCompletion) {
+            justUpdated = false
+        }
+    }
+    return justUpdated
+}
+
+@Composable
+private fun SdoAppLifecycleEffects(
+    surface: AppSurface,
+    selectedId: String?,
+    selectedJournalCampaignId: String?,
+    authenticatedSession: UserSession?,
+    appSession: UserSession?,
+    demo: Boolean,
+    autoSync: Boolean,
+    campaigns: List<Campaign>,
+    memberships: List<CampaignMember>,
+    message: String?,
+    snackbar: SnackbarHostState,
+    isChangingConfigurations: () -> Boolean,
+    onClearJournal: () -> Unit,
+    onBindJournal: (UserSession, Campaign?, Boolean) -> Unit,
+    onSyncSession: (UserSession?, Boolean, Boolean) -> Unit,
+    onSetSheetPresence: (Boolean, String?) -> Unit,
+    onClearFieldPresence: (String) -> Unit,
+    onForeground: () -> Unit,
+    onBackground: (Boolean) -> Unit,
+    onDismissMessage: () -> Unit,
+) {
+    val latestClearJournal by rememberUpdatedState(onClearJournal)
+    val latestBindJournal by rememberUpdatedState(onBindJournal)
+    val latestSyncSession by rememberUpdatedState(onSyncSession)
+    val latestSetSheetPresence by rememberUpdatedState(onSetSheetPresence)
+    val latestClearFieldPresence by rememberUpdatedState(onClearFieldPresence)
+    val latestForeground by rememberUpdatedState(onForeground)
+    val latestBackground by rememberUpdatedState(onBackground)
+    val latestDismissMessage by rememberUpdatedState(onDismissMessage)
+    val latestChangingConfigs by rememberUpdatedState(isChangingConfigurations)
+
+    LaunchedEffect(surface, selectedJournalCampaignId, appSession?.uid, campaigns, memberships) {
+        if (appSession == null) {
+            latestClearJournal()
+            return@LaunchedEffect
+        }
+        if (surface == AppSurface.JOURNAL) {
+            val selectedCampaign = campaigns.firstOrNull { it.id == selectedJournalCampaignId }
+            val isActiveMember = selectedCampaign != null &&
+                memberships.any { it.campaignId == selectedCampaign.id && it.isActive }
+            latestBindJournal(appSession, selectedCampaign, isActiveMember)
+        }
+    }
+    LaunchedEffect(authenticatedSession, demo, autoSync) {
+        latestSyncSession(authenticatedSession, demo, autoSync)
     }
     LaunchedEffect(surface, selectedId, appSession?.uid) {
-        appViewModel.setSheetPresenceActive(
-            active = surface == AppSurface.SHEET && appSession != null,
-            characterId = selectedId,
-        )
+        latestSetSheetPresence(surface == AppSurface.SHEET && appSession != null, selectedId)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        appViewModel.onAppForegrounded()
-        appViewModel.setSheetPresenceActive(
-            active = surface == AppSurface.SHEET && appSession != null,
-            characterId = selectedId,
-        )
+        latestForeground()
+        latestSetSheetPresence(surface == AppSurface.SHEET && appSession != null, selectedId)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        if (surface == AppSurface.SHEET) {
-            selectedId?.let { appViewModel.setFieldPresence(it, null, false) }
-        }
-        appViewModel.setSheetPresenceActive(false)
+        if (surface == AppSurface.SHEET) selectedId?.let(latestClearFieldPresence)
+        latestSetSheetPresence(false, null)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        appViewModel.onAppBackgrounded(changingConfiguration = activity.isChangingConfigurations)
+        latestBackground(latestChangingConfigs())
     }
-    LaunchedEffect(surface) {
-        snackbar.currentSnackbarData?.dismiss()
-    }
+    LaunchedEffect(surface) { snackbar.currentSnackbarData?.dismiss() }
     LaunchedEffect(message) {
         message?.let {
             try {
                 snackbar.showSnackbar(it)
             } finally {
-                appViewModel.dismissMessage()
+                latestDismissMessage()
             }
         }
     }
+}
 
-    when {
-        authState.initializing -> CyberLoadingScreen(CyberLoadingMode.AUTH_BOOT)
+@Composable
+private fun SdoAuthenticatedShell(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+    appContext: Context,
+    snackbar: SnackbarHostState,
+    screenState: SaveableStateHolder,
+    modifier: Modifier = Modifier,
+) {
+    val wide = LocalSdoUseNavigationRail.current
+    val canOpenHistorian = data.session.isAdmin || data.campaigns.any { it.ownerId == data.session.uid }
+    val navItems = buildSdoNavigationItems(nav.surface, canOpenHistorian) { target, charId ->
+        callbacks.onNavigate(target, charId, null)
+    }
 
-        authState.loading -> CyberLoadingScreen(CyberLoadingMode.GOOGLE_AUTH)
-
-        authenticatedSession == null && !demo -> SdoContentFrame(maxContentWidth = 640.dp) { LoginScreen(
-            state = authState,
-            allowDemo = !authViewModel.configured,
-            onGoogleLogin = { authViewModel.login(activity) },
-            onDemo = { demo = true },
-            onDevEmailLogin = if (com.kinderman.sdo.BuildConfig.IS_DEV_ENV) {
-                { email, password -> authViewModel.loginWithEmailPassword(email, password) }
-            } else {
-                null
-            },
-        ) }
-
-        appSession == null ->
-            CyberLoadingScreen(CyberLoadingMode.CHARACTERS)
-
-        else -> {
-            val selectedCharacter = characters.firstOrNull { it.id == selectedId }
-            val activeSheetId = selectedId?.takeIf { surface == AppSurface.SHEET && appSession != null }.orEmpty()
-            DisposableEffect(activeSheetId, appSession?.uid) {
-                onDispose {
-                    if (activeSheetId.isNotBlank()) {
-                        appViewModel.setFieldPresence(activeSheetId, null, false)
-                    }
-                }
+    Row(modifier.fillMaxSize()) {
+        if (wide) SdoNavigationRail(navItems)
+        Column(Modifier.weight(1f).fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                SdoGlobalSyncStatusPill(
+                    syncing = data.isSyncingNow,
+                    justUpdated = data.justUpdated,
+                    offline = data.offlineReadOnly,
+                    hasError = data.sheetSyncStatus.hasActionRequired || data.syncFailure != null,
+                    onClick = { if (data.hasAccessDeniedDraft) callbacks.onReviewDeniedDraft() else callbacks.onSync() },
+                )
             }
-            val presenceFlow = remember(activeSheetId, appSession?.uid) {
-                appViewModel.observeFieldPresence(activeSheetId)
-            }
-            val fieldPresence by presenceFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
-            val sheetReadOnlyOffline = offlineReadOnly && selectedId !in offlineEditableIds
-            val selectedCampaignId = normalizeCampaignId(selectedCharacter?.campaignId.orEmpty())
-            val archived = campaigns.firstOrNull { it.id == selectedCampaignId }?.isArchived == true
-            val selectedCampaign = campaigns.firstOrNull { it.id == selectedCampaignId }
-            val membership = memberships.firstOrNull { it.campaignId == selectedCampaignId }
-            val isCampaignHistorian = appSession?.isAdmin == true || selectedCampaign?.ownerId == appSession?.uid
-            val isCampaignResponsible = appSession?.isAdmin == true ||
-                (appSession != null && selectedCampaign?.isDeleted == false && selectedCampaign.ownerId == appSession?.uid)
-            val wide = LocalSdoUseNavigationRail.current
-            val canOpenHistorian = appSession?.isAdmin == true || campaigns.any { it.ownerId == appSession?.uid }
-            Row(Modifier.fillMaxSize()) {
-                if (wide) SdoNavigationRail(buildList {
-                    add(SdoNavigationItem("Painel", surface == AppSurface.DASHBOARD, Icons.Default.Home) { navigate(AppSurface.DASHBOARD, null) })
-                    add(SdoNavigationItem("Sessão", surface == AppSurface.SESSION, Icons.Default.PlayCircle) { navigate(AppSurface.SESSION, null) })
-                    if (canOpenHistorian) add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { navigate(AppSurface.HISTORIAN) })
-                    add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { navigate(AppSurface.SETTINGS) })
-                    add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { navigate(AppSurface.LIBRARY) })
-                })
-                Column(Modifier.weight(1f).fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    com.kinderman.sdo.ui.SdoGlobalSyncStatusPill(
-                        syncing = isSyncingNow,
-                        justUpdated = justUpdated,
-                        offline = offlineReadOnly,
-                        hasError = sheetSyncStatus.hasActionRequired || syncFailure != null,
-                        onClick = {
-                            if (activeDeniedIntent != null) reviewingAccessDenied = true else appViewModel.sync()
-                        },
+            SdoContentFrame(Modifier.weight(1f)) {
+                screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}") {
+                    SdoSurfaceContent(
+                        nav = nav,
+                        data = data,
+                        callbacks = callbacks,
+                        appContext = appContext,
+                        snackbar = snackbar,
                     )
                 }
-                SdoContentFrame(Modifier.weight(1f)) {
-            screenState.SaveableStateProvider("${appSession?.uid}:${surface.name}") {
-            when (surface) {
-                AppSurface.DASHBOARD -> DashboardScreen(
-                    characters = characters,
-                    campaigns = campaigns,
-                    memberships = memberships,
-                    campaignInvites = campaignInvites,
-                    campaignMembers = campaignMembers,
-                    owners = owners,
-                    session = appSession,
-                    syncing = characterLoadState.syncing,
-                    cloudSyncing = characterLoadState.cloudSyncing,
-                    compactCards = preferences.compactCards,
-                    collapseCampaignCards = preferences.collapseLongSections,
-                    showArchivedCampaigns = preferences.showArchivedCampaigns,
-                    invitePreview = invitePreview,
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    onAdd = appViewModel::add,
-                    onAddToCampaign = appViewModel::addToCampaign,
-                    onLinkCharacter = appViewModel::linkCharacter,
-                    onUnlinkCharacter = appViewModel::unlinkCharacter,
-                    onOpen = {
-                        navigate(AppSurface.SHEET, it)
-                    },
-                    onOwnerTransfer = appViewModel::transferOwner,
-                    onCreateCampaign = appViewModel::createCampaign,
-                    onArchiveCampaign = appViewModel::archiveCampaign,
-                    onDeleteCampaign = appViewModel::deleteCampaign,
-                    onLeaveCampaign = appViewModel::leaveCampaign,
-                    onOpenJournal = { campaign ->
-                        navigate(AppSurface.JOURNAL, campaignId = campaign.id)
-                    },
-                    onPreviewInvite = appViewModel::previewCampaignInvite,
-                    onAcceptInvite = appViewModel::acceptCampaignInvite,
-                    onDismissInvitePreview = appViewModel::dismissInvitePreview,
-                    onSync = appViewModel::sync,
-                    onOpenSession = {
-                        navigate(AppSurface.SESSION, null)
-                    },
-                    onOpenHistorian = { navigate(AppSurface.HISTORIAN) },
-                    onOpenSettings = { navigate(AppSurface.SETTINGS) },
-                    deliveries = if (preferences.notifications) deliveries.filter { it.recipientId == appSession?.uid } else emptyList(),
-                    onRespondDelivery = appViewModel::respondDelivery,
-                    onLogout = {
-                        selectedId = null
-                        selectedJournalCampaignId = null
-                        surface = AppSurface.DASHBOARD
-                        backStack = arrayListOf()
-                        demo = false
-                        journalViewModel.clearContext()
-                        authViewModel.logout()
-                        appViewModel.clearSession()
-                    },
-                )
-
-                AppSurface.SHEET -> CharacterSheetScreen(
-                    loadDeityDetail = appViewModel.deityDetailLoader,
-                    character = selectedCharacter,
-                    characters = characters,
-                    saveError = saveErrors[selectedCharacter?.id],
-                    fieldPresence = fieldPresence,
-                    onFieldFocus = { field, focused ->
-                        if (surface == AppSurface.SHEET || !focused) {
-                            selectedId?.let { appViewModel.setFieldPresence(it, field, focused) }
-                        }
-                    },
-                    session = appSession,
-                    catalog = catalog,
-                    readOnly = (archived && appSession?.isAdmin != true) || sheetReadOnlyOffline,
-                    isCampaignHistorian = isCampaignHistorian,
-                    isCampaignResponsible = isCampaignResponsible,
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    onBack = { goBack() },
-                    onClose = {
-                        appViewModel.closeCharacter(it)
-                        goBack()
-                    },
-                    onOpenSession = {
-                        selectedCharacter?.let(appViewModel::closeCharacter)
-                        navigate(AppSurface.SESSION, it)
-                    },
-                    onOpenJournal = selectedCharacter?.let { character ->
-                        val cid = normalizeCampaignId(character.campaignId)
-                        if (campaigns.any { it.id == cid }) {
-                            {
-                                appViewModel.closeCharacter(character)
-                                navigate(AppSurface.JOURNAL, campaignId = cid)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                    onSave = appViewModel::save,
-                    onAutosave = appViewModel::autosave,
-                    onImportAchievementIcon = { uri, callback -> appViewModel.importAchievementIcon(activity.applicationContext, uri, callback) },
-                    onPlayerLock = appViewModel::setPlayerLocked,
-                    onHistorianLock = appViewModel::setHistorianLocked,
-                    onDelete = { deletedChar ->
-                        val deletedId = deletedChar.id
-                        appViewModel.delete(deletedChar)
-                        backStack = ArrayList(
-                            backStack.map { entry ->
-                                val parts = entry.split('|')
-                                if (parts.getOrNull(1) == deletedId) {
-                                    "${parts.getOrNull(0).orEmpty()}||${parts.getOrNull(2).orEmpty()}"
-                                } else {
-                                    entry
-                                }
-                            },
-                        )
-                        goBack()
-                        if (selectedId == deletedId) selectedId = null
-                    },
-                )
-
-                AppSurface.SESSION -> SessionModeScreen(
-                    characters = characters,
-                    selectedId = selectedId,
-                    compact = preferences.density == SdoContentDensity.COMPACT,
-                    readOnly = (archived && appSession?.isAdmin != true) || sheetReadOnlyOffline,
-                    onSelect = { navigate(AppSurface.SESSION, it) },
-                    onOpenSheet = {
-                        navigate(AppSurface.SHEET, it)
-                    },
-                    canOpenJournal = { character ->
-                        val cid = normalizeCampaignId(character.campaignId)
-                        campaigns.any { it.id == cid }
-                    },
-                    onOpenJournal = { character ->
-                        val cid = normalizeCampaignId(character.campaignId)
-                        if (campaigns.any { it.id == cid }) {
-                            navigate(AppSurface.JOURNAL, characterId = character.id, campaignId = cid)
-                        }
-                    },
-                    onCommand = appViewModel::applySessionCommand,
-                    onInventoryStateChange = appViewModel::changeItemState,
-                    onToggleAbilityFavorite = { targetCharacter, abilityId ->
-                        appViewModel.autosave(
-                            targetCharacter.copy(
-                                abilities = targetCharacter.allCanonicalAbilitiesSafely().map { ability ->
-                                    if (ability.id == abilityId) ability.copy(favorite = !ability.favorite) else ability
-                                },
-                            ),
-                        )
-                    },
-                    onBack = { goBack() },
-                )
-
-                AppSurface.HISTORIAN -> {
-                    val audit by appViewModel.audit.collectAsStateWithLifecycle()
-                    val campaignLibrary by appViewModel.library.collectAsStateWithLifecycle()
-                    val alertSettings by appViewModel.alertSettings.collectAsStateWithLifecycle()
-                    HistorianDashboardScreen(
-                    session = appSession!!,
-                    campaigns = campaigns,
-                    memberships = memberships,
-                    characters = characters,
-                    catalog = catalog,
-                    audit = audit,
-                    library = campaignLibrary,
-                    deliveries = deliveries,
-                    alertSettings = alertSettings,
-                    readOnly = offlineReadOnly,
-                    offlineEditableIds = offlineEditableIds,
-                    onApplyCommand = appViewModel::applySessionCommand,
-                    onSaveCharacter = appViewModel::save,
-                    onSaveLibrary = appViewModel::saveLibrary,
-                    onDuplicateLibrary = appViewModel::duplicateLibrary,
-                    onArchiveLibrary = appViewModel::archiveLibrary,
-                    onDeliverLibrary = appViewModel::deliverLibrary,
-                    onSaveAlertSettings = appViewModel::saveAlertSettings,
-                    loadDeityDetail = appViewModel.deityDetailLoader,
-                    onOpenSession = {
-                        navigate(AppSurface.SESSION, it)
-                    },
-                    onOpenSheet = {
-                        navigate(AppSurface.SHEET, it)
-                    },
-                    onBack = { goBack() },
-                    )
-                }
-
-                AppSurface.JOURNAL -> JournalScreen(
-                    state = journalState,
-                    onRetry = journalViewModel::retryObserve,
-                    onOpenEntry = journalViewModel::openEntry,
-                    onNewEntry = journalViewModel::startNewEntry,
-                    onEditEntry = journalViewModel::startEditEntry,
-                    onUpdateDraft = journalViewModel::updateDraft,
-                    onSaveDraft = journalViewModel::saveDraft,
-                    onReloadConflict = journalViewModel::reloadConflict,
-                    onRequestReplaceConflict = journalViewModel::requestReplaceConflict,
-                    onDismissReplaceConflict = journalViewModel::dismissReplaceConflict,
-                    onConfirmReplaceConflict = journalViewModel::confirmReplaceConflict,
-                    onRequestDelete = journalViewModel::requestDelete,
-                    onDismissDelete = journalViewModel::dismissDelete,
-                    onConfirmDelete = journalViewModel::confirmDelete,
-                    onBackPressed = {
-                        journalViewModel.handleBack {
-                            journalViewModel.clearContext()
-                            goBack()
-                        }
-                    },
-                    onDismissDiscard = journalViewModel::dismissDiscard,
-                    onConfirmDiscard = journalViewModel::confirmDiscard,
-                )
-
-                AppSurface.LIBRARY -> {
-                    val libraryCampaignIds = remember(campaigns) {
-                        campaigns.filterNot { it.isDeleted }.mapTo(linkedSetOf()) { it.id }
-                    }
-                    LaunchedEffect(libraryCampaignIds) {
-                        libraryViewModel.setAccessibleCampaignIds(libraryCampaignIds)
-                    }
-                    val libraryState by libraryViewModel.state.collectAsStateWithLifecycle()
-                    com.kinderman.sdo.presentation.library.LibraryScreen(
-                        campaigns = campaigns,
-                        characters = characters,
-                        catalog = libraryState.catalog,
-                        campaignLibrary = libraryState.campaignLibrary,
-                        audit = libraryState.audit,
-                        session = appSession,
-                        memberships = memberships,
-                        loadDeityDetail = appViewModel.deityDetailLoader,
-                        onBack = { goBack() },
-                    )
-                }
-
-                AppSurface.SETTINGS -> SettingsScreen(
-                    preferences = preferences,
-                    onPreferencesChange = onPreferencesChange,
-                    onBack = { goBack() },
-                )
             }
-                }
-                }
-                if (!wide && surface != AppSurface.SHEET) SdoNavigationBar(buildList {
-                    add(SdoNavigationItem("Painel", surface == AppSurface.DASHBOARD, Icons.Default.Home) { navigate(AppSurface.DASHBOARD, null) })
-                    add(SdoNavigationItem("Sessão", surface == AppSurface.SESSION, Icons.Default.PlayCircle) { navigate(AppSurface.SESSION, null) })
-                    if (canOpenHistorian) add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { navigate(AppSurface.HISTORIAN) })
-                    add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { navigate(AppSurface.SETTINGS) })
-                    add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { navigate(AppSurface.LIBRARY) })
-                })
+            if (!wide && nav.surface != AppSurface.SHEET) SdoNavigationBar(navItems)
+        }
+    }
+}
+
+private fun buildSdoNavigationItems(
+    surface: AppSurface,
+    canOpenHistorian: Boolean,
+    onNavigate: (AppSurface, String?) -> Unit,
+): List<SdoNavigationItem> = buildList {
+    add(SdoNavigationItem("Painel", surface == AppSurface.DASHBOARD, Icons.Default.Home) { onNavigate(AppSurface.DASHBOARD, null) })
+    add(SdoNavigationItem("Sessão", surface == AppSurface.SESSION, Icons.Default.PlayCircle) { onNavigate(AppSurface.SESSION, null) })
+    if (canOpenHistorian) {
+        add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { onNavigate(AppSurface.HISTORIAN, null) })
+    }
+    add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { onNavigate(AppSurface.SETTINGS, null) })
+    add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { onNavigate(AppSurface.LIBRARY, null) })
+}
+
+@Composable
+private fun SdoSurfaceContent(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+    appContext: Context,
+    snackbar: SnackbarHostState,
+) {
+    when (nav.surface) {
+        AppSurface.DASHBOARD -> SdoDashboardSurface(data, callbacks, snackbar)
+        AppSurface.SHEET -> SdoSheetSurface(nav, data, callbacks, appContext, snackbar)
+        AppSurface.SESSION -> SdoSessionSurface(nav, data, callbacks)
+        AppSurface.HISTORIAN -> SdoHistorianSurface(data, callbacks)
+        AppSurface.JOURNAL -> SdoJournalSurface(data, callbacks)
+        AppSurface.LIBRARY -> LibraryScreen(
+            campaigns = data.campaigns,
+            characters = data.characters,
+            catalog = data.libraryState.catalog,
+            campaignLibrary = data.libraryState.campaignLibrary,
+            audit = data.libraryState.audit,
+            session = data.session,
+            memberships = data.memberships,
+            loadDeityDetail = callbacks.loadDeityDetail,
+            onBack = callbacks.onGoBack,
+        )
+        AppSurface.SETTINGS -> SettingsScreen(
+            preferences = data.preferences,
+            onPreferencesChange = callbacks.onPreferencesChange,
+            onBack = callbacks.onGoBack,
+        )
+    }
+}
+
+@Composable
+private fun SdoDashboardSurface(
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+    snackbar: SnackbarHostState,
+) {
+    val visibleDeliveries = if (data.preferences.notifications) {
+        data.deliveries.filter { it.recipientId == data.session.uid }
+    } else {
+        emptyList()
+    }
+    DashboardScreen(
+        characters = data.characters,
+        campaigns = data.campaigns,
+        memberships = data.memberships,
+        campaignInvites = data.campaignInvites,
+        campaignMembers = data.campaignMembers,
+        owners = data.owners,
+        session = data.session,
+        cloudSyncing = data.loadState.cloudSyncing,
+        compactCards = data.preferences.compactCards,
+        collapseCampaignCards = data.preferences.collapseLongSections,
+        showArchivedCampaigns = data.preferences.showArchivedCampaigns,
+        invitePreview = data.invitePreview,
+        snackbarHost = { SnackbarHost(snackbar) },
+        onAdd = callbacks.onAdd,
+        onAddToCampaign = callbacks.onAddToCampaign,
+        onLinkCharacter = callbacks.onLinkCharacter,
+        onUnlinkCharacter = callbacks.onUnlinkCharacter,
+        onOpen = { callbacks.onNavigate(AppSurface.SHEET, it, null) },
+        onOwnerTransfer = callbacks.onTransferOwner,
+        onCreateCampaign = callbacks.onCreateCampaign,
+        onArchiveCampaign = callbacks.onArchiveCampaign,
+        onDeleteCampaign = callbacks.onDeleteCampaign,
+        onLeaveCampaign = callbacks.onLeaveCampaign,
+        onOpenJournal = { campaign -> callbacks.onNavigate(AppSurface.JOURNAL, null, campaign.id) },
+        onPreviewInvite = callbacks.onPreviewInvite,
+        onAcceptInvite = callbacks.onAcceptInvite,
+        onDismissInvitePreview = callbacks.onDismissInvitePreview,
+        onOpenSettings = { callbacks.onNavigate(AppSurface.SETTINGS, null, null) },
+        deliveries = visibleDeliveries,
+        onRespondDelivery = callbacks.onRespondDelivery,
+        onLogout = callbacks.onLogout,
+    )
+}
+
+@Composable
+private fun SdoSheetSurface(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+    appContext: Context,
+    snackbar: SnackbarHostState,
+) {
+    val selectedCharacter = data.characters.firstOrNull { it.id == nav.selectedId }
+    val selectedCampaignId = normalizeCampaignId(selectedCharacter?.campaignId.orEmpty())
+    val selectedCampaign = data.campaigns.firstOrNull { it.id == selectedCampaignId }
+    val sheetReadOnlyOffline = data.offlineReadOnly && nav.selectedId !in data.offlineEditableIds
+    val archived = selectedCampaign?.isArchived == true
+    val isCampaignHistorian = data.session.isAdmin || selectedCampaign?.ownerId == data.session.uid
+    val isCampaignResponsible = data.session.isAdmin ||
+        (selectedCampaign?.isDeleted == false && selectedCampaign.ownerId == data.session.uid)
+    val openJournalAction: (() -> Unit)? = selectedCharacter?.let { character ->
+        val cid = normalizeCampaignId(character.campaignId)
+        if (data.campaigns.any { it.id == cid }) {
+            {
+                callbacks.onCloseCharacter(character)
+                callbacks.onNavigate(AppSurface.JOURNAL, nav.selectedId, cid)
             }
-            }
+        } else {
+            null
         }
     }
 
+    CharacterSheetScreen(
+        loadDeityDetail = callbacks.loadDeityDetail,
+        character = selectedCharacter,
+        characters = data.characters,
+        saveError = data.saveErrors[selectedCharacter?.id],
+        fieldPresence = data.fieldPresence,
+        onFieldFocus = { field, focused ->
+            if (nav.surface == AppSurface.SHEET || !focused) {
+                nav.selectedId?.let { callbacks.onFieldFocus(it, field, focused) }
+            }
+        },
+        session = data.session,
+        catalog = data.catalog,
+        readOnly = (archived && !data.session.isAdmin) || sheetReadOnlyOffline,
+        isCampaignHistorian = isCampaignHistorian,
+        isCampaignResponsible = isCampaignResponsible,
+        snackbarHost = { SnackbarHost(snackbar) },
+        onBack = callbacks.onGoBack,
+        onClose = {
+            callbacks.onCloseCharacter(it)
+            callbacks.onGoBack()
+        },
+        onOpenSession = {
+            selectedCharacter?.let(callbacks.onCloseCharacter)
+            callbacks.onNavigate(AppSurface.SESSION, it, null)
+        },
+        onOpenJournal = openJournalAction,
+        onSave = callbacks.onSave,
+        onAutosave = callbacks.onAutosave,
+        onImportAchievementIcon = { uri, callback -> callbacks.onImportAchievementIcon(appContext, uri, callback) },
+        onPlayerLock = callbacks.onPlayerLock,
+        onHistorianLock = callbacks.onHistorianLock,
+        onDelete = callbacks.onDeleteCharacter,
+    )
+}
+
+@Composable
+private fun SdoSessionSurface(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+) {
+    val selectedCharacter = data.characters.firstOrNull { it.id == nav.selectedId }
+    val selectedCampaign = data.campaigns.firstOrNull {
+        it.id == normalizeCampaignId(selectedCharacter?.campaignId.orEmpty())
+    }
+    val sheetReadOnlyOffline = data.offlineReadOnly && nav.selectedId !in data.offlineEditableIds
+    val archived = selectedCampaign?.isArchived == true
+
+    SessionModeScreen(
+        characters = data.characters,
+        selectedId = nav.selectedId,
+        compact = data.preferences.density == SdoContentDensity.COMPACT,
+        readOnly = (archived && !data.session.isAdmin) || sheetReadOnlyOffline,
+        onSelect = { callbacks.onNavigate(AppSurface.SESSION, it, null) },
+        onOpenSheet = { callbacks.onNavigate(AppSurface.SHEET, it, null) },
+        canOpenJournal = { character ->
+            data.campaigns.any { it.id == normalizeCampaignId(character.campaignId) }
+        },
+        onOpenJournal = { character ->
+            val cid = normalizeCampaignId(character.campaignId)
+            if (data.campaigns.any { it.id == cid }) {
+                callbacks.onNavigate(AppSurface.JOURNAL, character.id, cid)
+            }
+        },
+        onCommand = callbacks.onApplySessionCommand,
+        onInventoryStateChange = callbacks.onChangeItemState,
+        onToggleAbilityFavorite = { targetCharacter, abilityId ->
+            callbacks.onAutosave(
+                targetCharacter.copy(
+                    abilities = targetCharacter.allCanonicalAbilitiesSafely().map { ability ->
+                        if (ability.id == abilityId) ability.copy(favorite = !ability.favorite) else ability
+                    },
+                ),
+            )
+        },
+        onBack = callbacks.onGoBack,
+    )
+}
+
+@Composable
+private fun SdoHistorianSurface(
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+) {
+    HistorianDashboardScreen(
+        session = data.session,
+        campaigns = data.campaigns,
+        memberships = data.memberships,
+        characters = data.characters,
+        catalog = data.catalog,
+        audit = data.audit,
+        library = data.campaignLibrary,
+        deliveries = data.deliveries,
+        alertSettings = data.alertSettings,
+        readOnly = data.offlineReadOnly,
+        offlineEditableIds = data.offlineEditableIds,
+        onApplyCommand = callbacks.onApplySessionCommand,
+        onSaveCharacter = callbacks.onSave,
+        onSaveLibrary = callbacks.onSaveLibrary,
+        onDuplicateLibrary = callbacks.onDuplicateLibrary,
+        onArchiveLibrary = callbacks.onArchiveLibrary,
+        onDeliverLibrary = callbacks.onDeliverLibrary,
+        onSaveAlertSettings = callbacks.onSaveAlertSettings,
+        loadDeityDetail = callbacks.loadDeityDetail,
+        onOpenSession = { callbacks.onNavigate(AppSurface.SESSION, it, null) },
+        onOpenSheet = { callbacks.onNavigate(AppSurface.SHEET, it, null) },
+        onBack = callbacks.onGoBack,
+    )
+}
+
+@Composable
+private fun SdoJournalSurface(
+    data: SdoShellData,
+    callbacks: SdoShellCallbacks,
+) {
+    JournalScreen(
+        state = data.journalState,
+        onRetry = callbacks.onJournalRetry,
+        onOpenEntry = callbacks.onJournalOpenEntry,
+        onNewEntry = callbacks.onJournalNewEntry,
+        onEditEntry = callbacks.onJournalEditEntry,
+        onUpdateDraft = callbacks.onJournalUpdateDraft,
+        onSaveDraft = callbacks.onJournalSaveDraft,
+        onReloadConflict = callbacks.onJournalReloadConflict,
+        onRequestReplaceConflict = callbacks.onJournalRequestReplaceConflict,
+        onDismissReplaceConflict = callbacks.onJournalDismissReplaceConflict,
+        onConfirmReplaceConflict = callbacks.onJournalConfirmReplaceConflict,
+        onRequestDelete = callbacks.onJournalRequestDelete,
+        onDismissDelete = callbacks.onJournalDismissDelete,
+        onConfirmDelete = callbacks.onJournalConfirmDelete,
+        onBack = callbacks.onJournalBack,
+        onDismissDiscard = callbacks.onJournalDismissDiscard,
+        onConfirmDiscard = callbacks.onJournalConfirmDiscard,
+    )
+}
+
+@Composable
+private fun SdoSyncModalDialogs(
+    characters: List<Character>,
+    activeSheetConflict: SheetConflictItem?,
+    activeLegacyConflict: CharacterSyncConflict?,
+    activeDeniedIntent: SheetIntent?,
+    reviewingDeniedDraft: Boolean,
+    onResolveSheetConflict: (SheetConflictItem, Boolean, String?) -> Unit,
+    onDiscardDraft: (String) -> Unit,
+    onResolveLegacyConflict: (CharacterSyncConflict, Set<String>) -> Unit,
+    onRetryDeniedDraft: (SheetIntent) -> Unit,
+    onDiscardDeniedDraft: (SheetIntent) -> Unit,
+    onDismissDeniedDialog: () -> Unit,
+) {
     when {
         activeSheetConflict != null -> CharacterConflictDialog(
             conflict = activeSheetConflict,
             characterName = characters.firstOrNull { it.id == activeSheetConflict.sheetId }?.name.orEmpty(),
             onResolve = { useRemote, customValueJson ->
-                appViewModel.resolveIntentConflict(activeSheetConflict.id, useRemote, customValueJson)
+                onResolveSheetConflict(activeSheetConflict, useRemote, customValueJson)
             },
-            onDiscard = { appViewModel.discardDraft(activeSheetConflict.operationId) },
+            onDiscard = { onDiscardDraft(activeSheetConflict.operationId) },
         )
         activeLegacyConflict != null -> CharacterConflictDialog(
             conflict = activeLegacyConflict,
-            onResolve = { remoteFieldIds -> appViewModel.resolveConflict(activeLegacyConflict, remoteFieldIds) },
+            onResolve = { remoteFieldIds -> onResolveLegacyConflict(activeLegacyConflict, remoteFieldIds) },
         )
-        reviewingAccessDenied && activeDeniedIntent != null -> AccessDeniedDraftDialog(
+        reviewingDeniedDraft && activeDeniedIntent != null -> AccessDeniedDraftDialog(
             intent = activeDeniedIntent,
             characterName = characters.firstOrNull { it.id == activeDeniedIntent.sheetId }?.name.orEmpty(),
-            onRetry = {
-                appViewModel.retryAccessDeniedDraft(activeDeniedIntent.operationId)
-                reviewingAccessDenied = false
-            },
-            onDiscard = {
-                appViewModel.discardDraft(activeDeniedIntent.operationId)
-                reviewingAccessDenied = false
-            },
-            onDismiss = { reviewingAccessDenied = false },
+            onRetry = { onRetryDeniedDraft(activeDeniedIntent) },
+            onDiscard = { onDiscardDeniedDraft(activeDeniedIntent) },
+            onDismiss = onDismissDeniedDialog,
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SyncStatusBanner(
-    offlineReadOnly: Boolean,
-    syncFailure: String?,
-    status: SheetSyncStatus,
-    offlineSheetsAvailable: Boolean,
-    hasAccessDeniedDraft: Boolean,
-    hasOpenConflict: Boolean,
-    onRetry: () -> Unit,
-    onReviewAccessDenied: () -> Unit,
-    onRetryAccessDenied: () -> Unit,
-    onDiscardAccessDenied: () -> Unit,
-    onDismissConfirmed: () -> Unit,
-) {
-    val hasError = status.hasActionRequired || syncFailure != null
-    val isConfirmedOnly = !hasError &&
-        !offlineReadOnly &&
-        status.totalQueuedCount == 0 &&
-        !status.isSyncing &&
-        status.confirmedCount > 0
-    val containerColor = if (!hasError) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        MaterialTheme.colorScheme.errorContainer
-    }
-    val contentColor = if (!hasError) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onErrorContainer
-    }
-    val bannerText = when {
-        status.conflictCount > 0 -> stringResource(R.string.sheet_sync_conflict, status.conflictCount)
-        status.accessDeniedCount > 0 -> stringResource(
-            R.string.sheet_sync_access_denied,
-            status.accessDeniedCount,
-            status.lastError.orEmpty(),
-        ).trim()
-        status.rejectedCount > 0 -> stringResource(
-            R.string.sheet_sync_rejected,
-            status.rejectedCount,
-            status.lastError.orEmpty(),
-        ).trim()
-        offlineReadOnly && offlineSheetsAvailable -> stringResource(R.string.sheet_sync_offline_editable)
-        offlineReadOnly -> stringResource(R.string.sheet_sync_offline_unavailable)
-        status.pausedCount > 0 -> stringResource(R.string.sheet_sync_paused, status.pausedCount)
-        status.sendingCount > 0 || status.isSyncing -> stringResource(
-            R.string.sheet_sync_sending,
-            maxOf(status.sendingCount, status.pendingCount).coerceAtLeast(1),
-        )
-        status.pendingCount > 0 -> stringResource(R.string.sheet_sync_pending, status.pendingCount)
-        status.draftCount > 0 -> stringResource(R.string.sheet_sync_draft, status.draftCount)
-        syncFailure != null -> syncFailure
-        status.confirmedCount > 0 -> stringResource(R.string.sheet_sync_confirmed, status.confirmedCount)
-        else -> ""
-    }
-    val stateSummaryItems = buildList {
-        if (status.draftCount > 0) add(stringResource(R.string.sheet_sync_summary_draft, status.draftCount))
-        if (status.pendingCount > 0) add(stringResource(R.string.sheet_sync_summary_pending, status.pendingCount))
-        if (status.sendingCount > 0) add(stringResource(R.string.sheet_sync_summary_sending, status.sendingCount))
-        if (status.confirmedCount > 0) add(stringResource(R.string.sheet_sync_summary_confirmed, status.confirmedCount))
-        if (status.conflictCount > 0) add(stringResource(R.string.sheet_sync_summary_conflict, status.conflictCount))
-        if (status.rejectedCount > 0) add(stringResource(R.string.sheet_sync_summary_rejected, status.rejectedCount))
-        if (status.accessDeniedCount > 0) add(stringResource(R.string.sheet_sync_summary_access_denied, status.accessDeniedCount))
-        if (status.pausedCount > 0) add(stringResource(R.string.sheet_sync_summary_paused, status.pausedCount))
-    }
-
-    Surface(
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!offlineReadOnly && (status.isSyncing || status.sendingCount > 0 || status.pendingCount > 0)) {
-                    com.kinderman.sdo.ui.SdoRotatingSyncIcon(
-                        syncing = true,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = when {
-                            offlineReadOnly -> Icons.Default.CloudOff
-                            isConfirmedOnly -> Icons.Default.CheckCircle
-                            else -> Icons.Default.SyncProblem
-                        },
-                        contentDescription = null,
-                        tint = if (isConfirmedOnly) MaterialTheme.colorScheme.primary else contentColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = bannerText,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (stateSummaryItems.size > 1) {
-                SdoMetadataText(
-                    text = stateSummaryItems.joinToString(" · "),
-                    color = contentColor,
-                )
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (status.accessDeniedCount > 0 && hasAccessDeniedDraft) {
-                    SdoTextButton(onClick = onReviewAccessDenied) {
-                        Text(stringResource(R.string.sheet_sync_action_review))
-                    }
-                    SdoTextButton(onClick = onRetryAccessDenied) {
-                        Text(stringResource(R.string.sheet_sync_action_retry_draft))
-                    }
-                    SdoTextButton(onClick = onDiscardAccessDenied) {
-                        Text(stringResource(R.string.sheet_sync_action_discard_draft))
-                    }
-                } else if (isConfirmedOnly) {
-                    SdoTextButton(onClick = onDismissConfirmed) {
-                        Text(stringResource(R.string.sheet_sync_action_dismiss))
-                    }
-                } else if (!hasOpenConflict) {
-                    SdoTextButton(onClick = onRetry) {
-                        Text(
-                            stringResource(
-                                if (offlineReadOnly) R.string.sheet_sync_action_reconnect
-                                else R.string.sheet_sync_action_retry,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
     }
 }

@@ -68,33 +68,50 @@ fun AdaptiveSingleLineText(
     BoxWithConstraints(modifier) {
         val availableWidth = constraints.maxWidth.coerceAtLeast(1)
         val fittedSize = remember(text, style, baseSize, availableWidth, measurer) {
-            val words = text.split(Regex("\\s+")).filter(String::isNotEmpty)
-            fun widestWord(size: Float): Int = words.maxOfOrNull { word ->
-                measurer.measure(word, style = style.copy(fontSize = size.sp), softWrap = false).size.width
-            } ?: 0
-            var size = baseSize.value
-            val width = widestWord(size)
-            if (width > availableWidth) {
-                size = (size * availableWidth / width).coerceAtLeast(1f)
-                while (size > 1f && widestWord(size) > availableWidth) size = (size - .5f).coerceAtLeast(1f)
-            }
-            size.sp
+            computeFittedFontSize(text, style, baseSize.value, availableWidth, measurer).sp
         }
         val minimum = minOf(minimumSize.value, fittedSize.value).sp
         val fitsOneLine = !text.contains('\n') && measurer.measure(
             text, style = style.copy(fontSize = minimum), softWrap = false,
         ).size.width <= availableWidth
+        val hasSpaces = text.any(Char::isWhitespace)
         BasicText(
             text = text,
             style = style.copy(color = color, fontSize = fittedSize),
-            maxLines = if (fitsOneLine || text.none(Char::isWhitespace)) 1 else Int.MAX_VALUE,
-            softWrap = !fitsOneLine && text.any(Char::isWhitespace),
+            maxLines = if (fitsOneLine || !hasSpaces) 1 else Int.MAX_VALUE,
+            softWrap = !fitsOneLine && hasSpaces,
             autoSize = TextAutoSize.StepBased(minFontSize = minimum, maxFontSize = fittedSize),
         )
     }
 }
+
+private fun computeFittedFontSize(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    baseSizeSp: Float,
+    availableWidth: Int,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+): Float {
+    val words = text.split(Regex("\\s+")).filter(String::isNotEmpty)
+    fun widestWord(size: Float): Int = words.maxOfOrNull { word ->
+        measurer.measure(word, style = style.copy(fontSize = size.sp), softWrap = false).size.width
+    } ?: 0
+    var size = baseSizeSp
+    val width = widestWord(size)
+    if (width > availableWidth) {
+        size = (size * availableWidth / width).coerceAtLeast(1f)
+        while (size > 1f && widestWord(size) > availableWidth) size = (size - .5f).coerceAtLeast(1f)
+    }
+    return size
+}
+
 @Composable
-fun CollapsibleSection(title: String, index: String = "", content: @Composable () -> Unit) {
+fun CollapsibleSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    index: String = "",
+    content: @Composable () -> Unit,
+) {
     val movableContent = remember(content) { movableContentOf(content) }
     val collapsible = LocalSdoPreferences.current.collapseLongSections
     if (!collapsible) {
@@ -103,42 +120,19 @@ fun CollapsibleSection(title: String, index: String = "", content: @Composable (
     }
 
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    TechPanel(
-        accent = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    stateDescription = if (expanded) "Expandido" else "Recolhido"
-                }
-                .toggleable(value = expanded, role = Role.Button, onValueChange = { expanded = it })
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (index.isNotBlank()) {
-                TelemetryTag(
-                    index,
-                    if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                )
-                Spacer(Modifier.width(10.dp))
-            }
-            AdaptiveSingleLineText(
-                title.uppercase(),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Recolher $title" else "Expandir $title",
-            )
-        }
+    val accent = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    TechPanel(modifier = modifier, accent = accent) {
+        CollapsibleSectionHeaderRow(
+            title = title,
+            index = index,
+            expanded = expanded,
+            accent = accent,
+            onToggle = { expanded = it },
+        )
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(animationSpec = tween(150), expandFrom = Alignment.Top) +
-                    fadeIn(animationSpec = tween(90)),
-            exit = shrinkVertically(animationSpec = tween(130), shrinkTowards = Alignment.Top) +
-                    fadeOut(animationSpec = tween(80)),
+            enter = expandVertically(animationSpec = tween(150), expandFrom = Alignment.Top) + fadeIn(animationSpec = tween(90)),
+            exit = shrinkVertically(animationSpec = tween(130), shrinkTowards = Alignment.Top) + fadeOut(animationSpec = tween(80)),
         ) {
             CompositionLocalProvider(
                 LocalFlattenCollapsiblePanel provides true,
@@ -147,6 +141,34 @@ fun CollapsibleSection(title: String, index: String = "", content: @Composable (
                 movableContent()
             }
         }
+    }
+}
+
+@Composable
+private fun CollapsibleSectionHeaderRow(
+    title: String,
+    index: String,
+    expanded: Boolean,
+    accent: Color,
+    onToggle: (Boolean) -> Unit,
+) {
+    val stateLabel = if (expanded) "Expandido" else "Recolhido"
+    val expandIcon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore
+    val expandDesc = if (expanded) "Recolher $title" else "Expandir $title"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { stateDescription = stateLabel }
+            .toggleable(value = expanded, role = Role.Button, onValueChange = onToggle)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (index.isNotBlank()) {
+            TelemetryTag(index, accent)
+            Spacer(Modifier.width(10.dp))
+        }
+        AdaptiveSingleLineText(title.uppercase(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Icon(imageVector = expandIcon, contentDescription = expandDesc)
     }
 }
 

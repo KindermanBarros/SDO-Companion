@@ -1,27 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryCard</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
-    <ID>ComposableParamOrder:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>ComposableParamOrder:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:private fun SessionOperationType.displayLabel: String</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
-    <ID>LambdaParameterEventTrailing:HistorianDashboardScreen.kt:onClick: () -&gt; Unit</ID>
-    <ID>LongMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
-    <ID>ModifierMissing:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>TooManyFunctions:HistorianDashboardScreen.kt:com.kinderman.sdo.presentation.historian.HistorianDashboardScreen.kt</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

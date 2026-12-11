@@ -111,7 +111,14 @@ fun SdoCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CyberGrungePanel(modifier, accent ?: MaterialTheme.colorScheme.primary, LocalSdoPreferences.current.compactCards, content, shape, border)
+        CyberGrungePanel(
+            accent = accent ?: MaterialTheme.colorScheme.primary,
+            compact = LocalSdoPreferences.current.compactCards,
+            modifier = modifier,
+            shape = shape,
+            border = border,
+            content = content,
+        )
     } else Card(
         modifier = modifier, shape = shape, colors = colors,
         border = border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = content,
@@ -135,7 +142,15 @@ fun SdoCard(
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
         androidx.compose.foundation.layout.Box(
             modifier.clickable(enabled = enabled, onClick = onClick),
-        ) { CyberGrungePanel(Modifier, accent ?: MaterialTheme.colorScheme.primary, LocalSdoPreferences.current.compactCards, content, shape, border) }
+        ) {
+            CyberGrungePanel(
+                accent = accent ?: MaterialTheme.colorScheme.primary,
+                compact = LocalSdoPreferences.current.compactCards,
+                shape = shape,
+                border = border,
+                content = content,
+            )
+        }
     } else Card(
         onClick = onClick, modifier = modifier, enabled = enabled, shape = shape, colors = colors,
         border = border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = content,
@@ -143,15 +158,20 @@ fun SdoCard(
 }
 
 @Composable
-fun SdoSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+fun SdoSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
         val accent = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
         val shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp)
         androidx.compose.foundation.layout.Box(
-            Modifier.clip(shape).clickable(enabled = enabled) { onCheckedChange?.invoke(!checked) }
+            modifier.clip(shape).clickable(enabled = enabled) { onCheckedChange?.invoke(!checked) }
                 .border(1.dp, accent, shape).padding(8.dp),
         ) { androidx.compose.material3.Text(if (checked) "ON//■" else "OFF/□", color = accent, style = MaterialTheme.typography.labelSmall) }
-    } else Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    } else Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled)
 }
 
 @Composable

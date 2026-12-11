@@ -22,7 +22,13 @@ fun SdoOfflineState(title: String, message: String, modifier: Modifier = Modifie
     SdoStatePanel(title, message, "DADOS LOCAIS PRESERVADOS", SdoStateTone.OFFLINE, modifier)
 
 @Composable
-private fun SdoStatePanel(title: String, message: String, status: String, tone: SdoStateTone, modifier: Modifier) {
+private fun SdoStatePanel(
+    title: String,
+    message: String,
+    status: String,
+    tone: SdoStateTone,
+    modifier: Modifier = Modifier,
+) {
     val accent = when (tone) {
         SdoStateTone.NEUTRAL -> MaterialTheme.colorScheme.outline
         SdoStateTone.OFFLINE -> MaterialTheme.colorScheme.tertiary

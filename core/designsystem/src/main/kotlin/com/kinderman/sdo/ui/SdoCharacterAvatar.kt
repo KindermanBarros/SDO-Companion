@@ -145,64 +145,78 @@ fun SdoCharacterAvatar(
         stringResource(R.string.avatar_portrait_description, cleanName)
     }
 
+    val coinBorderModifier = if (coinToken) {
+        Modifier.padding(2.dp).border(1.dp, accent.copy(alpha = 0.45f), CircleShape)
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
             .border(borderWidth, accent, shape)
-            .then(
-                if (coinToken) {
-                    Modifier.padding(2.dp).border(1.dp, accent.copy(alpha = 0.45f), CircleShape)
-                } else {
-                    Modifier
-                },
-            )
+            .then(coinBorderModifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        val loaded = bitmap
-        when {
-            preset != null -> SdoPresetEmblem(
-                preset = preset,
-                accent = accent,
-                modifier = Modifier.fillMaxSize(),
-            )
-            loaded != null -> Image(
-                bitmap = loaded,
-                contentDescription = description,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(shape),
-            )
-            else -> {
-                val textStyle = when {
-                    size >= 64.dp -> MaterialTheme.typography.headlineSmall
-                    size >= 44.dp -> MaterialTheme.typography.titleMedium
-                    else -> MaterialTheme.typography.labelLarge
-                }
-                Text(
-                    text = initials,
-                    color = accent,
-                    style = textStyle,
-                    fontWeight = FontWeight.Bold,
-                )
+        AvatarPortraitContent(
+            preset = preset,
+            loaded = bitmap,
+            initials = initials,
+            description = description,
+            size = size,
+            accent = accent,
+            shape = shape,
+        )
+        if (cybergrunge) CyberGrungeAvatarScanOverlay(accent = accent)
+    }
+}
+
+@Composable
+private fun AvatarPortraitContent(
+    preset: SdoAvatarPreset?,
+    loaded: ImageBitmap?,
+    initials: String,
+    description: String,
+    size: Dp,
+    accent: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+) {
+    when {
+        preset != null -> SdoPresetEmblem(preset = preset, accent = accent, modifier = Modifier.fillMaxSize())
+        loaded != null -> Image(
+            bitmap = loaded,
+            contentDescription = description,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clip(shape),
+        )
+        else -> {
+            val textStyle = when {
+                size >= 64.dp -> MaterialTheme.typography.headlineSmall
+                size >= 44.dp -> MaterialTheme.typography.titleMedium
+                else -> MaterialTheme.typography.labelLarge
             }
+            Text(text = initials, color = accent, style = textStyle, fontWeight = FontWeight.Bold)
         }
-        if (cybergrunge) {
-            val secondary = MaterialTheme.colorScheme.secondary
-            val scanInk = MaterialTheme.colorScheme.onSurface
-            Canvas(Modifier.fillMaxSize()) {
-                val step = 4.dp.toPx()
-                var y = step / 2f
-                while (y < this.size.height) {
-                    drawLine(scanInk.copy(alpha = 0.08f), Offset(0f, y), Offset(this.size.width, y), 1f)
-                    y += step
-                }
-                drawRect(accent.copy(alpha = 0.26f), Offset(0f, this.size.height * 0.22f), androidx.compose.ui.geometry.Size(this.size.width * 0.55f, 2.dp.toPx()))
-                drawRect(secondary.copy(alpha = 0.24f), Offset(this.size.width * 0.4f, this.size.height * 0.68f), androidx.compose.ui.geometry.Size(this.size.width * 0.6f, 2.dp.toPx()))
-                drawRect(accent.copy(alpha = 0.18f), Offset(this.size.width * 0.14f, this.size.height * 0.84f), androidx.compose.ui.geometry.Size(this.size.width * 0.3f, 3.dp.toPx()))
-            }
+    }
+}
+
+@Composable
+private fun CyberGrungeAvatarScanOverlay(accent: Color) {
+    val secondary = MaterialTheme.colorScheme.secondary
+    val scanInk = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 4.dp.toPx()
+        var y = step / 2f
+        while (y < this.size.height) {
+            drawLine(scanInk.copy(alpha = 0.08f), Offset(0f, y), Offset(this.size.width, y), 1f)
+            y += step
         }
+        drawRect(accent.copy(alpha = 0.26f), Offset(0f, this.size.height * 0.22f), androidx.compose.ui.geometry.Size(this.size.width * 0.55f, 2.dp.toPx()))
+        drawRect(secondary.copy(alpha = 0.24f), Offset(this.size.width * 0.4f, this.size.height * 0.68f), androidx.compose.ui.geometry.Size(this.size.width * 0.6f, 2.dp.toPx()))
+        drawRect(accent.copy(alpha = 0.18f), Offset(this.size.width * 0.14f, this.size.height * 0.84f), androidx.compose.ui.geometry.Size(this.size.width * 0.3f, 3.dp.toPx()))
     }
 }
 
@@ -224,13 +238,7 @@ fun SdoCharacterPhotoPicker(
     var showCompressionError by remember { mutableStateOf(false) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val selectedPreset = remember(photoUri) { resolveAvatarPreset(photoUri) }
-    val thumbnailSizeBytes = remember(photoUri) {
-        if (photoUri.startsWith("data:image/", ignoreCase = true)) {
-            photoUri.toByteArray(Charsets.UTF_8).size
-        } else {
-            0
-        }
-    }
+    val thumbnailSizeBytes = remember(photoUri) { computeAvatarThumbnailBytes(photoUri) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -247,63 +255,20 @@ fun SdoCharacterPhotoPicker(
         processing = true
         showCompressionError = false
         scope.launch {
-            val decoded = withContext(ioDispatcher ?: EmptyCoroutineContext) { decodePickedAvatarForCrop(context, uri) }
-            if (decoded == null) {
-                processing = false
-                showCompressionError = true
-                return@launch
-            }
-            if (decoded.width == decoded.height) {
-                val encoded = withContext(ioDispatcher ?: EmptyCoroutineContext) { encodeSquareAvatarBitmap(decoded) }
-                processing = false
-                if (encoded != null) {
-                    onPhotoChange(encoded)
-                } else {
-                    showCompressionError = true
-                }
-            } else {
-                pendingCropBitmap?.takeUnless { it.isRecycled }?.recycle()
-                pendingCropBitmap = decoded
-                processing = false
-            }
+            val outcome = processPickedAvatarUri(context, uri, ioDispatcher)
+            processing = false
+            applyPickedAvatarOutcome(
+                outcome = outcome,
+                currentPending = pendingCropBitmap,
+                onEncoded = onPhotoChange,
+                onPendingCrop = { pendingCropBitmap = it },
+                onFailed = { showCompressionError = true },
+            )
         }
     }
 
     SdoInsetCard(modifier = modifier.fillMaxWidth(), verticalSpacing = 8.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SdoCharacterAvatar(
-                photoUri = photoUri,
-                name = name,
-                size = 72.dp,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.avatar_picker_title),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                SdoMetadataText(
-                    text = when {
-                        processing -> stringResource(R.string.avatar_picker_status_processing)
-                        selectedPreset != null -> stringResource(R.string.avatar_picker_status_preset, stringResource(selectedPreset.labelRes))
-                        thumbnailSizeBytes in 1..MAX_AVATAR_THUMBNAIL_BYTES ->
-                            stringResource(R.string.avatar_picker_status_thumbnail, (thumbnailSizeBytes + 1023) / 1024)
-                        photoUri.isNotBlank() ->
-                            stringResource(R.string.avatar_picker_status_local_photo)
-                        !enabled -> stringResource(R.string.avatar_picker_status_read_only)
-                        else -> stringResource(R.string.avatar_picker_status_choose)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        AvatarPickerHeader(photoUri, name, enabled, processing, selectedPreset, thumbnailSizeBytes)
         if (showCompressionError) {
             Text(
                 text = stringResource(R.string.avatar_picker_compression_error),
@@ -312,123 +277,224 @@ fun SdoCharacterPhotoPicker(
             )
         }
         if (enabled) {
-            Text(
-                text = stringResource(R.string.avatar_picker_presets_title),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
+            AvatarPresetGrid(selectedPreset, processing) { uri ->
+                showCompressionError = false
+                onPhotoChange(uri)
+            }
+            AvatarPickerActionButtons(
+                hasPhoto = photoUri.isNotBlank(),
+                processing = processing,
+                onPickPhoto = { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemovePhoto = {
+                    showCompressionError = false
+                    onPhotoChange("")
+                },
             )
-            SdoResponsiveGrid(
-                items = SdoAvatarPreset.entries,
-                minItemWidth = 128.dp,
-                maxColumns = 3,
-            ) { preset, itemModifier ->
-                val isSelected = selectedPreset == preset
-                SdoOutlinedButton(
-                    onClick = {
-                        showCompressionError = false
-                        onPhotoChange(preset.uri)
-                    },
-                    modifier = itemModifier,
-                    enabled = !processing,
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SdoCharacterAvatar(
-                            photoUri = preset.uri,
-                            name = stringResource(preset.labelRes),
-                            size = 28.dp,
-                        )
-                        Text(
-                            text = stringResource(preset.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-            SdoResponsiveGrid(
-                items = if (photoUri.isNotBlank()) listOf("PICK", "REMOVE") else listOf("PICK"),
-                minItemWidth = 132.dp,
-            ) { action, itemModifier ->
-                when (action) {
-                    "PICK" -> SdoActionButton(
-                        label = stringResource(if (photoUri.isNotBlank()) R.string.avatar_picker_change_photo else R.string.avatar_picker_add_photo),
-                        onClick = {
-                            launcher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
-                        modifier = itemModifier,
-                        enabled = !processing,
-                    )
-                    else -> SdoActionButton(
-                        label = stringResource(R.string.avatar_picker_remove_photo),
-                        onClick = {
-                            showCompressionError = false
-                            onPhotoChange("")
-                        },
-                        modifier = itemModifier,
-                        enabled = !processing,
-                        style = SdoActionStyle.DESTRUCTIVE,
-                    )
-                }
-            }
         }
     }
 
     pendingCropBitmap?.let { sourceBitmap ->
-        AvatarCropDialog(
-            bitmap = sourceBitmap,
-            onDismiss = {
-                if (pendingCropBitmap === sourceBitmap) pendingCropBitmap = null
-                sourceBitmap.takeUnless { it.isRecycled }?.recycle()
-            },
-            onConfirm = { cropRect ->
-                if (pendingCropBitmap === sourceBitmap) pendingCropBitmap = null
-                processing = true
-                showCompressionError = false
-                scope.launch {
-                    val encoded = withContext(ioDispatcher ?: EmptyCoroutineContext) {
-                        val cropped = runCatching {
-                            Bitmap.createBitmap(
-                                sourceBitmap,
-                                cropRect.left,
-                                cropRect.top,
-                                cropRect.side,
-                                cropRect.side,
-                            )
-                        }.getOrNull()
-                        if (cropped !== sourceBitmap) {
-                            sourceBitmap.takeUnless { it.isRecycled }?.recycle()
-                        }
-                        if (cropped == null) null else encodeSquareAvatarBitmap(cropped)
-                    }
-                    processing = false
-                    if (encoded != null) {
-                        onPhotoChange(encoded)
-                    } else {
-                        showCompressionError = true
-                    }
-                }
-            },
+        AvatarCropModalHost(
+            sourceBitmap = sourceBitmap,
+            ioDispatcher = ioDispatcher,
+            onClearPending = { pendingCropBitmap = null },
+            onProcessingChange = { processing = it },
+            onEncode = onPhotoChange,
+            onError = { showCompressionError = true },
         )
+    }
+}
+
+private fun computeAvatarThumbnailBytes(photoUri: String): Int =
+    if (photoUri.startsWith("data:image/", ignoreCase = true)) photoUri.toByteArray(Charsets.UTF_8).size else 0
+
+private fun applyPickedAvatarOutcome(
+    outcome: PickedAvatarOutcome,
+    currentPending: Bitmap?,
+    onEncoded: (String) -> Unit,
+    onPendingCrop: (Bitmap) -> Unit,
+    onFailed: () -> Unit,
+) {
+    when (outcome) {
+        is PickedAvatarOutcome.Encoded -> onEncoded(outcome.dataUri)
+        is PickedAvatarOutcome.NeedsCrop -> {
+            currentPending?.takeUnless { it.isRecycled }?.recycle()
+            onPendingCrop(outcome.bitmap)
+        }
+        PickedAvatarOutcome.Failed -> onFailed()
+    }
+}
+
+@Composable
+private fun AvatarCropModalHost(
+    sourceBitmap: Bitmap,
+    ioDispatcher: CoroutineDispatcher?,
+    onClearPending: () -> Unit,
+    onProcessingChange: (Boolean) -> Unit,
+    onEncode: (String) -> Unit,
+    onError: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    AvatarCropDialog(
+        bitmap = sourceBitmap,
+        onDismiss = {
+            onClearPending()
+            sourceBitmap.takeUnless { it.isRecycled }?.recycle()
+        },
+        onConfirm = { cropRect ->
+            onClearPending()
+            onProcessingChange(true)
+            scope.launch {
+                val encoded = withContext(ioDispatcher ?: EmptyCoroutineContext) {
+                    cropAndEncodeAvatar(sourceBitmap, cropRect)
+                }
+                onProcessingChange(false)
+                if (encoded != null) onEncode(encoded) else onError()
+            }
+        },
+    )
+}
+
+private sealed interface PickedAvatarOutcome {
+    data class Encoded(val dataUri: String) : PickedAvatarOutcome
+    data class NeedsCrop(val bitmap: Bitmap) : PickedAvatarOutcome
+    data object Failed : PickedAvatarOutcome
+}
+
+private suspend fun processPickedAvatarUri(
+    context: Context,
+    uri: Uri,
+    ioDispatcher: CoroutineDispatcher?,
+): PickedAvatarOutcome = withContext(ioDispatcher ?: EmptyCoroutineContext) {
+    val decoded = decodePickedAvatarForCrop(context, uri) ?: return@withContext PickedAvatarOutcome.Failed
+    if (decoded.width != decoded.height) return@withContext PickedAvatarOutcome.NeedsCrop(decoded)
+    val encoded = encodeSquareAvatarBitmap(decoded)
+    if (encoded != null) PickedAvatarOutcome.Encoded(encoded) else PickedAvatarOutcome.Failed
+}
+
+private fun cropAndEncodeAvatar(sourceBitmap: Bitmap, cropRect: SquareCropRect): String? {
+    val cropped = runCatching {
+        Bitmap.createBitmap(sourceBitmap, cropRect.left, cropRect.top, cropRect.side, cropRect.side)
+    }.getOrNull()
+    if (cropped !== sourceBitmap) sourceBitmap.takeUnless { it.isRecycled }?.recycle()
+    return cropped?.let(::encodeSquareAvatarBitmap)
+}
+
+@Composable
+private fun AvatarPickerHeader(
+    photoUri: String,
+    name: String,
+    enabled: Boolean,
+    processing: Boolean,
+    selectedPreset: SdoAvatarPreset?,
+    thumbnailSizeBytes: Int,
+) {
+    val statusText = when {
+        processing -> stringResource(R.string.avatar_picker_status_processing)
+        selectedPreset != null -> stringResource(R.string.avatar_picker_status_preset, stringResource(selectedPreset.labelRes))
+        thumbnailSizeBytes in 1..MAX_AVATAR_THUMBNAIL_BYTES ->
+            stringResource(R.string.avatar_picker_status_thumbnail, (thumbnailSizeBytes + 1023) / 1024)
+        photoUri.isNotBlank() -> stringResource(R.string.avatar_picker_status_local_photo)
+        !enabled -> stringResource(R.string.avatar_picker_status_read_only)
+        else -> stringResource(R.string.avatar_picker_status_choose)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SdoCharacterAvatar(photoUri = photoUri, name = name, size = 72.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.avatar_picker_title),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            SdoMetadataText(text = statusText, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun AvatarPresetGrid(
+    selectedPreset: SdoAvatarPreset?,
+    processing: Boolean,
+    onSelectPreset: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.avatar_picker_presets_title),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        SdoResponsiveGrid(items = SdoAvatarPreset.entries, minItemWidth = 128.dp, maxColumns = 3) { preset, itemModifier ->
+            AvatarPresetOptionButton(
+                preset = preset,
+                selected = selectedPreset == preset,
+                enabled = !processing,
+                onClick = { onSelectPreset(preset.uri) },
+                modifier = itemModifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AvatarPresetOptionButton(
+    preset: SdoAvatarPreset,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
+    val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val label = stringResource(preset.labelRes)
+    SdoOutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        border = BorderStroke(width = if (selected) 2.dp else 1.dp, color = borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = containerColor, contentColor = MaterialTheme.colorScheme.onSurface),
+        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoCharacterAvatar(photoUri = preset.uri, name = label, size = 28.dp)
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = labelColor)
+        }
+    }
+}
+
+@Composable
+private fun AvatarPickerActionButtons(
+    hasPhoto: Boolean,
+    processing: Boolean,
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+) {
+    val actions = if (hasPhoto) listOf("PICK", "REMOVE") else listOf("PICK")
+    SdoResponsiveGrid(items = actions, minItemWidth = 132.dp) { action, itemModifier ->
+        when (action) {
+            "PICK" -> SdoActionButton(
+                label = stringResource(if (hasPhoto) R.string.avatar_picker_change_photo else R.string.avatar_picker_add_photo),
+                onClick = onPickPhoto,
+                modifier = itemModifier,
+                enabled = !processing,
+            )
+            else -> SdoActionButton(
+                label = stringResource(R.string.avatar_picker_remove_photo),
+                onClick = onRemovePhoto,
+                modifier = itemModifier,
+                enabled = !processing,
+                style = SdoActionStyle.DESTRUCTIVE,
+            )
+        }
     }
 }
 
@@ -786,37 +852,33 @@ private fun decodePickedAvatarForCrop(context: Context, uri: Uri): Bitmap? = run
 private fun encodeSquareAvatarBitmap(source: Bitmap): String? = runCatching {
     val square = centerCropSquare(source)
     if (square !== source) source.takeUnless { it.isRecycled }?.recycle()
-
-    var encodedWithinBudget: String? = null
     try {
-        for (dimension in AVATAR_DIMENSION_STEPS) {
-            val targetSide = minOf(dimension, square.width, square.height).coerceAtLeast(1)
-            val scaled = if (square.width > targetSide || square.height > targetSide) {
-                square.scale(targetSide, targetSide)
-            } else {
-                square
-            }
-            try {
-                for (quality in AVATAR_COMPRESSION_STEPS) {
-                    val output = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
-                    val candidate = "data:image/jpeg;base64," +
-                        Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    if (candidate.toByteArray(Charsets.UTF_8).size <= MAX_AVATAR_THUMBNAIL_BYTES) {
-                        encodedWithinBudget = candidate
-                        break
-                    }
-                }
-            } finally {
-                if (scaled !== square) scaled.recycle()
-            }
-            if (encodedWithinBudget != null) break
+        AVATAR_DIMENSION_STEPS.firstNotNullOfOrNull { dimension ->
+            encodeAvatarAtDimension(square, dimension)
         }
     } finally {
         square.takeUnless { it.isRecycled }?.recycle()
     }
-    encodedWithinBudget
 }.getOrNull()
+
+private fun encodeAvatarAtDimension(square: Bitmap, dimension: Int): String? {
+    val targetSide = minOf(dimension, square.width, square.height).coerceAtLeast(1)
+    val scaled = if (square.width > targetSide || square.height > targetSide) {
+        square.scale(targetSide, targetSide)
+    } else {
+        square
+    }
+    return try {
+        AVATAR_COMPRESSION_STEPS.firstNotNullOfOrNull { quality ->
+            val output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            val candidate = "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+            candidate.takeIf { it.toByteArray(Charsets.UTF_8).size <= MAX_AVATAR_THUMBNAIL_BYTES }
+        }
+    } finally {
+        if (scaled !== square) scaled.recycle()
+    }
+}
 
 private fun centerCropSquare(source: Bitmap): Bitmap {
     val side = minOf(source.width, source.height).coerceAtLeast(1)

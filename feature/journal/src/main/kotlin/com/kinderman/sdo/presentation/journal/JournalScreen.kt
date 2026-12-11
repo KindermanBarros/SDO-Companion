@@ -80,11 +80,12 @@ fun JournalScreen(
     onRequestDelete: (CampaignJournalEntry) -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
-    onBackPressed: () -> Unit,
+    onBack: () -> Unit,
     onDismissDiscard: () -> Unit,
     onConfirmDiscard: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBackPressed)
+    BackHandler(onBack = onBack)
 
     val campaign = state.campaign
     val archived = campaign?.state == CampaignState.ARCHIVED || state.syncState == JournalSyncState.ARCHIVED
@@ -96,7 +97,7 @@ fun JournalScreen(
     val campaignName = campaign?.name?.ifBlank { "Campanha" } ?: "Campanha"
 
     HudBackground(
-        Modifier
+        modifier
             .fillMaxSize()
             .testTag("journal-screen"),
     ) {
@@ -107,27 +108,11 @@ fun JournalScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SdoOutlinedButton(
-                    onClick = onBackPressed,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("journal-back-button"),
-                ) {
-                    val backLabel = if (state.mode == JournalMode.LIST) {
-                        stringResource(R.string.journal_back)
-                    } else {
-                        stringResource(R.string.journal_back_to_list)
-                    }
-                    Text(backLabel)
-                }
-                Spacer(Modifier.weight(1f))
-                JournalSyncBadge(syncState = state.syncState)
-            }
+            JournalTopBar(
+                mode = state.mode,
+                syncState = state.syncState,
+                onBack = onBack,
+            )
 
             SdoScreenMasthead(
                 eyebrow = eyebrow,
@@ -143,85 +128,192 @@ fun JournalScreen(
                 )
             }
 
-            when {
-                state.syncState == JournalSyncState.ACCESS_REVOKED -> {
-                    JournalBlockingState(
-                        title = stringResource(R.string.journal_access_revoked_title),
-                        message = stringResource(R.string.journal_access_revoked_message),
-                        actionLabel = stringResource(R.string.journal_back),
-                        onAction = onBackPressed,
-                        tag = "journal-access-revoked",
-                    )
-                }
-
-                state.syncState == JournalSyncState.UNAVAILABLE_OFFLINE -> {
-                    JournalBlockingState(
-                        title = stringResource(R.string.journal_offline_unavailable_title),
-                        message = stringResource(R.string.journal_offline_unavailable_message),
-                        actionLabel = stringResource(R.string.journal_retry),
-                        onAction = onRetry,
-                        tag = "journal-offline-unavailable",
-                    )
-                }
-
-                state.syncState == JournalSyncState.ERROR && state.entries.isEmpty() -> {
-                    JournalBlockingState(
-                        title = stringResource(R.string.journal_error_title),
-                        message = stringResource(R.string.journal_error_message),
-                        actionLabel = stringResource(R.string.journal_retry),
-                        onAction = onRetry,
-                        tag = "journal-error-state",
-                    )
-                }
-
-                state.syncState == JournalSyncState.LOADING && state.entries.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("journal-loading"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-
-                else -> {
-                    when (state.mode) {
-                        JournalMode.LIST -> JournalListContent(
-                            state = state,
-                            onNewEntry = onNewEntry,
-                            onOpenEntry = onOpenEntry,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        JournalMode.DETAIL -> JournalDetailContent(
-                            state = state,
-                            onEdit = onEditEntry,
-                            onDelete = onRequestDelete,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        JournalMode.EDITOR -> JournalEditorContent(
-                            state = state,
-                            onUpdateDraft = onUpdateDraft,
-                            onSaveDraft = onSaveDraft,
-                            onCancel = onBackPressed,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        JournalMode.CONFLICT -> JournalConflictContent(
-                            state = state,
-                            onReload = onReloadConflict,
-                            onRequestReplace = onRequestReplaceConflict,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
+            JournalBodyContent(
+                state = state,
+                onRetry = onRetry,
+                onOpenEntry = onOpenEntry,
+                onNewEntry = onNewEntry,
+                onEditEntry = onEditEntry,
+                onUpdateDraft = onUpdateDraft,
+                onSaveDraft = onSaveDraft,
+                onReloadConflict = onReloadConflict,
+                onRequestReplaceConflict = onRequestReplaceConflict,
+                onRequestDelete = onRequestDelete,
+                onBack = onBack,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 
+    JournalConfirmationDialogs(
+        state = state,
+        onDismissDiscard = onDismissDiscard,
+        onConfirmDiscard = onConfirmDiscard,
+        onDismissDelete = onDismissDelete,
+        onConfirmDelete = onConfirmDelete,
+        onDismissReplaceConflict = onDismissReplaceConflict,
+        onConfirmReplaceConflict = onConfirmReplaceConflict,
+    )
+}
+
+@Composable
+private fun JournalTopBar(
+    mode: JournalMode,
+    syncState: JournalSyncState,
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SdoOutlinedButton(
+            onClick = onBack,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("journal-back-button"),
+        ) {
+            val backLabel = if (mode == JournalMode.LIST) {
+                stringResource(R.string.journal_back)
+            } else {
+                stringResource(R.string.journal_back_to_list)
+            }
+            Text(backLabel)
+        }
+        Spacer(Modifier.weight(1f))
+        JournalSyncBadge(syncState = syncState)
+    }
+}
+
+@Composable
+private fun JournalBodyContent(
+    state: JournalUiState,
+    onRetry: () -> Unit,
+    onOpenEntry: (String) -> Unit,
+    onNewEntry: () -> Unit,
+    onEditEntry: (CampaignJournalEntry) -> Unit,
+    onUpdateDraft: (String, String) -> Unit,
+    onSaveDraft: () -> Unit,
+    onReloadConflict: () -> Unit,
+    onRequestReplaceConflict: () -> Unit,
+    onRequestDelete: (CampaignJournalEntry) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        state.syncState == JournalSyncState.ACCESS_REVOKED -> {
+            JournalBlockingState(
+                title = stringResource(R.string.journal_access_revoked_title),
+                message = stringResource(R.string.journal_access_revoked_message),
+                actionLabel = stringResource(R.string.journal_back),
+                onAction = onBack,
+                tag = "journal-access-revoked",
+            )
+        }
+
+        state.syncState == JournalSyncState.UNAVAILABLE_OFFLINE -> {
+            JournalBlockingState(
+                title = stringResource(R.string.journal_offline_unavailable_title),
+                message = stringResource(R.string.journal_offline_unavailable_message),
+                actionLabel = stringResource(R.string.journal_retry),
+                onAction = onRetry,
+                tag = "journal-offline-unavailable",
+            )
+        }
+
+        state.syncState == JournalSyncState.ERROR && state.entries.isEmpty() -> {
+            JournalBlockingState(
+                title = stringResource(R.string.journal_error_title),
+                message = stringResource(R.string.journal_error_message),
+                actionLabel = stringResource(R.string.journal_retry),
+                onAction = onRetry,
+                tag = "journal-error-state",
+            )
+        }
+
+        state.syncState == JournalSyncState.LOADING && state.entries.isEmpty() -> {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("journal-loading"),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+
+        else -> JournalModeContent(
+            state = state,
+            onOpenEntry = onOpenEntry,
+            onNewEntry = onNewEntry,
+            onEditEntry = onEditEntry,
+            onUpdateDraft = onUpdateDraft,
+            onSaveDraft = onSaveDraft,
+            onReloadConflict = onReloadConflict,
+            onRequestReplaceConflict = onRequestReplaceConflict,
+            onRequestDelete = onRequestDelete,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun JournalModeContent(
+    state: JournalUiState,
+    onOpenEntry: (String) -> Unit,
+    onNewEntry: () -> Unit,
+    onEditEntry: (CampaignJournalEntry) -> Unit,
+    onUpdateDraft: (String, String) -> Unit,
+    onSaveDraft: () -> Unit,
+    onReloadConflict: () -> Unit,
+    onRequestReplaceConflict: () -> Unit,
+    onRequestDelete: (CampaignJournalEntry) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (state.mode) {
+        JournalMode.LIST -> JournalListContent(
+            state = state,
+            onNewEntry = onNewEntry,
+            onOpenEntry = onOpenEntry,
+            modifier = modifier,
+        )
+
+        JournalMode.DETAIL -> JournalDetailContent(
+            state = state,
+            onEdit = onEditEntry,
+            onDelete = onRequestDelete,
+            modifier = modifier,
+        )
+
+        JournalMode.EDITOR -> JournalEditorContent(
+            state = state,
+            onUpdateDraft = onUpdateDraft,
+            onSaveDraft = onSaveDraft,
+            onCancel = onBack,
+            modifier = modifier,
+        )
+
+        JournalMode.CONFLICT -> JournalConflictContent(
+            state = state,
+            onReload = onReloadConflict,
+            onRequestReplace = onRequestReplaceConflict,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun JournalConfirmationDialogs(
+    state: JournalUiState,
+    onDismissDiscard: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
+    onDismissReplaceConflict: () -> Unit,
+    onConfirmReplaceConflict: () -> Unit,
+) {
     if (state.discardConfirmVisible) {
         AlertDialog(
             onDismissRequest = onDismissDiscard,
@@ -807,7 +899,7 @@ private fun JournalScreenPreview(
             onRequestDelete = {},
             onDismissDelete = {},
             onConfirmDelete = {},
-            onBackPressed = {},
+            onBack = {},
             onDismissDiscard = {},
             onConfirmDiscard = {},
         )

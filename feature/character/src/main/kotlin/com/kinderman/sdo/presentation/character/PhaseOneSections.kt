@@ -527,7 +527,7 @@ private fun StructuredPowerEditor(
                 )
             }
             SdoTextButton(onClick = onToggle) { Text(if (expanded) "FECHAR" else "EDITAR") }
-            RemoveButton(enabled && power.sourceType != PowerSourceType.RACE && power.sourceType != PowerSourceType.PATH, "Remover poder", onRemove)
+            RemoveButton(enabled && power.sourceType != PowerSourceType.RACE && power.sourceType != PowerSourceType.PATH, "Remover poder", onClick = onRemove)
         }
         if (!expanded) {
             Text(
@@ -647,7 +647,7 @@ private fun PowerModifierEditor(character: Character, modifier: AbilityModifier,
             ChoiceField("Alvo", modifier.targetType, AbilityModifierTarget.entries, enabled, Modifier.weight(1f), display = { it.label }) {
                 onValue(modifier.copy(targetType = it, targetId = ""))
             }
-            RemoveButton(enabled, "Remover modificador", onRemove)
+            RemoveButton(enabled, "Remover modificador", onClick = onRemove)
         }
         val targets = when (modifier.targetType) {
             AbilityModifierTarget.ATTRIBUTE -> character.attributes.map { it.acronym to it.name }

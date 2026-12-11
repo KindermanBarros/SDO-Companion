@@ -1,18 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
-    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
-    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionAddCondition</ID>
-    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionInventoryActions</ID>
-    <ID>ComposableParamOrder:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
-    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
-    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
-    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onChange: (Int) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onSelect: (String) -&gt; Unit</ID>
-    <ID>ModifierMissing:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
-    <ID>ModifierWithoutDefault:SessionModeScreen.kt:modifier: Modifier</ID>
-    <ID>TooManyFunctions:SessionModeScreen.kt:com.kinderman.sdo.presentation.session.SessionModeScreen.kt</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

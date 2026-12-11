@@ -1,24 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CognitiveComplexMethod:AchievementSvgParser.kt:AchievementSvgParser$fun parse: AchievementIcon</ID>
-    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable fun &lt;T&gt; ChoiceField</ID>
-    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable fun IntegerField</ID>
-    <ID>CognitiveComplexMethod:CollaborativeSheetField.kt:@Composable fun SheetTextField</ID>
-    <ID>CognitiveComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>CyclomaticComplexMethod:AchievementSvgParser.kt:AchievementSvgParser$fun parse: AchievementIcon</ID>
-    <ID>CyclomaticComplexMethod:CharacterFields.kt:@Composable fun IntegerField</ID>
-    <ID>CyclomaticComplexMethod:CollaborativeSheetField.kt:@Composable fun SheetTextField</ID>
-    <ID>CyclomaticComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (Int) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (T) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:CollaborativeSheetField.kt:onValue: (String) -&gt; Unit</ID>
-    <ID>ModifierMissing:CharacterFields.kt:@Composable fun AddButton</ID>
-    <ID>ModifierMissing:CharacterFields.kt:@Composable fun RemoveButton</ID>
-    <ID>ModifierMissing:CharacterFields.kt:@Composable fun SectionShowcaseHeader</ID>
-    <ID>ModifierMissing:CharacterFields.kt:@Composable fun TwoFields</ID>
-    <ID>ModifierMissing:CollaborativeSheetField.kt:@Composable fun CollaborativeSheetField</ID>
-    <ID>ModifierMissing:DeityDetailDialog.kt:@Composable fun DeityDetailButton</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

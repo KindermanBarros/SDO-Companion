@@ -213,35 +213,24 @@ internal object GameRulesGuide {
         "Viagem" to listOf("viagem", "montaria", "transporte", "tamanho", "deslocamento"),
     )
 
+    private val categoryDefaultKeyword: Map<String, String> = mapOf(
+        "Combate" to "Combate",
+        "Testes" to "Testes",
+        "Recuperação & Sanidade" to "Sanidade",
+        "Inventário & Carga" to "Carga",
+        "Deidades & Divino" to "Deidades",
+        "Viagem" to "Viagem",
+        "Criação & Base" to "Criação",
+    )
+
     val featuredKeywords: List<String> = listOf("Todas") + keywordMatchers.map { it.first }
 
     fun deriveKeywords(topic: GameRuleTopic): List<String> {
-        val haystack = buildString {
-            append(topic.title).append(' ')
-            append(topic.chapter).append(' ')
-            append(topic.category).append(' ')
-            append(topic.summary).append(' ')
-            topic.formulas.forEach { append(it).append(' ') }
-            topic.blocks.forEach { block ->
-                append(block.heading).append(' ')
-                block.paragraphs.forEach { append(it).append(' ') }
-                block.bullets.forEach { append(it).append(' ') }
-            }
-            topic.scales.forEach { append(it).append(' ') }
-        }.lowercase()
-
+        val haystack = buildTopicHaystack(topic)
         val matched = linkedSetOf<String>()
-        when (topic.category) {
-            "Combate" -> matched += "Combate"
-            "Testes" -> matched += "Testes"
-            "Recuperação & Sanidade" -> matched += "Sanidade"
-            "Inventário & Carga" -> matched += "Carga"
-            "Deidades & Divino" -> matched += "Deidades"
-            "Viagem" -> matched += "Viagem"
-            "Criação & Base" -> matched += "Criação"
-        }
+        categoryDefaultKeyword[topic.category]?.let { matched += it }
         keywordMatchers.forEach { (keyword, terms) ->
-            if (terms.any { term -> haystack.contains(term) }) {
+            if (terms.any { haystack.contains(it) }) {
                 matched += keyword
             }
         }
@@ -250,6 +239,20 @@ internal object GameRulesGuide {
         }
         return matched.take(5).toList()
     }
+
+    private fun buildTopicHaystack(topic: GameRuleTopic): String = buildString {
+        append(topic.title).append(' ')
+        append(topic.chapter).append(' ')
+        append(topic.category).append(' ')
+        append(topic.summary).append(' ')
+        topic.formulas.forEach { append(it).append(' ') }
+        topic.blocks.forEach { block ->
+            append(block.heading).append(' ')
+            block.paragraphs.forEach { append(it).append(' ') }
+            block.bullets.forEach { append(it).append(' ') }
+        }
+        topic.scales.forEach { append(it).append(' ') }
+    }.lowercase()
 
     fun load(context: Context): List<GameRuleTopic> {
         cachedTopics?.let { return it }
@@ -267,8 +270,18 @@ internal object GameRulesGuide {
 
     internal fun parseAtomicRules(doc: AtomicRulesDocument): List<GameRuleTopic> {
         if (doc.regras.isEmpty()) return emptyList()
+        val grouped = groupAtomicRules(doc.regras)
+        val defaultPart = doc.fonte.ifBlank { "Livro do Jogador" }
+        return grouped.entries.map { (groupKey, entries) ->
+            buildGameRuleTopic(groupKey, entries, defaultPart)
+        }
+    }
+
+    private fun groupAtomicRules(
+        entries: List<AtomicRuleEntry>,
+    ): LinkedHashMap<String, MutableList<AtomicRuleEntry>> {
         val grouped = linkedMapOf<String, MutableList<AtomicRuleEntry>>()
-        doc.regras.forEach { entry ->
+        entries.forEach { entry ->
             val segments = entry.caminho.split('.').filter(String::isNotBlank)
             val key = when {
                 segments.size >= 2 -> "${segments[0]}.${segments[1]}"
@@ -277,83 +290,65 @@ internal object GameRulesGuide {
             }
             grouped.getOrPut(key) { mutableListOf() }.add(entry)
         }
-        return grouped.entries.map { (groupKey, entries) ->
-            val segments = groupKey.split('.').filter(String::isNotBlank)
-            val domainSlug = segments.firstOrNull().orEmpty()
-            val topicSlug = segments.getOrNull(1) ?: domainSlug
-            val category = domainToCategory[domainSlug] ?: formatSlug(domainSlug).ifBlank { "Regras" }
-            val chapter = formatSlug(domainSlug)
-            val title = formatSlug(topicSlug)
-
-            val formulas = entries.mapNotNull { entry ->
-                val f = entry.formula?.trim().orEmpty()
-                when {
-                    f.isNotBlank() -> if (entry.texto.isNotBlank() && !entry.texto.contains(f)) "${entry.texto} ($f)" else f
-                    entry.tipo == "formula" && entry.texto.isNotBlank() -> entry.texto.trim()
-                    else -> null
-                }
-            }.distinct()
-
-            val ruleLines = entries
-                .filter { it.tipo == "regra" && it.texto.isNotBlank() }
-                .map { it.texto.trim() }
-                .distinct()
-
-            val quickRefLines = entries
-                .filter { it.tipo == "referencia" && it.texto.isNotBlank() }
-                .map { it.texto.trim() }
-                .distinct()
-
-            val tableLines = entries
-                .filter { it.tipo == "tabela" }
-                .mapNotNull(::formatTableEntry)
-                .distinct()
-
-            val exampleLines = entries
-                .filter { it.tipo == "exemplo" && it.texto.isNotBlank() }
-                .map { it.texto.trim() }
-                .distinct()
-
-            val blocks = buildList {
-                if (ruleLines.isNotEmpty()) {
-                    add(RuleBlock(heading = "Regras", bullets = ruleLines))
-                }
-                if (quickRefLines.isNotEmpty()) {
-                    add(RuleBlock(heading = "Referência rápida", bullets = quickRefLines))
-                }
-            }
-
-            val summary = ruleLines.firstOrNull()
-                ?: formulas.firstOrNull()
-                ?: quickRefLines.firstOrNull()
-                ?: tableLines.firstOrNull().orEmpty()
-
-            val isQuickReference = entries.all { it.tipo == "referencia" }
-
-            val baseTopic = GameRuleTopic(
-                id = groupKey,
-                part = doc.fonte.ifBlank { "Livro do Jogador" },
-                chapter = chapter,
-                category = category,
-                title = title,
-                summary = summary,
-                formulas = formulas,
-                blocks = blocks,
-                scales = tableLines,
-                examples = exampleLines,
-                isQuickReference = isQuickReference,
-            )
-
-            val derived = deriveKeywords(baseTopic)
-            val explicitTags = entries.flatMap { it.tags }
-                .filter { it.isNotBlank() }
-                .map(::formatSlug)
-                .distinct()
-            val mergedKeywords = (derived + explicitTags).distinct().take(6)
-
-            baseTopic.copy(keywords = mergedKeywords)
-        }
+        return grouped
     }
+
+    private fun buildGameRuleTopic(
+        groupKey: String,
+        entries: List<AtomicRuleEntry>,
+        defaultPart: String,
+    ): GameRuleTopic {
+        val segments = groupKey.split('.').filter(String::isNotBlank)
+        val domainSlug = segments.firstOrNull().orEmpty()
+        val topicSlug = segments.getOrNull(1) ?: domainSlug
+        val formulas = extractFormulas(entries)
+        val ruleLines = entries.distinctTextByType("regra")
+        val quickRefLines = entries.distinctTextByType("referencia")
+        val tableLines = entries.filter { it.tipo == "tabela" }.mapNotNull(::formatTableEntry).distinct()
+        val exampleLines = entries.distinctTextByType("exemplo")
+
+        val blocks = buildList {
+            if (ruleLines.isNotEmpty()) add(RuleBlock(heading = "Regras", bullets = ruleLines))
+            if (quickRefLines.isNotEmpty()) add(RuleBlock(heading = "Referência rápida", bullets = quickRefLines))
+        }
+        val summary = ruleLines.firstOrNull()
+            ?: formulas.firstOrNull()
+            ?: quickRefLines.firstOrNull()
+            ?: tableLines.firstOrNull().orEmpty()
+
+        val baseTopic = GameRuleTopic(
+            id = groupKey,
+            part = defaultPart,
+            chapter = formatSlug(domainSlug),
+            category = domainToCategory[domainSlug] ?: formatSlug(domainSlug).ifBlank { "Regras" },
+            title = formatSlug(topicSlug),
+            summary = summary,
+            formulas = formulas,
+            blocks = blocks,
+            scales = tableLines,
+            examples = exampleLines,
+            isQuickReference = entries.all { it.tipo == "referencia" },
+        )
+        val explicitTags = entries.flatMap { it.tags }.filter(String::isNotBlank).map(::formatSlug).distinct()
+        val mergedKeywords = (deriveKeywords(baseTopic) + explicitTags).distinct().take(6)
+        return baseTopic.copy(keywords = mergedKeywords)
+    }
+
+    private fun extractFormulas(entries: List<AtomicRuleEntry>): List<String> =
+        entries.mapNotNull { entry ->
+            val formula = entry.formula?.trim().orEmpty()
+            when {
+                formula.isNotBlank() -> formatFormulaWithText(entry.texto, formula)
+                entry.tipo == "formula" && entry.texto.isNotBlank() -> entry.texto.trim()
+                else -> null
+            }
+        }.distinct()
+
+    private fun formatFormulaWithText(text: String, formula: String): String =
+        if (text.isNotBlank() && !text.contains(formula)) "$text ($formula)" else formula
+
+    private fun List<AtomicRuleEntry>.distinctTextByType(tipo: String): List<String> =
+        filter { it.tipo == tipo && it.texto.isNotBlank() }.map { it.texto.trim() }.distinct()
 
     private fun formatTableEntry(entry: AtomicRuleEntry): String? {
         if (entry.campos.isEmpty()) return entry.texto.trim().takeIf(String::isNotBlank)

@@ -356,9 +356,9 @@ private fun SheetPageContent(
 
             SheetPage.PROFILE -> {
                 item("hero") { SheetHero(character, session, saveError, editable = editable, onOpenPhotoPicker = onOpenPhotoPicker) }
-                item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
-                item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", "02") { ResourceSection(character, editable, onChange) } }
-                item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", "03") { TraitSection(character, editable, onChange) } }
+                item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", index = "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
+                item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", index = "02") { ResourceSection(character, editable, onChange) } }
+                item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", index = "03") { TraitSection(character, editable, onChange) } }
                 if (showDivineInProfile) {
                     item("divine_profile") {
                         CharacterDivineSection(
@@ -375,23 +375,23 @@ private fun SheetPageContent(
             }
 
             SheetPage.APTITUDES -> {
-                item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", "04") { AttributeSection(character, editable, onChange) } }
-                item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
-                item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", "06") { ProtectionSection(character, editable, onChange) } }
+                item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", index = "04") { AttributeSection(character, editable, onChange) } }
+                item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
+                item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", index = "06") { ProtectionSection(character, editable, onChange) } }
             }
 
             SheetPage.PATH -> item("path") {
-                com.kinderman.sdo.ui.CollapsibleSection("Caminho", "07") { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, editable, onChange) }
+                com.kinderman.sdo.ui.CollapsibleSection("Caminho", index = "07") { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, editable, onChange) }
             }
 
             SheetPage.POWERS -> item("powers") {
-                com.kinderman.sdo.ui.CollapsibleSection("Poderes", "08") {
+                com.kinderman.sdo.ui.CollapsibleSection("Poderes", index = "08") {
                     AbilitySection(character, catalog.filter { it.kind == CatalogKind.POWER }, setOf(AbilityKind.POWER), editable, onChange)
                 }
             }
 
             SheetPage.MYSTIC -> item("mystic") {
-                com.kinderman.sdo.ui.CollapsibleSection("Magias // Runas // Cinzas", "09") {
+                com.kinderman.sdo.ui.CollapsibleSection("Magias // Runas // Cinzas", index = "09") {
                     AbilitySection(
                         character,
                         catalog.filter { it.kind == CatalogKind.MAGIC || it.kind == CatalogKind.ASH || it.kind == CatalogKind.RUNE },
@@ -403,18 +403,18 @@ private fun SheetPageContent(
             }
 
             SheetPage.INVENTORY -> item("inventory") {
-                com.kinderman.sdo.ui.CollapsibleSection("Inventário", "10") { PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange) }
+                com.kinderman.sdo.ui.CollapsibleSection("Inventário", index = "10") { PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange) }
             }
 
             SheetPage.BODY -> {
                 item("body") { BodySection(character, editable, onChange) }
-                item("organs") { com.kinderman.sdo.ui.CollapsibleSection("Órgãos", "12") { OrganSection(character, editable, onChange) } }
+                item("organs") { com.kinderman.sdo.ui.CollapsibleSection("Órgãos", index = "12") { OrganSection(character, editable, onChange) } }
             }
 
             SheetPage.RECORD -> {
-                item("conditions") { com.kinderman.sdo.ui.CollapsibleSection("Condições", "13") { ConditionSection(character, editable, onChange) } }
+                item("conditions") { com.kinderman.sdo.ui.CollapsibleSection("Condições", index = "13") { ConditionSection(character, editable, onChange) } }
                 item("divine_marks") {
-                    com.kinderman.sdo.ui.CollapsibleSection("Marcas divinas", "13B") {
+                    com.kinderman.sdo.ui.CollapsibleSection("Marcas divinas", index = "13B") {
                         CharacterDivineMarksConditionPanel(
                             character = character,
                             catalog = catalog,
@@ -427,17 +427,17 @@ private fun SheetPageContent(
             }
 
             SheetPage.TRANSPORT -> item("transport") {
-                com.kinderman.sdo.ui.CollapsibleSection("Transporte", "14") { CharacterTransportSection(character, editable, onChange) }
+                com.kinderman.sdo.ui.CollapsibleSection("Transporte", index = "14") { CharacterTransportSection(character, editable, onChange) }
             }
 
             SheetPage.FAMILIARS -> item("familiars") {
-                com.kinderman.sdo.ui.CollapsibleSection("Familiares", "15") { CharacterFamiliarSection(character, editable, onChange) }
+                com.kinderman.sdo.ui.CollapsibleSection("Familiares", index = "15") { CharacterFamiliarSection(character, editable, onChange) }
             }
 
-            SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", "16") { NotesSection(character, editable, onChange) } }
+            SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", index = "16") { NotesSection(character, editable, onChange) } }
 
             SheetPage.HISTORY -> item("narrative") {
-                com.kinderman.sdo.ui.CollapsibleSection("História", "17") { NarrativeSection(character, editable, onChange) }
+                com.kinderman.sdo.ui.CollapsibleSection("História", index = "17") { NarrativeSection(character, editable, onChange) }
             }
 
             SheetPage.ACHIEVEMENTS -> achievementsSheetItems(

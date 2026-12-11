@@ -32,32 +32,43 @@ data class SdoToggleOption(
 )
 
 @Composable
-fun SdoTogglePanel(title: String, options: List<SdoToggleOption>) {
-    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
+fun SdoTogglePanel(
+    title: String,
+    options: List<SdoToggleOption>,
+    modifier: Modifier = Modifier,
+) {
+    val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
+    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.secondary) {
         TelemetryTag(title)
         options.forEach { option ->
-            if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-                val accent = if (option.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                Row(
-                    Modifier.fillMaxWidth()
-                        .border(1.dp, accent, CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp))
-                        .clip(CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp))
-                        .clickable { option.onChange(!option.selected) }
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(if (option.selected) "ON//" else "OFF/", color = accent, style = MaterialTheme.typography.labelSmall)
-                    Text(option.label.uppercase(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Box(Modifier.width(34.dp).height(14.dp).border(1.dp, accent).padding(2.dp)) {
-                        if (option.selected) Box(Modifier.fillMaxWidth(.68f).height(8.dp).background(accent).align(Alignment.CenterEnd))
-                    }
+            if (cybergrunge) {
+                CyberGrungeToggleRow(option)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(option.label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Switch(checked = option.selected, onCheckedChange = option.onChange)
                 }
-                return@forEach
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(option.label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                Switch(checked = option.selected, onCheckedChange = option.onChange)
-            }
+        }
+    }
+}
+
+@Composable
+private fun CyberGrungeToggleRow(option: SdoToggleOption) {
+    val accent = if (option.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Row(
+        Modifier.fillMaxWidth()
+            .border(1.dp, accent, CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp))
+            .clip(CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp))
+            .clickable { option.onChange(!option.selected) }
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (option.selected) "ON//" else "OFF/", color = accent, style = MaterialTheme.typography.labelSmall)
+        Text(option.label.uppercase(), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Box(Modifier.width(34.dp).height(14.dp).border(1.dp, accent).padding(2.dp)) {
+            if (option.selected) Box(Modifier.fillMaxWidth(.68f).height(8.dp).background(accent).align(Alignment.CenterEnd))
         }
     }
 }
@@ -79,10 +90,11 @@ fun <T> SdoChoicePanel(
     label: (T) -> String,
     description: (T) -> String,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
     optionBadge: @Composable (T) -> Unit = {},
 ) {
     val movableBadge = remember(optionBadge) { movableContentOf(optionBadge) }
-    TechPanel(accent = MaterialTheme.colorScheme.primary) {
+    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.primary) {
         TelemetryTag(title)
         options.forEach { option ->
             if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {

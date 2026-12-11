@@ -114,7 +114,7 @@ private fun PersonalNoteCard(
                     enabled = enabled,
                     onClick = { editing = !editing },
                 )
-                RemoveButton(enabled, "Remover registro", onRemove)
+                RemoveButton(enabled, "Remover registro", onClick = onRemove)
             }
             if (showEditor) {
                 CollaborativeSheetField("personalNotes/${note.id}/title", "Título", note.title, enabled = enabled) {

@@ -165,7 +165,7 @@ private fun InventoryEditor(index: Int, item: InventoryItem, enabled: Boolean, o
     SdoInsetCard(contentPadding = 12.dp) {
         Row(Modifier.fillMaxWidth()) {
             Text("ITEM ${(index + 1).toString().padStart(2, '0')}", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-            RemoveButton(enabled, "Remover item", onRemove)
+            RemoveButton(enabled, "Remover item", onClick = onRemove)
         }
         CollaborativeSheetField("inventory/${item.id}/name", "Nome", item.name, enabled = enabled) { onValue(item.copy(name = it)) }
         TwoFields(
@@ -289,7 +289,7 @@ fun BodyRegionSection(
                 ),
             ))
         }
-        AddButton("Selecionar equipamentos do inventário", enabled, onSelectEquipment)
+        AddButton("Selecionar equipamentos do inventário", enabled, onClick = onSelectEquipment)
     }
 }
 
@@ -431,7 +431,7 @@ private fun MysticEditor(
                 )
             }
             SdoTextButton(onClick = onToggle) { Text(if (expanded) "FECHAR" else "EDITAR") }
-            RemoveButton(enabled, "Remover efeito", onRemove)
+            RemoveButton(enabled, "Remover efeito", onClick = onRemove)
         }
         if (!expanded) {
             Text(ability.effect.ifBlank { "Sem efeito descrito." }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 3)
@@ -604,7 +604,7 @@ private fun ConditionEditor(
                 enabled = enabled,
                 onClick = { editing = !editing },
             )
-            RemoveButton(enabled, "Remover condição", onRemove)
+            RemoveButton(enabled, "Remover condição", onClick = onRemove)
         }
         if (showEditor) {
             ChoiceField("Condição", condition.kind, ConditionKind.entries, enabled, display = { it.label }) {
