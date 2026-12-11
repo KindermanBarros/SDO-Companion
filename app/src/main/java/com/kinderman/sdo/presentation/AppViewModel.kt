@@ -486,7 +486,7 @@ class AppViewModel(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _message.value = context.getString(com.kinderman.sdo.R.string.achievement_svg_error)
+                _message.value = context.getString(com.kinderman.sdo.core.ui.R.string.achievement_svg_error)
             }
         }
     }

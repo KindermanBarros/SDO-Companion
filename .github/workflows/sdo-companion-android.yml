@@ -3,9 +3,9 @@ name: SDO Companion Android release
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'core/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
+    paths: ['app/**', 'core/**', 'feature/**', 'build-logic/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
   pull_request:
-    paths: ['app/**', 'core/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
+    paths: ['app/**', 'core/**', 'feature/**', 'build-logic/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
   workflow_dispatch:
 
 permissions:
@@ -46,13 +46,13 @@ jobs:
       # Pull requests never receive signing/Firebase secrets and do not produce an APK.
       # Packaging is restricted to the trusted main-branch release job below.
       - name: Run debug checks
-        run: ./gradlew :core:domain:test :core:designsystem:testDebugUnitTest :core:ui:testDebugUnitTest :core:data:testDebugUnitTest :core:domain:detekt :core:designsystem:detekt :core:ui:detekt :core:data:detekt :app:detekt lintProdDebug testProdDebugUnitTest testDevDebugUnitTest assembleProdDebugAndroidTest assembleDevDebugAndroidTest --build-cache --stacktrace
+        run: ./gradlew detekt :core:domain:test :core:designsystem:testDebugUnitTest :core:ui:testDebugUnitTest :core:data:testDebugUnitTest :feature:library:testDebugUnitTest :feature:character:testDebugUnitTest lintProdDebug testProdDebugUnitTest testDevDebugUnitTest assembleProdDebugAndroidTest assembleDevDebugAndroidTest --build-cache --stacktrace
 
       - name: Enforce presentation design-system boundary
         shell: bash
         run: |
           set -euo pipefail
-          if rg -n '^import androidx\.compose\.(material3\.(Button|OutlinedButton|TextButton|IconButton|Card|Switch|RadioButton|NavigationRailItem)|foundation\.clickable)$' app/src/main/java/com/kinderman/sdo/presentation; then
+          if rg -n '^import androidx\.compose\.(material3\.(Button|OutlinedButton|TextButton|IconButton|Card|Switch|RadioButton|NavigationRailItem)|foundation\.clickable)$' app/src/main/java/com/kinderman/sdo/presentation feature/*/src/main/kotlin/com/kinderman/sdo/presentation; then
             echo 'Presentation code must consume Sdo* design-system contracts.' >&2
             exit 1
           fi

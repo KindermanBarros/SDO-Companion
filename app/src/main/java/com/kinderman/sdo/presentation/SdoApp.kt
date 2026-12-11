@@ -44,7 +44,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kinderman.sdo.MainActivity
-import com.kinderman.sdo.R
+import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.SdoApplication
 import com.kinderman.sdo.domain.model.ConflictResolutionStatus
 import com.kinderman.sdo.domain.model.SheetIntentStatus
@@ -249,7 +249,6 @@ fun SdoApp(
         authState.loading -> CyberLoadingScreen(CyberLoadingMode.GOOGLE_AUTH)
 
         authenticatedSession == null && !demo -> SdoContentFrame(maxContentWidth = 640.dp) { LoginScreen(
-            activity = activity,
             state = authState,
             allowDemo = !authViewModel.configured,
             onGoogleLogin = { authViewModel.login(activity) },

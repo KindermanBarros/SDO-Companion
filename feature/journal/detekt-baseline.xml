@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CognitiveComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>CognitiveComplexMethod:JournalViewModel.kt:JournalViewModel$private fun startObserving</ID>
+    <ID>CyclomaticComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>LongMethod:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
+    <ID>ModifierMissing:JournalScreen.kt:@Composable fun JournalScreen</ID>
+    <ID>ParameterNaming:JournalScreen.kt:onBackPressed: () -&gt; Unit</ID>
+    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun confirmDelete</ID>
+    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
+    <ID>TooManyFunctions:JournalViewModel.kt:JournalViewModel : ViewModel</ID>
+  </CurrentIssues>
+</SmellBaseline>

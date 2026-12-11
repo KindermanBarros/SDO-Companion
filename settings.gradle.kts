@@ -1,4 +1,7 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+pluginManagement {
+    includeBuild("build-logic")
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
@@ -10,4 +13,12 @@ include(
     ":core:designsystem",
     ":core:ui",
     ":core:data",
+    ":feature:settings",
+    ":feature:auth",
+    ":feature:journal",
+    ":feature:library",
+    ":feature:session",
+    ":feature:historian",
+    ":feature:dashboard",
+    ":feature:character",
 )

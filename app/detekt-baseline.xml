@@ -2,205 +2,31 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CognitiveComplexMethod:AbilitySection.kt:@Composable internal fun AbilitySection</ID>
-    <ID>CognitiveComplexMethod:AbilitySection.kt:@Composable private fun AbilityEditor</ID>
-    <ID>CognitiveComplexMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
     <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
     <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
     <ID>CognitiveComplexMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>CognitiveComplexMethod:CatalogPickerDialog.kt:@Composable internal fun CatalogPickerDialog</ID>
-    <ID>CognitiveComplexMethod:CatalogPickerDialog.kt:@Composable private fun CatalogDetails</ID>
-    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun BodyRegionSection</ID>
-    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun ConditionSection</ID>
-    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun OrganSection</ID>
-    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
-    <ID>CognitiveComplexMethod:CharacterAdvancedSections.kt:@Composable private fun MysticEditor</ID>
     <ID>CognitiveComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>CognitiveComplexMethod:CharacterCoreSections.kt:@Composable private fun AttributeEditor</ID>
-    <ID>CognitiveComplexMethod:CharacterCreationWizard.kt:@Composable internal fun CharacterCreationWizard</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterAscensionEditor</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterCorruptionEditor</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineEditors.kt:@Composable private fun DivineDeityPicker</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@Composable internal fun DivinePillarBarRow</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineActsLinksTab</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineEssenceTab</ID>
-    <ID>CognitiveComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivinePassivesSection</ID>
-    <ID>CognitiveComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun DivinePassivePresetPickerDialog</ID>
-    <ID>CognitiveComplexMethod:CharacterDivinePowerSection.kt:@Composable internal fun CharacterDivinePowerSection</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineMarksConditionPanel</ID>
-    <ID>CognitiveComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineSection</ID>
-    <ID>CognitiveComplexMethod:CharacterFamiliarSection.kt:@Composable internal fun CharacterFamiliarSection</ID>
-    <ID>CognitiveComplexMethod:CharacterFamiliarSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun FamiliarCard</ID>
-    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable internal fun &lt;T&gt; ChoiceField</ID>
-    <ID>CognitiveComplexMethod:CharacterFields.kt:@Composable internal fun IntegerField</ID>
-    <ID>CognitiveComplexMethod:CharacterNotesSection.kt:@Composable private fun PersonalNoteCard</ID>
-    <ID>CognitiveComplexMethod:CharacterSheetPager.kt:@Composable private fun SheetPageContent</ID>
-    <ID>CognitiveComplexMethod:CharacterSheetScreen.kt:@Composable internal fun SheetHero</ID>
-    <ID>CognitiveComplexMethod:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
-    <ID>CognitiveComplexMethod:CharacterTransportSection.kt:@Composable internal fun CharacterTransportSection</ID>
-    <ID>CognitiveComplexMethod:CharacterTransportSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun TransportCard</ID>
-    <ID>CognitiveComplexMethod:CollaborativeSheetField.kt:@Composable internal fun SheetTextField</ID>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
-    <ID>CognitiveComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
-    <ID>CognitiveComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>CognitiveComplexMethod:DivineAscensionWizard.kt:@Composable internal fun DivineAscensionWizard</ID>
-    <ID>CognitiveComplexMethod:DivineAscensionWizard.kt:@Composable private fun AscensionCapabilitiesStep</ID>
-    <ID>CognitiveComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryCard</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
-    <ID>CognitiveComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>CognitiveComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
-    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun AshTabContent</ID>
-    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun CatalogTabContent</ID>
-    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun EnhancementsTabContent</ID>
-    <ID>CognitiveComplexMethod:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
-    <ID>CognitiveComplexMethod:ItemDialogs.kt:@Composable internal fun EquipmentGlossaryDialog</ID>
-    <ID>CognitiveComplexMethod:ItemDialogs.kt:@Composable internal fun EquipmentPickerDialog</ID>
-    <ID>CognitiveComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
-    <ID>CognitiveComplexMethod:JournalViewModel.kt:JournalViewModel$private fun startObserving</ID>
-    <ID>CognitiveComplexMethod:LevelProgressionDialog.kt:@Composable internal fun LevelProgressionDialog</ID>
-    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>CognitiveComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
-    <ID>CognitiveComplexMethod:LoginScreen.kt:@Composable fun LoginScreen</ID>
     <ID>CognitiveComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
-    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable internal fun PhaseOneKnowledgeSection</ID>
-    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable internal fun PhaseOnePowerSection</ID>
-    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable private fun PhaseOneKnowledgeList</ID>
-    <ID>CognitiveComplexMethod:PhaseOneSections.kt:@Composable private fun StructuredPowerEditor</ID>
-    <ID>CognitiveComplexMethod:PhaseOneStrictInventory.kt:@Composable internal fun PhaseOneStrictInventorySection</ID>
-    <ID>CognitiveComplexMethod:RacePickerDialog.kt:@Composable internal fun RacePickerDialog</ID>
     <ID>CognitiveComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
     <ID>CognitiveComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
-    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
-    <ID>CognitiveComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
-    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionAddCondition</ID>
-    <ID>CognitiveComplexMethod:SessionPlayerActions.kt:@Composable internal fun SessionInventoryActions</ID>
-    <ID>CognitiveComplexMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
-    <ID>ComplexCondition:AbilitySection.kt:kind != ExecutionKind.Passive &amp;&amp; ability.kind == AbilityKind.POWER &amp;&amp; ability.cost.amount == 0 &amp;&amp; (ability.cost as? AbilityCost.PowerCost)?.resource != SpendableResource.PD</ID>
     <ID>ComplexCondition:AppViewModel.kt:AppViewModel$!wasOnline &amp;&amp; online &amp;&amp; currentSession.value != null &amp;&amp; currentSession.value?.uid != DEMO_USER_ID</ID>
     <ID>ComplexCondition:AppViewModel.kt:AppViewModel$active &amp;&amp; (!isSheetSurfaceActive || (activePresenceCharacterId != null &amp;&amp; activePresenceCharacterId != characterId))</ID>
-    <ID>ComplexCondition:CharacterDivineSection.kt:effects.tier == DivineTier.AVATAR &amp;&amp; patronPresenca == null &amp;&amp; (runtime.pdSpentInCurrentScene &gt;= 2 || runtime.tabuViolatedInScene)</ID>
     <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue$numbers[0] &lt; 0 || numbers[1] &lt; 0 || (fieldKey == "corruption" &amp;&amp; numbers[0] &gt; 100)</ID>
     <ID>ComplexCondition:ManualConflictValue.kt:ManualConflictValue.Companion$local.keys != keys.toSet() || remote.keys != keys.toSet() || (local.values + remote.values).any { it !is JsonPrimitive || it.isString || it.intOrNull == null }</ID>
-    <ID>ComplexCondition:PhaseOneStrictInventory.kt:item.quantity &gt; 1 || item.linkedAshId.isNotBlank() || item.category.equals("Munição", true) || item.category.contains("Consumível", true)</ID>
     <ID>ComplexCondition:SdoApp.kt:!offlineReadOnly &amp;&amp; (status.isSyncing || status.sendingCount &gt; 0 || status.pendingCount &gt; 0)</ID>
     <ID>ComplexCondition:SdoApp.kt:(finishedSync || confirmedIncreased) &amp;&amp; !isSyncingNow &amp;&amp; !offlineReadOnly &amp;&amp; syncFailure == null</ID>
-    <ID>ComposableParamOrder:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
     <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun AccessDeniedDraftDialog</ID>
     <ID>ComposableParamOrder:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>ComposableParamOrder:CharacterDivineSection.kt:@Composable internal fun DivineEditorDialog</ID>
-    <ID>ComposableParamOrder:CharacterSheetPager.kt:@Composable internal fun CharacterSheetPager</ID>
-    <ID>ComposableParamOrder:CharacterSheetPager.kt:@Composable private fun SheetPageNavigator</ID>
-    <ID>ComposableParamOrder:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
-    <ID>ComposableParamOrder:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>ComposableParamOrder:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>ComposableParamOrder:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>ComposableParamOrder:InventoryItemModal.kt:@Composable private fun SelectableModalCard</ID>
-    <ID>ComposableParamOrder:LoginScreen.kt:@Composable fun LoginScreen</ID>
-    <ID>ComposableParamOrder:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
-    <ID>CompositionLocalAllowlist:CollaborativeSheetField.kt:internal val LocalSheetFieldCollaboration = staticCompositionLocalOf { SheetFieldCollaboration() }</ID>
-    <ID>CompositionLocalAllowlist:PhaseOneSections.kt:internal val LocalAcquiredKnowledgeTargets = compositionLocalOf { emptyList&lt;String&gt;() }</ID>
-    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRuleEntry$val ver_tambem: List&lt;String&gt; = emptyList()</ID>
-    <ID>ConstructorParameterNaming:GameRulesGuide.kt:AtomicRulesDocument$val total_regras: Int = 0</ID>
-    <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable internal fun AbilitySection</ID>
-    <ID>CyclomaticComplexMethod:AbilitySection.kt:@Composable private fun AbilityEditor</ID>
-    <ID>CyclomaticComplexMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
     <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$fun setFieldPresence</ID>
     <ID>CyclomaticComplexMethod:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
-    <ID>CyclomaticComplexMethod:CatalogPickerDialog.kt:@Composable internal fun CatalogPickerDialog</ID>
-    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable internal fun BodyRegionSection</ID>
-    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable private fun ConditionEditor</ID>
-    <ID>CyclomaticComplexMethod:CharacterAdvancedSections.kt:@Composable private fun MysticEditor</ID>
     <ID>CyclomaticComplexMethod:CharacterConflictDialog.kt:@Composable fun CharacterConflictDialog</ID>
-    <ID>CyclomaticComplexMethod:CharacterCoreSections.kt:@Composable private fun AttributeEditor</ID>
-    <ID>CyclomaticComplexMethod:CharacterCreationWizard.kt:@Composable internal fun CharacterCreationWizard</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivineEditors.kt:@Composable internal fun CharacterAscensionEditor</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineActsLinksTab</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivineHubTabs.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivineEssenceTab</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivinePassivesSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun CharacterDivinePassivesSection</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivinePowerSection.kt:@Composable internal fun CharacterDivinePowerSection</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineMarksConditionPanel</ID>
-    <ID>CyclomaticComplexMethod:CharacterDivineSection.kt:@Composable internal fun CharacterDivineSection</ID>
-    <ID>CyclomaticComplexMethod:CharacterFields.kt:@Composable internal fun IntegerField</ID>
-    <ID>CyclomaticComplexMethod:CharacterSheetPager.kt:@Composable private fun SheetPageContent</ID>
-    <ID>CyclomaticComplexMethod:CharacterSheetScreen.kt:@Composable internal fun SheetHero</ID>
-    <ID>CyclomaticComplexMethod:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
-    <ID>CyclomaticComplexMethod:CollaborativeSheetField.kt:@Composable internal fun SheetTextField</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@Composable private fun CharacterAccessCard</ID>
-    <ID>CyclomaticComplexMethod:DashboardScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun CampaignPanel</ID>
-    <ID>CyclomaticComplexMethod:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>CyclomaticComplexMethod:DivineAscensionWizard.kt:@Composable internal fun DivineAscensionWizard</ID>
-    <ID>CyclomaticComplexMethod:DivineAscensionWizard.kt:@Composable private fun AscensionCapabilitiesStep</ID>
-    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$fun deriveKeywords: List&lt;String&gt;</ID>
-    <ID>CyclomaticComplexMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryEditorDialog</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun LibraryStructuredDetails</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@Composable private fun OperationalCharacterCard</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>CyclomaticComplexMethod:HistorianDashboardScreen.kt:private fun SessionOperationType.displayLabel: String</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:@Composable internal fun QuickActionsDialog</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:internal fun evaluateOperationalTelemetry: OperationalTelemetry</ID>
-    <ID>CyclomaticComplexMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
-    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun AshTabContent</ID>
-    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun CatalogTabContent</ID>
-    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun EnhancementsTabContent</ID>
-    <ID>CyclomaticComplexMethod:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
-    <ID>CyclomaticComplexMethod:JournalScreen.kt:@Composable fun JournalScreen</ID>
-    <ID>CyclomaticComplexMethod:LevelProgressionDialog.kt:@Composable internal fun LevelProgressionDialog</ID>
-    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>CyclomaticComplexMethod:LibraryScreen.kt:@Composable private fun GameRuleCard</ID>
     <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
     <ID>CyclomaticComplexMethod:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
-    <ID>CyclomaticComplexMethod:PhaseOneSections.kt:@Composable private fun PhaseOneKnowledgeList</ID>
-    <ID>CyclomaticComplexMethod:PhaseOneSections.kt:@Composable private fun StructuredPowerEditor</ID>
-    <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:@Composable internal fun PhaseOneStrictInventorySection</ID>
-    <ID>CyclomaticComplexMethod:PhaseOneStrictInventory.kt:internal fun ItemEffect.presentationLabel: String</ID>
-    <ID>CyclomaticComplexMethod:RacePickerDialog.kt:@Composable internal fun RacePickerDialog</ID>
     <ID>CyclomaticComplexMethod:SdoApp.kt:@Composable fun SdoApp</ID>
     <ID>CyclomaticComplexMethod:SdoApp.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun SyncStatusBanner</ID>
-    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionAbilityCard</ID>
-    <ID>CyclomaticComplexMethod:SessionModeScreen.kt:@Composable private fun SessionContent</ID>
-    <ID>ExplicitItLambdaMultipleParameters:ItemDialogs.kt:{ index, it -&gt; "${it.section}:${it.group}:${it.referenceId}:${it.term}:$index" }</ID>
-    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (Int) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:CharacterFields.kt:onValue: (T) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:CollaborativeSheetField.kt:onValue: (String) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:HistorianDashboardScreen.kt:onClick: () -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onChange: (Int) -&gt; Unit</ID>
-    <ID>LambdaParameterEventTrailing:SessionModeScreen.kt:onSelect: (String) -&gt; Unit</ID>
     <ID>LargeClass:AppViewModel.kt:AppViewModel : ViewModel</ID>
-    <ID>LongMethod:AchievementsScreen.kt:@OptIn(ExperimentalLayoutApi::class) internal fun LazyListScope.achievementsSheetItems</ID>
     <ID>LongMethod:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>LongMethod:GameRulesGuide.kt:GameRulesGuide$internal fun parseAtomicRules: List&lt;GameRuleTopic&gt;</ID>
-    <ID>LongMethod:HistorianQuickActions.kt:private fun buildQuickActionCommands: List&lt;Pair&lt;Character, SessionCommand&gt;&gt;</ID>
-    <ID>LongMethod:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
-    <ID>MatchingDeclarationName:CharacterSheetPager.kt:SheetPage</ID>
-    <ID>MatchingDeclarationName:InventoryItemModal.kt:ItemModalMode</ID>
-    <ID>ModifierMissing:CharacterSheetScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun CharacterSheetScreen</ID>
-    <ID>ModifierMissing:DashboardScreen.kt:@Composable fun DashboardScreen</ID>
-    <ID>ModifierMissing:HistorianDashboardScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun HistorianDashboardScreen</ID>
-    <ID>ModifierMissing:JournalScreen.kt:@Composable fun JournalScreen</ID>
-    <ID>ModifierMissing:LibraryScreen.kt:@Composable fun LibraryScreen</ID>
-    <ID>ModifierMissing:LoginScreen.kt:@Composable fun LoginScreen</ID>
     <ID>ModifierMissing:SdoApp.kt:@Composable fun SdoApp</ID>
-    <ID>ModifierMissing:SessionModeScreen.kt:@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun SessionModeScreen</ID>
-    <ID>ModifierMissing:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
-    <ID>ModifierNotUsedAtRoot:SessionModeScreen.kt:modifier = modifier.padding(horizontal = 16.dp)</ID>
-    <ID>ModifierWithoutDefault:CharacterSheetPager.kt:modifier: Modifier</ID>
-    <ID>ModifierWithoutDefault:SessionModeScreen.kt:modifier: Modifier</ID>
-    <ID>MultipleEmitters:CompendiumDetails.kt:@Composable internal fun CompendiumDetails</ID>
-    <ID>MultipleEmitters:DeityDetailDialog.kt:@Composable private fun DeityStructuredDetails</ID>
-    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun ModalBottomActions</ID>
-    <ID>MultipleEmitters:InventoryItemModal.kt:@Composable private fun PartCardSummary</ID>
-    <ID>ParameterNaming:JournalScreen.kt:onBackPressed: () -&gt; Unit</ID>
-    <ID>ParameterNaming:RacePickerDialog.kt:onChecked: (Boolean) -&gt; Unit</ID>
     <ID>ParameterNaming:SdoApp.kt:onDiscardAccessDenied: () -&gt; Unit</ID>
     <ID>ParameterNaming:SdoApp.kt:onDismissConfirmed: () -&gt; Unit</ID>
     <ID>ParameterNaming:SdoApp.kt:onRetryAccessDenied: () -&gt; Unit</ID>
@@ -212,33 +38,14 @@
     <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun handleRemoteSyncEvent</ID>
     <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startCharacterSync</ID>
     <ID>ReturnCount:AppViewModel.kt:AppViewModel$private fun startSync</ID>
-    <ID>ReturnCount:GameRulesGuide.kt:GameRulesGuide$fun load: List&lt;GameRuleTopic&gt;</ID>
-    <ID>ReturnCount:InventoryItemModal.kt:@Composable private fun BuilderTabContent</ID>
-    <ID>ReturnCount:ItemDialogs.kt:private fun toggleEquipment: Set&lt;String&gt;</ID>
-    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun confirmDelete</ID>
-    <ID>ReturnCount:JournalViewModel.kt:JournalViewModel$fun saveDraft</ID>
     <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue$fun encode: String?</ID>
     <ID>ReturnCount:ManualConflictValue.kt:ManualConflictValue.Companion$fun from: ManualConflictValue?</ID>
     <ID>TooGenericExceptionCaught:AppViewModel.kt:AppViewModel$error: Throwable</ID>
     <ID>TooManyFunctions:AppViewModel.kt:AppViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:CharacterAdvancedSections.kt:com.kinderman.sdo.presentation.character.CharacterAdvancedSections.kt</ID>
-    <ID>TooManyFunctions:CharacterCoreSections.kt:com.kinderman.sdo.presentation.character.CharacterCoreSections.kt</ID>
-    <ID>TooManyFunctions:DashboardScreen.kt:com.kinderman.sdo.presentation.dashboard.DashboardScreen.kt</ID>
-    <ID>TooManyFunctions:HistorianDashboardScreen.kt:com.kinderman.sdo.presentation.historian.HistorianDashboardScreen.kt</ID>
-    <ID>TooManyFunctions:InventoryItemModal.kt:com.kinderman.sdo.presentation.character.InventoryItemModal.kt</ID>
-    <ID>TooManyFunctions:JournalViewModel.kt:JournalViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:SessionModeScreen.kt:com.kinderman.sdo.presentation.session.SessionModeScreen.kt</ID>
     <ID>UnusedParameter:AppViewModel.kt:AppViewModel$notify: Boolean</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onOpenHistorian: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onOpenSession: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:onSync: () -&gt; Unit</ID>
-    <ID>UnusedParameter:DashboardScreen.kt:syncing: Boolean</ID>
-    <ID>UnusedParameter:LoginScreen.kt:activity: MainActivity? = null</ID>
-    <ID>ViewModelInjection:CharacterSheetScreen.kt:val draft = viewModel(key = "sheet-draft:${session.uid}:${character.id}") { CharacterSheetDraftViewModel(character) }</ID>
     <ID>ViewModelInjection:SdoApp.kt:val appViewModel: AppViewModel = viewModel()</ID>
     <ID>ViewModelInjection:SdoApp.kt:val authViewModel: AuthViewModel = viewModel()</ID>
     <ID>ViewModelInjection:SdoApp.kt:val journalViewModel: JournalViewModel = viewModel()</ID>
     <ID>ViewModelInjection:SdoApp.kt:val libraryViewModel: com.kinderman.sdo.presentation.library.LibraryViewModel = viewModel()</ID>
-    <ID>WildcardImport:AbilitySection.kt:import com.kinderman.sdo.domain.model.*</ID>
   </CurrentIssues>
 </SmellBaseline>
