@@ -39,7 +39,7 @@ import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.presentation.character.CharacterSheetScreen
 import com.kinderman.sdo.presentation.character.ConditionSection
 import com.kinderman.sdo.presentation.character.NarrativeSection
-import com.kinderman.sdo.presentation.character.NotesSection
+import com.kinderman.sdo.presentation.character.personalNoteItems
 import com.kinderman.sdo.presentation.character.PathSection
 import com.kinderman.sdo.presentation.character.PhaseOneStrictInventorySection
 import com.kinderman.sdo.presentation.dashboard.DashboardScreen
@@ -297,10 +297,10 @@ class S24UltraFlowCaptureTest {
                                 }
 
                                 FlowStep.CONDITIONS_NOTES -> HudBackground {
-                                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                                        ConditionSection(character, true, {})
-                                        NotesSection(character, true, {})
-                                        NarrativeSection(character, true, {})
+                                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                                        item { ConditionSection(character, true, {}) }
+                                        personalNoteItems(character, true, onChange = {})
+                                        item { NarrativeSection(character, true, {}) }
                                     }
                                 }
 

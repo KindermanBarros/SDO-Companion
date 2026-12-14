@@ -4,6 +4,14 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Urgent sheet editing and synchronization fixes (`InDevReview`)
+Updated: 2026-12-14 00:03 America/La_Paz on `lab/urgent-sheet-editing-fixes`.
+- Personal notes use individually keyed rows and open the new note's editor. The sheet offers five local undo and redo steps, preserving unrelated edits received in the meantime. The campaign journal moves into the editable sheet's overflow menu to leave room for redo.
+- Sheet viewers subscribe to receipts without saving an untouched sheet. Synchronization preserves newer revisions during late acknowledgements and keeps an earlier GM edit when the player posts the most recent receipt. Closing a sheet flushes the queued draft, and read projections no longer rewrite Room records.
+- Legacy packed inventory properties survive metadata edits. The app observes the existing historian lock policy, and undo or redo can restore known tombstones using the established Spark receipt type and revision checks.
+- Baseline regressions reproduced stale whole-sheet undo, a missed GM edit, lost packed inventory fields, and edits offered under a historian lock. The final run passed 432 JVM tests, Detekt for the app, character and data modules, both Dev Debug assemblies, 77 Firebase emulator Rules tests, and three Galaxy S24 Ultra emulator tests including the player/GM Firebase scenario. [Standard](changes/assets/urgent-sheet-editing/sheet-note-redo-standard.png) · [Cybergrunge](changes/assets/urgent-sheet-editing/sheet-note-redo-cybergrunge.png).
+- Built on the current review branch from PR #164 to isolate the hotfix diff. Production Firebase and physical-device acceptance are pending. Applied skills: Android Implementation, Bug Reproduction, and Android CLI.
+
 ### Core & feature multi-module architecture migration + zero-baseline Detekt & Lint burn-down (`BACKLOG-029`, `Done`)
 Updated: 2026-12-11 09:40 America/La_Paz (closed by owner).
 - Added `build-logic` convention plugins (`sdo.android.library`, `sdo.android.feature`) and extracted all 13 modules: `:app` (thin shell), `:core:domain`, `:core:designsystem` (25 pure UI files, fonts, design-system strings, 6 UI tests), `:core:ui` (shared domain-aware widgets `CharacterFields`, `CollaborativeSheetField`, `DeityDetailDialog`, `CompendiumDetails`, `DivineAccents`, `AchievementEmblem`, `AchievementSvgParser`, shared strings), `:core:data` (Room `AppDatabase` + `core/data/schemas/`, Spark Firestore v2 sync engine, repositories, auth, Hilt DI, 13 data test suites), and 8 independent `:feature:*` vertical slices (`settings`, `auth`, `journal`, `library`, `session`, `historian`, `dashboard`, `character` incl. achievements).

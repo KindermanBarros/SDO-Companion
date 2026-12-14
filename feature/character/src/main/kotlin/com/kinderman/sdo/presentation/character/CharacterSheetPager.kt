@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -360,12 +362,23 @@ private fun SheetPageContent(
     val launchSvgPicker: () -> Unit = {
         achievementSvgPicker.launch(arrayOf("image/svg+xml", "application/octet-stream"))
     }
+    var newNoteId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
+    val newNoteIndex = character.personalNotes.indexOfFirst { it.id == newNoteId }
+    LaunchedEffect(page, newNoteId) {
+        if (page == SheetPage.NOTES && newNoteIndex >= 0) {
+            scrollState.scrollToItem(newNoteIndex + 1)
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = scrollState,
         contentPadding = PaddingValues(if (compactCards) 9.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 13.dp),
     ) {
+        if (page == SheetPage.NOTES) {
+            personalNoteItems(character, editable, newNoteId, { newNoteId = it }, onChange)
+            return@LazyColumn
+        }
         when (page.pageGroup()) {
             SheetPageGroup.DIVINE -> divinePageItems(
                 page = page,
@@ -592,7 +605,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.chroniclePageItems(
     onChange: (Character) -> Unit,
 ) {
     when (page) {
-        SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", index = "16") { NotesSection(character, editable, onChange) } }
         SheetPage.HISTORY -> item("narrative") {
             com.kinderman.sdo.ui.CollapsibleSection("História", index = "17") { NarrativeSection(character, editable, onChange) }
         }

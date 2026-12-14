@@ -46,6 +46,7 @@ internal data class BatchBuildState(
     val existingRevisions: Map<String, Long>,
     val sheetRevision: Long,
     val skipDefaultFieldsOnCreate: Boolean,
+    val tombstonedItemIds: Set<String>,
 )
 
 internal fun buildSparkOperationBatches(
@@ -83,7 +84,7 @@ internal fun buildSparkOperationBatches(
         emptySet<String>() to emptySet()
     }
     appendFieldWrites(beforeDocs, afterDocs, state.existingRevisions, redundantFields, writes)
-    appendItemWrites(beforeDocs, afterDocs, state.existingRevisions, redundantItemIds, writes)
+    appendItemWrites(beforeDocs, afterDocs, state, redundantItemIds, writes)
     appendTombstoneWrites(beforeDocs, afterDocs, state.existingRevisions, actors, writes)
 
     val isCreate = before == null
@@ -184,26 +185,31 @@ private fun buildSingleFieldWrite(
 private fun appendItemWrites(
     beforeDocs: SparkSheetDocuments?,
     afterDocs: SparkSheetDocuments,
-    existingRevisions: Map<String, Long>,
+    state: BatchBuildState,
     redundantItemIds: Set<String>,
     writes: MutableList<SparkTargetWrite>,
 ) {
     afterDocs.items.forEach { (itemId, bundle) ->
         if (itemId in redundantItemIds) return@forEach
         val oldBundle = beforeDocs?.items?.get(itemId)
-        val itemExpectedRev = if (oldBundle == null) 0L else (existingRevisions["item:$itemId"] ?: 0L)
+        val itemExpectedRev = state.existingRevisions["item:$itemId"] ?: 0L
         val changedFields = bundle.fields.filter { (fieldKey, fieldDoc) ->
             oldBundle == null || oldBundle.fields[fieldKey]?.get("value") != fieldDoc["value"]
         }
-        val needsItemCreate = oldBundle == null || (itemExpectedRev == 0L && changedFields.isNotEmpty())
-        if (needsItemCreate) {
+        val restore = oldBundle == null && itemId in state.tombstonedItemIds && itemExpectedRev > 0
+        val needsItemCreate = !restore && (oldBundle == null || (itemExpectedRev == 0L && changedFields.isNotEmpty()))
+        if (restore) {
+            writes += buildItemRestoreWrite(itemId, bundle, itemExpectedRev)
+        } else if (needsItemCreate) {
             writes += buildItemCreateWrite(itemId, bundle)
         }
-        val fieldsToWrite = selectItemFieldsToWrite(itemId, bundle, oldBundle, needsItemCreate, changedFields)
+        val fieldsToWrite = if (restore) changedFields else {
+            selectItemFieldsToWrite(itemId, bundle, oldBundle, needsItemCreate, changedFields)
+        }
         appendItemFieldWrites(
             context = ItemFieldWriteContext(itemId, oldBundle, needsItemCreate),
             fieldsToWrite = fieldsToWrite,
-            existingRevisions = existingRevisions,
+            existingRevisions = state.existingRevisions,
             writes = writes,
         )
     }
@@ -230,6 +236,19 @@ private fun buildItemCreateWrite(itemId: String, bundle: SparkItemBundle): Spark
         documentData = bundle.document + ("revision" to itemNextRev),
     )
 }
+
+private fun buildItemRestoreWrite(itemId: String, bundle: SparkItemBundle, revision: Long): SparkTargetWrite =
+    SparkTargetWrite(
+        target = SparkTargetSpec(
+            kind = TargetKind.ITEM,
+            itemId = itemId,
+            op = TargetOp.RESTORE,
+            expectedRevision = revision,
+            nextRevision = revision + 1,
+            valueJson = SparkWireCodec.gson.toJson(bundle.document),
+        ),
+        documentData = bundle.document + ("revision" to (revision + 1)),
+    )
 
 private fun selectItemFieldsToWrite(
     itemId: String,
@@ -354,7 +373,7 @@ private fun appendItemFieldWrites(
     fieldsToWrite.forEach { (fieldKey, fieldDoc) ->
         val oldFieldValue = context.oldBundle?.fields?.get(fieldKey)?.get("value")
         val newFieldValue = fieldDoc["value"]
-        val expectedRev = if (context.oldBundle == null || context.needsItemCreate) {
+        val expectedRev = if (context.needsItemCreate) {
             0L
         } else {
             existingRevisions["item:${context.itemId}/field:$fieldKey"] ?: 0L
@@ -365,7 +384,7 @@ private fun appendItemFieldWrites(
                 kind = TargetKind.ITEM_FIELD,
                 itemId = context.itemId,
                 key = fieldKey,
-                op = if (context.oldBundle == null || expectedRev == 0L) TargetOp.CREATE else TargetOp.SET,
+                op = if (expectedRev == 0L) TargetOp.CREATE else TargetOp.SET,
                 expectedRevision = expectedRev,
                 nextRevision = nextRev,
                 baseValueJson = if (context.oldBundle == null || context.needsItemCreate) {
@@ -450,10 +469,9 @@ private fun buildBatchFromChunk(
 private fun chunkWritesWithinBudget(writes: List<SparkTargetWrite>): List<List<SparkTargetWrite>> {
     if (writes.isEmpty()) return emptyList()
     // Firestore Rules require TOMBSTONE item updates to execute under DELETE_ITEM (never mixed with UPSERT_ITEM/PATCH_FIELDS).
-    val (tombstones, mutations) = writes.partition {
-        it.target.kind == TargetKind.ITEM && it.target.op == TargetOp.TOMBSTONE
-    }
-    return chunkWriteGroup(mutations) + chunkWriteGroup(tombstones)
+    val (restores, remaining) = writes.partition { it.target.op == TargetOp.RESTORE }
+    val (tombstones, mutations) = remaining.partition { it.target.op == TargetOp.TOMBSTONE }
+    return chunkWriteGroup(restores) + chunkWriteGroup(mutations) + chunkWriteGroup(tombstones)
 }
 
 private fun chunkWriteGroup(group: List<SparkTargetWrite>): List<List<SparkTargetWrite>> {
@@ -548,6 +566,7 @@ private fun rootChanged(before: Map<String, Any?>, after: Map<String, Any?>): Bo
 
 private fun inferOperationType(isCreate: Boolean, targets: List<SparkTargetSpec>): OperationType = when {
     isCreate && targets.any { it.kind == TargetKind.SHEET } -> OperationType.CREATE_SHEET
+    targets.all { it.kind == TargetKind.ITEM && it.op == TargetOp.RESTORE } -> OperationType.RESTORE_ITEM
     targets.all { it.op == TargetOp.TOMBSTONE && it.kind == TargetKind.ITEM } -> OperationType.DELETE_ITEM
     targets.any { it.kind == TargetKind.ITEM } -> OperationType.UPSERT_ITEM
     else -> OperationType.PATCH_FIELDS

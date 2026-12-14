@@ -105,7 +105,10 @@ internal class SparkDrainOutcomeHandler(
                 false to true
             } else {
                 localStore.withTransaction {
-                    localStore.upsertAccountSheet(fetched.toRecord())
+                    val current = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()
+                    mergeRemoteSnapshotMonotonically(current, fetched)?.let {
+                        localStore.upsertAccountSheet(it.toRecord())
+                    }
                     localStore.upsertIntent(
                         intent.copy(
                             status = SheetIntentStatus.CONFIRMED,

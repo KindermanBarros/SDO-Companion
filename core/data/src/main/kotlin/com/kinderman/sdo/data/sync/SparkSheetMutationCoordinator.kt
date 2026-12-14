@@ -158,7 +158,7 @@ internal class SparkSheetMutationCoordinator(
         val base = candidate.editingBase ?: currentProjected
         val projected = applyCharacterEditKeys(currentProjected, candidate, characterEditKeys(base, candidate))
             .copy(
-                campaignId = normalizeCampaignId(candidate.campaignId),
+                campaignId = normalizeCampaignId(currentProjected.campaignId),
                 updatedAt = now,
                 lastEditedBy = accountId,
                 dirty = false,
@@ -203,6 +203,7 @@ internal class SparkSheetMutationCoordinator(
             operationIdPrefix = UUID.randomUUID().toString(),
             actorUid = input.accountId,
             existingRevisions = input.workingState.fieldRevisions,
+            tombstonedItemIds = input.workingState.tombstonedItemIds,
             sheetRevision = input.workingState.sheetRevision,
             updatedAt = now,
             skipDefaultFieldsOnCreate = true,

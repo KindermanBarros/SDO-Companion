@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Transaction
@@ -438,28 +439,31 @@ class FirestoreSparkRemoteGateway(
     override fun observeSheetReceipts(
         sheetId: String,
         ownUid: String,
-        isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent> = callbackFlow {
         val store = resolveObserverStore(sheetId, ownUid)
         if (store == null) {
             awaitClose {}
             return@callbackFlow
         }
-        val initialized = AtomicBoolean(false)
+        var lastReceiptId: String? = null
         val registration = store.collection(FirestoreCollections.CHARACTERS)
             .document(sheetId)
             .collection(FirestoreCollections.CHARACTER_OPERATIONS)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(1)
-            .addSnapshotListener { snapshot, error ->
-                if (!isServerSnapshotUpdate(snapshot, error, initialized)) return@addSnapshotListener
-                val hasRemoteChange = requireNotNull(snapshot).documentChanges.any { !isLocalOperation(it.document.id) }
-                if (hasRemoteChange) {
-                    trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
-                }
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                val receiptId = snapshot?.serverReceiptId() ?: return@addSnapshotListener
+                if (receiptId == lastReceiptId) return@addSnapshotListener
+                lastReceiptId = receiptId
+                trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
             }
         awaitClose { registration.remove() }
     }
+
+    private fun QuerySnapshot.serverReceiptId(): String? =
+        if (metadata.isFromCache || metadata.hasPendingWrites()) null
+        else documents.firstOrNull()?.id.orEmpty()
 
     private fun resolveObserverStore(sheetId: String, ownUid: String): FirebaseFirestore? {
         if (sheetId.isBlank() || isInactiveAccount(ownUid)) return null

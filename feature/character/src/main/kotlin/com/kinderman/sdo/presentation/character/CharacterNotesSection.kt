@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CutCornerShape
 import com.kinderman.sdo.ui.SdoCard
 import androidx.compose.material3.CardDefaults
@@ -18,63 +20,49 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.PersonalNote
 import com.kinderman.sdo.domain.model.nextPersonalNoteTitle
+import com.kinderman.sdo.feature.character.R
 import com.kinderman.sdo.ui.SdoMetadataText
-import com.kinderman.sdo.ui.SdoTextButton
-import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 
-@Composable
-fun NotesSection(
+fun LazyListScope.personalNoteItems(
     character: Character,
     enabled: Boolean,
+    newNoteId: String? = null,
+    onNoteAdded: (String) -> Unit = {},
     onChange: (Character) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.primary) {
-        SectionHeader("14", "Registros pessoais")
-        Text(
-            "Crie registros separados para pistas, memórias e acontecimentos da campanha.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
+    item("notes-actions") {
+        TechPanel(accent = MaterialTheme.colorScheme.primary) {
+            AddButton(
+                stringResource(R.string.sheet_note_add),
+                enabled,
+                modifier = Modifier.testTag("sheet_note_add"),
+            ) {
+                val note = PersonalNote(title = nextPersonalNoteTitle(character.personalNotes))
+                onChange(character.copy(personalNotes = character.personalNotes + note))
+                onNoteAdded(note.id)
+            }
+        }
+    }
+    itemsIndexed(character.personalNotes, key = { _, note -> "note:${note.id}" }) { index, note ->
+        PersonalNoteCard(
+            index = index,
+            note = note,
+            enabled = enabled,
+            initiallyEditing = note.id == newNoteId,
+            onRemove = {
+                onChange(character.copy(personalNotes = character.personalNotes.filterNot { it.id == note.id }))
+            },
+            onValue = { updated ->
+                onChange(character.copy(personalNotes = character.personalNotes.replace(index, updated)))
+            },
         )
-
-        character.personalNotes.forEachIndexed { index, note ->
-            PersonalNoteCard(
-                index = index,
-                note = note,
-                enabled = enabled,
-                onRemove = {
-                    onChange(
-                        character.copy(
-                            personalNotes = character.personalNotes.filterIndexed { noteIndex, _ ->
-                                noteIndex != index
-                            },
-                        ),
-                    )
-                },
-                onValue = { updated ->
-                    onChange(
-                        character.copy(
-                            personalNotes = character.personalNotes.replace(index, updated),
-                        ),
-                    )
-                },
-            )
-        }
-
-        AddButton("Novo registro pessoal", enabled) {
-            onChange(
-                character.copy(
-                    personalNotes = character.personalNotes + PersonalNote(
-                        title = nextPersonalNoteTitle(character.personalNotes),
-                    ),
-                ),
-            )
-        }
     }
 }
 
@@ -83,15 +71,17 @@ private fun PersonalNoteCard(
     index: Int,
     note: PersonalNote,
     enabled: Boolean,
+    initiallyEditing: Boolean,
     onRemove: () -> Unit,
     onValue: (PersonalNote) -> Unit,
 ) {
     var editing by rememberSaveable(note.id) {
-        mutableStateOf(note.title.isBlank() && note.text.isBlank())
+        mutableStateOf(initiallyEditing || (note.title.isBlank() && note.text.isBlank()))
     }
     val showEditor = enabled && editing
     SdoCard(
         modifier = Modifier
+            .testTag("sheet_note_${note.id}")
             .fillMaxWidth()
             .border(
                 width = 1.dp,
@@ -140,7 +130,14 @@ private fun PersonalNoteEditor(
         CollaborativeSheetField("personalNotes/${note.id}/title", "Título", note.title, enabled = enabled) {
             onValue(note.copy(title = it))
         }
-        CollaborativeSheetField("personalNotes/${note.id}/text", "Anotação", note.text, multiline = true, enabled = enabled) {
+        CollaborativeSheetField(
+            "personalNotes/${note.id}/text",
+            "Anotação",
+            note.text,
+            enabled = enabled,
+            modifier = Modifier.testTag("sheet_note_text_${note.id}"),
+            multiline = true,
+        ) {
             onValue(note.copy(text = it))
         }
     }
