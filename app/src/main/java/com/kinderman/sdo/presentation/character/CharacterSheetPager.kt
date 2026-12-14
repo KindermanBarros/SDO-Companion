@@ -28,10 +28,12 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -250,6 +252,13 @@ private fun SheetPageContent(
     val achievementSvgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAchievementIcon(uri, achievementsUi.onIconSelected)
     }
+    var newNoteId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
+    val newNoteIndex = character.personalNotes.indexOfFirst { it.id == newNoteId }
+    LaunchedEffect(page, newNoteId) {
+        if (page == SheetPage.NOTES && newNoteIndex >= 0) {
+            scrollState.scrollToItem(newNoteIndex + 1)
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = scrollState,
@@ -313,7 +322,7 @@ private fun SheetPageContent(
                 com.kinderman.sdo.ui.CollapsibleSection("Familiares", "15") { CharacterFamiliarSection(character, editable, onChange) }
             }
 
-            SheetPage.NOTES -> item("notes") { com.kinderman.sdo.ui.CollapsibleSection("Registros pessoais", "16") { NotesSection(character, editable, onChange) } }
+            SheetPage.NOTES -> personalNoteItems(character, editable, newNoteId, { newNoteId = it }, onChange)
 
             SheetPage.HISTORY -> item("narrative") {
                 com.kinderman.sdo.ui.CollapsibleSection("História", "17") { NarrativeSection(character, editable, onChange) }

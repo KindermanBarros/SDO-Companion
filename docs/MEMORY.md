@@ -4,6 +4,13 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Urgent sheet editing and synchronization fixes (`InDevReview`)
+Updated: 2026-12-14 03:26 America/La_Paz on `lab/main-sheet-editing-fixes`.
+- Owner requested an independent `main` hotfix for approval before deity PR #164. Ported the sheet-only changes from stacked PR #168 to the existing app and Spark layout on `main`.
+- Personal notes use individually keyed rows and the new note opens in edit mode. Redo sits beside Undo. The editable sheet's menu holds the campaign journal action.
+- Opening a sheet observes operation receipts and closing flushes the queued draft. Newer revisions survive late receipts, and a local operation no longer hides earlier GM changes. Inventory metadata preserves packed item properties, the editor honors historian locks, and undo/redo can restore known item tombstones under the existing Rules.
+- Validation on `main`: 387 JVM tests, 66 Firebase emulator Rules tests, Prod Debug lint, and the Dev Debug app and instrumented test assemblies passed. Android runtime verification was blocked by the previous build's Room 38 database in the primary emulator profile and process startup timeouts in a clean profile. The instrumented tests are included for review. Production and physical device acceptance are pending.
+
 ### Nulvara achievements and sheet-card adornments (BACKLOG-027, InDevReview)
 Updated: 2026-12-09 01:02 America/La_Paz on lab/nulvara-achievements.
 - Direct owner request: deliver separately from deity PR #164; add Achievements as the final tab inside the Character Sheet (`18 — CONQUISTAS`), at least 20 spoiler-free achievements in each of five rarities (100 total), preserve the 50 supplied achievements, unlock sheet-card icons, and support choosing a phone SVG during manual creation.

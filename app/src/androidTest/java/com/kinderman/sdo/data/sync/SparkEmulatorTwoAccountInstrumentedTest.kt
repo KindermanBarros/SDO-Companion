@@ -31,8 +31,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -190,7 +192,21 @@ class SparkEmulatorTwoAccountInstrumentedTest {
         val playerRefreshed = playerDb.characterDao().get(created.id)?.toDomain()
         assertEquals(gmAfterDrain?.life?.current, playerRefreshed?.life?.current)
 
+        val playerSheet = requireNotNull(playerRefreshed)
+        val editedInventory = playerSheet.inventory.map { it.copy(quantity = 3, purchasePrice = 20) }
+        playerEngine.save(playerSession, playerSheet.copy(inventory = editedInventory, editingBase = playerSheet))
+        assertTrue("Player inventory edit must drain", playerEngine.drain(playerUid))
+
+        signInExisting("gm-$suffix@sdo.local", "test-pass-1234")
+        withTimeout(15_000) { gmEngine.observeOpenSheet(created.id).first() }
+        val viewedSheet = requireNotNull(gmDb.characterDao().get(created.id)).toDomain()
+        assertEquals("Espada Longa", viewedSheet.inventory.single().name)
+        assertEquals(3, viewedSheet.inventory.single().quantity)
+        assertEquals(20, viewedSheet.inventory.single().purchasePrice)
+        assertEquals(gmAfterDrain?.life?.current, viewedSheet.life.current)
+
         // 7. Player creates & deletes a Campaign Journal entry without PERMISSION_DENIED.
+        signInExisting("player-$suffix@sdo.local", "test-pass-1234")
         val draft = CampaignJournalDraft(
             entryId = "journal-$suffix",
             title = "Diario $suffix",

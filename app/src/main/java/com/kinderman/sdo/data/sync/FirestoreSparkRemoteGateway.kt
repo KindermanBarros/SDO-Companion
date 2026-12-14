@@ -19,6 +19,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.firestore
@@ -477,30 +478,25 @@ class FirestoreSparkRemoteGateway(
     override fun observeSheetReceipts(
         sheetId: String,
         ownUid: String,
-        isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent> = callbackFlow {
         val store = runCatching { firestoreProvider() }.getOrNull()
         if (store == null || sheetId.isBlank() || ownUid.isBlank() || ownUid == DEMO_ACCOUNT_ID) {
             awaitClose {}
             return@callbackFlow
         }
-        val initialized = AtomicBoolean(false)
+        var lastReceiptId: String? = null
         val registration = store.collection(FirestoreCollections.CHARACTERS)
             .document(sheetId)
             .collection(FirestoreCollections.CHARACTER_OPERATIONS)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(1)
-            .addSnapshotListener { snapshot, error ->
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
-                if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) {
-                    initialized.compareAndSet(false, true)
-                    return@addSnapshotListener
-                }
-                if (!initialized.compareAndSet(false, true) &&
-                    snapshot.documentChanges.any { !isLocalOperation(it.document.id) }
-                ) {
-                    trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
-                }
+                if (snapshot.metadata.hasPendingWrites() || snapshot.metadata.isFromCache) return@addSnapshotListener
+                val receiptId = snapshot.documents.firstOrNull()?.id.orEmpty()
+                if (receiptId == lastReceiptId) return@addSnapshotListener
+                lastReceiptId = receiptId
+                trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
             }
         awaitClose { registration.remove() }
     }

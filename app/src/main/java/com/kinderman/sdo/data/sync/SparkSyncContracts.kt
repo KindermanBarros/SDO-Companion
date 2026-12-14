@@ -210,7 +210,6 @@ interface SparkRemoteGateway {
     fun observeSheetReceipts(
         sheetId: String,
         ownUid: String,
-        isLocalOperation: (String) -> Boolean = { false },
     ): Flow<RemoteSyncEvent>
 }
 
