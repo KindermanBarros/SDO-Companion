@@ -514,8 +514,12 @@ class AppViewModelSyncPolicyTest {
         assertEquals(setOf("char-a", "char-b"), characterRepo.syncedCharacterIds.toSet())
 
         characterRepo.syncedCharacterIds.clear()
-        vm.closeCharacter(Character(id = "char-close", ownerId = session.uid, name = "Fechada"))
+        val openSheet = Character(id = "char-close", ownerId = session.uid, name = "Aberta")
+        vm.autosave(openSheet.copy(name = "Fechada"))
+        vm.closeCharacter(openSheet)
         delay(30)
+        assertEquals(3, characterRepo.saveCount)
+        assertEquals("Fechada", characterRepo.lastSavedCharacter?.name)
         assertEquals(listOf("char-close"), characterRepo.syncedCharacterIds)
     }
 

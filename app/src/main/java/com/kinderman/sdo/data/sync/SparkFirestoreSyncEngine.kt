@@ -347,7 +347,7 @@ class SparkFirestoreSyncEngine(
             val base = candidate.editingBase ?: currentProjected
             val projected = applyCharacterEditKeys(currentProjected, candidate, characterEditKeys(base, candidate))
                 .copy(
-                    campaignId = normalizeCampaignId(candidate.campaignId),
+                    campaignId = normalizeCampaignId(currentProjected.campaignId),
                     updatedAt = now,
                     lastEditedBy = accountId,
                     dirty = false,
@@ -386,6 +386,7 @@ class SparkFirestoreSyncEngine(
                 operationIdPrefix = UUID.randomUUID().toString(),
                 actorUid = accountId,
                 existingRevisions = workingState.fieldRevisions,
+                tombstonedItemIds = workingState.tombstonedItemIds,
                 sheetRevision = workingState.sheetRevision,
                 updatedAt = now,
                 skipDefaultFieldsOnCreate = true,
@@ -1378,7 +1379,10 @@ class SparkFirestoreSyncEngine(
                                     } else {
                                         madeProgress = true
                                         localStore.withTransaction {
-                                            localStore.upsertAccountSheet(fetched.toRecord())
+                                            val current = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()
+                                            mergeRemoteSnapshotMonotonically(current, fetched)?.let {
+                                                localStore.upsertAccountSheet(it.toRecord())
+                                            }
                                             localStore.upsertIntent(
                                                 intent.copy(
                                                     status = SheetIntentStatus.CONFIRMED,
@@ -1831,6 +1835,12 @@ class SparkFirestoreSyncEngine(
                                 continue
                             }
                             val nextRev = remoteRev + 1L
+                            // Inventory creation packs properties into meta until granular fields are written.
+                            val desiredValue = if (target.key == "meta" && target.itemId.startsWith("inv_")) {
+                                SparkWireCodec.asMap(remoteDoc?.get("value")) + SparkWireCodec.asMap(desiredPlain)
+                            } else {
+                                desiredPlain
+                            }
                             val resolved = target.copy(
                                 expectedRevision = remoteRev,
                                 nextRevision = nextRev,
@@ -1840,7 +1850,7 @@ class SparkFirestoreSyncEngine(
                                 rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
                             }
                             resolvedTargets += resolved
-                            writtenTargets += resolved
+                            writtenTargets += resolved.copy(valueJson = wireGson.toJson(desiredValue))
                             pendingWrites += {
                                 ctx.setItemField(
                                     intent.sheetId,
@@ -1848,7 +1858,7 @@ class SparkFirestoreSyncEngine(
                                     target.key,
                                     linkedMapOf(
                                         "key" to target.key,
-                                        "value" to desiredPlain,
+                                        "value" to desiredValue,
                                         "revision" to nextRev,
                                         "lastOperationId" to intent.operationId,
                                         "updatedBy" to uid,
@@ -1958,13 +1968,7 @@ class SparkFirestoreSyncEngine(
         val existingSheets = localStore.listAccountSheets(uid)
         for (sheet in existingSheets) {
             if (sheet.sheetId !in accessibleIds) {
-                val hasPending = localStore.listIntentsForSheet(uid, sheet.sheetId).any {
-                    it.status != SheetIntentStatus.CONFIRMED.name
-                }
-                if (!hasPending) {
-                    localStore.deleteAccountSheet(uid, sheet.sheetId)
-                    if (activeAccountId == uid) localStore.purgeCharacter(sheet.sheetId)
-                }
+                deleteMissingRemoteSheetIfClean(uid, sheet.sheetId)
             }
         }
         return emptyList()
@@ -1995,16 +1999,6 @@ class SparkFirestoreSyncEngine(
                 existing.sheetDeleted == prefetchedHead.deleted
             ) {
                 if (existing.fieldRevisions[LAST_OPERATION_MARKER] == prefetchedHead.latestOperationAtMs) {
-                    return
-                }
-                if (prefetchedHead.latestOperationId.isNotBlank() &&
-                    prefetchedHead.latestOperationId in recentLocalOperationIds
-                ) {
-                    localStore.withTransaction {
-                        val current = localStore.getAccountSheet(accountId, sheetId)?.toSnapshot() ?: return@withTransaction
-                        val updatedRevs = current.fieldRevisions + (LAST_OPERATION_MARKER to prefetchedHead.latestOperationAtMs)
-                        localStore.upsertAccountSheet(current.copy(fieldRevisions = updatedRevs).toRecord())
-                    }
                     return
                 }
             }
@@ -2070,14 +2064,7 @@ class SparkFirestoreSyncEngine(
         if (!isAccountCurrent(accountId)) return false
         val snapshot = fetchRemoteSnapshot(accountId, sheetId, prefetchedHead)
         if (snapshot == null) {
-            localStore.withTransaction {
-                val hasPending = localStore.listIntentsForSheet(accountId, sheetId)
-                    .any { it.status != SheetIntentStatus.CONFIRMED.name }
-                if (!hasPending) {
-                    localStore.deleteAccountSheet(accountId, sheetId)
-                    if (activeAccountId == accountId) localStore.purgeCharacter(sheetId)
-                }
-            }
+            deleteMissingRemoteSheetIfClean(accountId, sheetId)
             return false
         }
         if (!isAccountCurrent(accountId)) return false
@@ -2092,30 +2079,29 @@ class SparkFirestoreSyncEngine(
         return true
     }
 
+    private suspend fun deleteMissingRemoteSheetIfClean(accountId: String, sheetId: String) {
+        localStore.withTransaction {
+            if (!isAccountCurrent(accountId)) return@withTransaction
+            val hasPending = localStore.listIntentsForSheet(accountId, sheetId)
+                .any { it.status != SheetIntentStatus.CONFIRMED.name }
+            if (!hasPending) {
+                localStore.deleteAccountSheet(accountId, sheetId)
+                if (activeAccountId == accountId) localStore.purgeCharacter(sheetId)
+            }
+        }
+    }
+
     fun observeOpenSheet(sheetId: String): Flow<Unit> = kotlinx.coroutines.flow.flow {
         val uid = currentUidProvider() ?: return@flow
         if (!isAccountCurrent(uid) || uid == DEMO_ACCOUNT_ID) return@flow
-        suspend fun refresh(initial: Boolean) {
+        remoteGateway.observeSheetReceipts(sheetId = sheetId, ownUid = uid).collect {
             try {
-                if (isAccountCurrent(uid)) {
-                    if (initial) {
-                        refreshDiscoveredSheet(uid, sheetId)
-                    } else {
-                        refreshSheetFromRemote(uid, sheetId)
-                    }
-                }
+                if (!isAccountCurrent(uid)) return@collect
+                refreshDiscoveredSheet(uid, sheetId)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 errors.value = error.message
             }
-        }
-        refresh(initial = true)
-        remoteGateway.observeSheetReceipts(
-            sheetId = sheetId,
-            ownUid = uid,
-            isLocalOperation = { it in recentLocalOperationIds },
-        ).collect {
-            refresh(initial = false)
             emit(Unit)
         }
     }
@@ -2645,9 +2631,16 @@ class SparkFirestoreSyncEngine(
     ) {
         val existing = localStore.getAccountSheet(accountId, intent.sheetId)?.toSnapshot()
             ?: AccountSheetSnapshot(accountId = accountId, sheetId = intent.sheetId)
+        // A pull may already include this receipt or a newer write to the same target.
+        val unprojected = resolvedTargets.filter { target ->
+            val revision = if (target.kind == TargetKind.SHEET) existing.sheetRevision
+            else existing.fieldRevisions[target.canonicalTargetKey()] ?: 0L
+            target.nextRevision > revision
+        }
+        if (unprojected.isEmpty()) return
         val preRevs = existing.fieldRevisions.toMutableMap()
         var preSheetRev = existing.sheetRevision
-        resolvedTargets.forEach { target ->
+        unprojected.forEach { target ->
             if (target.kind == TargetKind.SHEET) {
                 preSheetRev = target.expectedRevision
             } else {
@@ -2657,7 +2650,7 @@ class SparkFirestoreSyncEngine(
         val preSnapshot = existing.copy(sheetRevision = preSheetRev, fieldRevisions = preRevs)
         var updatedChar = applyPendingIntentsOnConfirmed(
             confirmed = preSnapshot,
-            intents = listOf(intent.copy(targets = resolvedTargets, status = SheetIntentStatus.PENDING)),
+            intents = listOf(intent.copy(targets = unprojected, status = SheetIntentStatus.PENDING)),
         ).projectedCharacter
 
         var sheetRev = existing.sheetRevision
@@ -2665,7 +2658,7 @@ class SparkFirestoreSyncEngine(
         val tombstones = existing.tombstonedItemIds.toMutableSet()
         var sheetDeleted = existing.sheetDeleted
 
-        resolvedTargets.forEach { target ->
+        unprojected.forEach { target ->
             updatedChar = applyExtendedTargetProjection(updatedChar, target)
             when (target.kind) {
                 TargetKind.SHEET -> {
@@ -2730,6 +2723,7 @@ class SparkFirestoreSyncEngine(
         val fieldRevisions: Map<String, Long>,
         val targetHeads: Map<String, String>,
         val pendingCreateOpId: String?,
+        val tombstonedItemIds: Set<String>,
     )
 
     private fun computeWorkingRevisionsAndHeads(
@@ -2738,6 +2732,7 @@ class SparkFirestoreSyncEngine(
     ): WorkingRevisionState {
         var sheetRev = snapshot?.sheetRevision ?: 0L
         val fieldRevs = snapshot?.fieldRevisions?.toMutableMap() ?: mutableMapOf()
+        val tombstones = snapshot?.tombstonedItemIds.orEmpty().toMutableSet()
         val heads = mutableMapOf<String, String>()
         var createOpId: String? = null
 
@@ -2760,9 +2755,16 @@ class SparkFirestoreSyncEngine(
                 } else {
                     fieldRevs[key] = maxOf(fieldRevs[key] ?: 0L, target.nextRevision)
                 }
+                if (target.kind == TargetKind.ITEM) {
+                    when (target.op) {
+                        TargetOp.TOMBSTONE -> tombstones += target.itemId
+                        TargetOp.RESTORE -> tombstones -= target.itemId
+                        else -> Unit
+                    }
+                }
             }
         }
-        return WorkingRevisionState(sheetRev, fieldRevs, heads, createOpId)
+        return WorkingRevisionState(sheetRev, fieldRevs, heads, createOpId, tombstones)
     }
 
     private fun buildChainedIntentsFromBatches(

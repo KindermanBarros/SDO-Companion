@@ -97,7 +97,6 @@ class SyncedCharacterRepository(
                 .map { records ->
                     records.map { record ->
                         val migrated = migrationManager.migrate(record, markDirty = false)
-                        if (migrated != record) dao.upsert(migrated)
                         migrated.toDomain().let { value -> value.copy(editingBase = value) }
                     }
                 }
@@ -113,7 +112,6 @@ class SyncedCharacterRepository(
                 emitAll(dao.observeOne(id).map { record ->
                     record?.let {
                         val migrated = migrationManager.migrate(it, markDirty = false)
-                        if (migrated != it) dao.upsert(migrated)
                         migrated.toDomain().let { value -> value.copy(editingBase = value) }
                     }
                 }.distinctUntilChanged())

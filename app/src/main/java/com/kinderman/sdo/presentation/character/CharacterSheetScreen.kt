@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.CloudDone
@@ -51,9 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kinderman.sdo.R
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.creation.CharacterCreation
 import com.kinderman.sdo.domain.model.CharacterLock
@@ -108,7 +112,7 @@ fun CharacterSheetScreen(
     val draft = viewModel(key = "sheet-draft:${session.uid}:${character.id}") {
         CharacterSheetDraftViewModel(character)
     }
-    var current by draft.current
+    val current by draft.current
     var confirmDelete by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmHeritageReset by rememberSaveable(character.id) { mutableStateOf(false) }
     var showPhotoPicker by rememberSaveable(character.id) { mutableStateOf(false) }
@@ -137,12 +141,12 @@ fun CharacterSheetScreen(
         }
     }
 
-    val changeCharacter: (Character) -> Unit = { changed ->
+    val rendered = current
+    val changeCharacter: (Character) -> Unit = change@{ changed ->
         if (editable) {
             val before = current
-            val removedItems = before.inventory.filter { previous -> changed.inventory.none { it.id == previous.id } }
-            val draftState = changed.copy(updatedAt = maxOf(System.currentTimeMillis(), before.updatedAt + 1), dirty = true)
-            draft.recordEdit(before, draftState)
+            val draftState = draft.recordEdit(rendered, changed) ?: return@change
+            val removedItems = before.inventory.filter { item -> draftState.inventory.none { it.id == item.id } }
             onAutosave(draftState)
             if (removedItems.isNotEmpty()) scope.launch {
                 val result = undoSnackbar.showSnackbar(
@@ -157,9 +161,8 @@ fun CharacterSheetScreen(
                         before
                     } else {
                         latest.copy(inventory = (latest.inventory + removedItems).distinctBy { it.id })
-                    }.copy(updatedAt = maxOf(System.currentTimeMillis(), latest.updatedAt + 1), dirty = true)
-                    current = restored
-                    onAutosave(restored)
+                    }
+                    draft.recordEdit(latest, restored)?.let(onAutosave)
                 }
             }
         }
@@ -182,12 +185,7 @@ fun CharacterSheetScreen(
         confirmButton = {
             SdoTextButton(onClick = {
                 confirmHeritageReset = false
-                val reopened = CharacterCreation.reopenHeritage(current).copy(
-                    updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
-                    dirty = true,
-                )
-                current = reopened
-                onAutosave(reopened)
+                changeCharacter(CharacterCreation.reopenHeritage(current))
             }) { Text("REABRIR HERANÇA", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { SdoTextButton(onClick = { confirmHeritageReset = false }) { Text("CANCELAR") } },
@@ -250,7 +248,9 @@ fun CharacterSheetScreen(
                             var overflowExpanded by remember { mutableStateOf(false) }
                             val hasAdminReset = session.isAdmin && !readOnly && !current.isInCreation
                             val hasHistorianLock = !readOnly && CharacterAccessPolicy.canChangeHistorianLock(session, isCampaignHistorian)
-                            val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock || canDelete
+                            val journalInMenu = onOpenJournal?.takeIf { editable }
+                            val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock ||
+                                canDelete || journalInMenu != null
 
                             SdoIconButton({
                                 flushFocusedEdits()
@@ -258,11 +258,11 @@ fun CharacterSheetScreen(
                             }) {
                                 Icon(Icons.Default.PlayCircle, "Abrir modo sessão", tint = MaterialTheme.colorScheme.secondary)
                             }
-                            if (onOpenJournal != null) SdoIconButton({
+                            if (onOpenJournal != null && !editable) SdoIconButton({
                                 flushFocusedEdits()
                                 onOpenJournal()
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, stringResource(R.string.sheet_open_journal), tint = MaterialTheme.colorScheme.secondary)
                             }
                             if (editable) SdoIconButton(
                                 onClick = {
@@ -273,8 +273,22 @@ fun CharacterSheetScreen(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.Undo,
-                                    "Desfazer (${draft.undoCount.value})",
+                                    stringResource(R.string.sheet_undo, draft.undoCount.value),
                                     tint = if (draft.undoCount.value > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                            if (editable) SdoIconButton(
+                                onClick = {
+                                    flushFocusedEdits()
+                                    draft.redo()?.let(onAutosave)
+                                },
+                                modifier = Modifier.testTag("sheet_redo"),
+                                enabled = draft.redoCount.value > 0,
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Redo,
+                                    stringResource(R.string.sheet_redo, draft.redoCount.value),
+                                    tint = if (draft.redoCount.value > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
                                 )
                             }
                             if (editable) SdoIconButton({
@@ -292,6 +306,17 @@ fun CharacterSheetScreen(
                                         expanded = overflowExpanded,
                                         onDismissRequest = { overflowExpanded = false },
                                     ) {
+                                        if (journalInMenu != null) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.sheet_open_journal)) },
+                                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, null) },
+                                                onClick = {
+                                                    overflowExpanded = false
+                                                    flushFocusedEdits()
+                                                    journalInMenu()
+                                                },
+                                            )
+                                        }
                                         if (hasAdminReset) {
                                             DropdownMenuItem(
                                                 text = { Text("Reabrir escolha secreta de 30 PH") },

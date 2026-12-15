@@ -57,4 +57,49 @@ class CharacterSheetDraftViewModelTest {
         assertEquals(initial.id, restored.current.value.id)
         retainedStore.clear()
     }
+
+    @Test
+    fun undoAndRedoPreserveUnrelatedRemoteEdits() {
+        val initial = Character(name = "Antes", occupation = "Original")
+        val draft = CharacterSheetDraftViewModel(initial)
+        val edited = initial.copy(name = "Depois")
+        draft.recordEdit(initial, edited)
+        draft.accept(edited.copy(occupation = "Atualizada pelo mestre"))
+
+        val undone = requireNotNull(draft.undo())
+        assertEquals("Antes", undone.name)
+        assertEquals("Atualizada pelo mestre", undone.occupation)
+
+        val redone = requireNotNull(draft.redo())
+        assertEquals("Depois", redone.name)
+        assertEquals("Atualizada pelo mestre", redone.occupation)
+        assertEquals(0, draft.redoCount.value)
+    }
+
+    @Test
+    fun editFromAnOlderCompositionKeepsAnotherPendingChangeAndClearsRedo() {
+        val initial = Character(name = "Antes", occupation = "Original")
+        val draft = CharacterSheetDraftViewModel(initial)
+        val edited = requireNotNull(draft.recordEdit(initial, initial.copy(name = "Depois")))
+        draft.recordEdit(initial, initial.copy(occupation = "Jogador"))
+
+        assertEquals("Depois", draft.current.value.name)
+        assertEquals("Jogador", draft.current.value.occupation)
+        draft.undo()
+        draft.recordEdit(edited, edited.copy(occupation = "Nova"))
+        assertEquals(0, draft.redoCount.value)
+    }
+
+    @Test
+    fun undoBeforeThePreviousSaveIsObservedSurvivesItsEcho() {
+        val initial = Character(name = "Antes")
+        val draft = CharacterSheetDraftViewModel(initial)
+        val edited = requireNotNull(draft.recordEdit(initial, initial.copy(name = "Depois")))
+
+        val undone = requireNotNull(draft.undo())
+        draft.accept(edited.copy(editingBase = null))
+
+        assertEquals("Depois", undone.editingBase?.name)
+        assertEquals("Antes", draft.current.value.name)
+    }
 }

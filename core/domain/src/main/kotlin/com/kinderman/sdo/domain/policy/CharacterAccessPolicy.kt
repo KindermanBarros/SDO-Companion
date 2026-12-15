@@ -9,7 +9,8 @@ object CharacterAccessPolicy {
         session.isAdmin || isCampaignHistorian || character.ownerId == session.uid
 
     fun canEdit(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
-        session.isAdmin || isCampaignHistorian || character.ownerId == session.uid
+        session.isAdmin || isCampaignHistorian ||
+            (character.ownerId == session.uid && character.lockType != CharacterLock.HISTORIAN)
 
     fun canDelete(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
         session.isAdmin || character.ownerId == session.uid

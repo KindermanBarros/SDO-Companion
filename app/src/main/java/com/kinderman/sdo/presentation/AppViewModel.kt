@@ -155,6 +155,9 @@ class AppViewModel(
         session?.let(repository::observeOfflineEditableIds) ?: flowOf(emptySet())
     }.catch { emit(emptySet()) }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    fun observeOpenSheet(characterId: String) = repository.observeOne(characterId)
+        .catch { emit(null) }
+
     fun observeFieldPresence(characterId: String) =
         if (characterId.isBlank()) {
             flowOf(emptyMap())
@@ -631,9 +634,10 @@ class AppViewModel(
             remoteSyncDebounceJobs.remove(character.id)?.cancel()
             return
         }
-        pendingAutosaves[character.id] = character
         autosaveJobs.remove(character.id)?.cancel()
-        remoteSyncDebounceJobs.remove(character.id)?.cancel()
+        val queuedRemoteSync = remoteSyncDebounceJobs.remove(character.id)
+        queuedRemoteSync?.cancel()
+        if (character.id !in pendingAutosaves && queuedRemoteSync == null) return
         scope.launch {
             flushPendingAutosave(character.id, scheduleRemote = false)
             if (shouldRunRemoteSync(automaticSync, RemoteSyncTrigger.SHEET_CLOSED)) startCharacterSync(character.id)

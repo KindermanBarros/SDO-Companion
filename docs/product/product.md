@@ -15,6 +15,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 
 | ID | Item | Requirements | Status |
 |---|---|---|---|
+| Owner urgent bug request (2026-12-13) | Fix long personal note lists, add sheet redo, and repair player inventory and GM/player synchronization | [Character sheets](requirements/character-sheets.md), [Synchronization](requirements/synchronization.md), [Memory](../MEMORY.md) | InDevReview |
 | BACKLOG-027 | Nulvara Achievements tab: 100 spoiler-free achievements, unlockable sheet-card adornments and phone SVG selection; self/GM awards per sheet, manual name/description/icon | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | BACKLOG-028 | Repair player Session value edits with stale/zero persisted resource ceilings | [Synchronization](requirements/synchronization.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner bug request (2026-11-28) | Fix player crash when expanding body regions | [Memory](../MEMORY.md) | InDevReview; PR #165 merged, Android checks passed; signed release requested |

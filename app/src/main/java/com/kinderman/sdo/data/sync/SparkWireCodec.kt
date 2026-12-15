@@ -820,6 +820,7 @@ object SparkWireCodec {
         updatedAt: Long = after.updatedAt,
         authorizedCampaignId: String = "",
         skipDefaultFieldsOnCreate: Boolean = false,
+        tombstonedItemIds: Set<String> = emptySet(),
     ): List<SparkOperationBatch> {
         val afterDocs = toSparkDocuments(
             record = after,
@@ -910,19 +911,21 @@ object SparkWireCodec {
         afterDocs.items.forEach { (itemId, bundle) ->
             if (itemId in redundantItemIds) return@forEach
             val oldBundle = beforeDocs?.items?.get(itemId)
-            val itemExpectedRev = if (oldBundle == null) 0L else (existingRevisions["item:$itemId"] ?: 0L)
+            val itemExpectedRev = existingRevisions["item:$itemId"] ?: 0L
             val changedFields = bundle.fields.filter { (fieldKey, fieldDoc) ->
                 oldBundle == null || oldBundle.fields[fieldKey]?.get("value") != fieldDoc["value"]
             }
-            val needsItemCreate = oldBundle == null || (itemExpectedRev == 0L && changedFields.isNotEmpty())
-            if (needsItemCreate) {
-                val itemNextRev = 1L
+            val restore = oldBundle == null && itemId in tombstonedItemIds && itemExpectedRev > 0L
+            val needsItemCreate = !restore && (oldBundle == null || (itemExpectedRev == 0L && changedFields.isNotEmpty()))
+            if (needsItemCreate || restore) {
+                val itemBaseRev = if (restore) itemExpectedRev else 0L
+                val itemNextRev = itemBaseRev + 1L
                 writes += SparkTargetWrite(
                     target = SparkTargetSpec(
                         kind = TargetKind.ITEM,
                         itemId = itemId,
-                        op = TargetOp.CREATE,
-                        expectedRevision = 0L,
+                        op = if (restore) TargetOp.RESTORE else TargetOp.CREATE,
+                        expectedRevision = itemBaseRev,
                         nextRevision = itemNextRev,
                         baseValueJson = null,
                         valueJson = gson.toJson(bundle.document),
@@ -930,7 +933,9 @@ object SparkWireCodec {
                     documentData = bundle.document + ("revision" to itemNextRev),
                 )
             }
-            val fieldsToWrite = if (oldBundle != null && needsItemCreate) {
+            val fieldsToWrite = if (restore) {
+                changedFields
+            } else if (oldBundle != null && needsItemCreate) {
                 val skillNameKeys = changedFields.keys
                     .filter { it.startsWith("skill_") && (it.endsWith("_value") || it.endsWith("_modifier")) }
                     .map { it.substringBeforeLast('_') + "_name" }
@@ -1036,7 +1041,7 @@ object SparkWireCodec {
             fieldsToWrite.forEach { (fieldKey, fieldDoc) ->
                 val oldFieldValue = oldBundle?.fields?.get(fieldKey)?.get("value")
                 val newFieldValue = fieldDoc["value"]
-                val expectedRev = if (oldBundle == null || needsItemCreate) {
+                val expectedRev = if (needsItemCreate) {
                     0L
                 } else {
                     existingRevisions["item:$itemId/field:$fieldKey"] ?: 0L
@@ -1047,7 +1052,7 @@ object SparkWireCodec {
                         kind = TargetKind.ITEM_FIELD,
                         itemId = itemId,
                         key = fieldKey,
-                        op = if (oldBundle == null || expectedRev == 0L) TargetOp.CREATE else TargetOp.SET,
+                        op = if (expectedRev == 0L) TargetOp.CREATE else TargetOp.SET,
                         expectedRevision = expectedRev,
                         nextRevision = nextRev,
                         baseValueJson = if (oldBundle == null || needsItemCreate) null else gson.toJson(oldFieldValue),
@@ -1116,7 +1121,8 @@ object SparkWireCodec {
     private fun chunkWritesWithinBudget(writes: List<SparkTargetWrite>): List<List<SparkTargetWrite>> {
         if (writes.isEmpty()) return emptyList()
         // Firestore Rules require TOMBSTONE item updates to execute under DELETE_ITEM (never mixed with UPSERT_ITEM/PATCH_FIELDS).
-        val (tombstones, mutations) = writes.partition {
+        val (restores, remaining) = writes.partition { it.target.op == TargetOp.RESTORE }
+        val (tombstones, mutations) = remaining.partition {
             it.target.kind == TargetKind.ITEM && it.target.op == TargetOp.TOMBSTONE
         }
         val batches = mutableListOf<List<SparkTargetWrite>>()
@@ -1134,6 +1140,7 @@ object SparkWireCodec {
             }
             if (current.isNotEmpty()) batches += current.toList()
         }
+        appendChunked(restores)
         appendChunked(mutations)
         appendChunked(tombstones)
         return batches
@@ -1234,6 +1241,7 @@ object SparkWireCodec {
 
     private fun inferOperationType(isCreate: Boolean, targets: List<SparkTargetSpec>): OperationType = when {
         isCreate && targets.any { it.kind == TargetKind.SHEET } -> OperationType.CREATE_SHEET
+        targets.all { it.kind == TargetKind.ITEM && it.op == TargetOp.RESTORE } -> OperationType.RESTORE_ITEM
         targets.all { it.op == TargetOp.TOMBSTONE && it.kind == TargetKind.ITEM } -> OperationType.DELETE_ITEM
         targets.any { it.kind == TargetKind.ITEM } -> OperationType.UPSERT_ITEM
         else -> OperationType.PATCH_FIELDS
@@ -1301,7 +1309,7 @@ object SparkWireCodec {
         else -> value.asString
     }
 
-    private fun asMap(raw: Any?): Map<String, Any?> =
+    internal fun asMap(raw: Any?): Map<String, Any?> =
         (raw as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
 
     private fun asLong(raw: Any?): Long? = when (raw) {

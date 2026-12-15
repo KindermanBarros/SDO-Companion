@@ -264,6 +264,9 @@ fun SdoApp(
         else -> {
             val selectedCharacter = characters.firstOrNull { it.id == selectedId }
             val activeSheetId = selectedId?.takeIf { surface == AppSurface.SHEET && appSession != null }.orEmpty()
+            LaunchedEffect(activeSheetId, appSession?.uid) {
+                if (activeSheetId.isNotBlank()) appViewModel.observeOpenSheet(activeSheetId).collect {}
+            }
             DisposableEffect(activeSheetId, appSession?.uid) {
                 onDispose {
                     if (activeSheetId.isNotBlank()) {
