@@ -20,8 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 internal class AppSyncCoordinator(
     private val scope: CoroutineScope,
@@ -42,10 +40,19 @@ internal class AppSyncCoordinator(
     private val autosaveDebounceMs: Long,
     private val editingIdleSyncDelayMs: Long,
 ) {
-    private val saveCharacter = SaveCharacter(repository)
-    private val localSaveMutex = Mutex()
-    private val autosaveJobs = mutableMapOf<String, Job>()
-    private val pendingAutosaves = mutableMapOf<String, Character>()
+    private val localSaves = LocalSheetSaves(
+        scope = scope,
+        session = currentSession,
+        saveCharacter = SaveCharacter(repository),
+        debounceMs = autosaveDebounceMs,
+        onSaved = { id -> saveErrors.value = saveErrors.value - id },
+        onFailed = { id, error ->
+            val failure = formatAppUserMessage(error, "Falha ao salvar ficha localmente")
+            saveErrors.value = saveErrors.value + (id to failure)
+            message.value = failure
+        },
+        onReadyToSync = { id, immediate -> scheduleRemoteSync(id, immediate) },
+    )
     private val remoteSyncDebounceJobs = mutableMapOf<String, Job>()
     private val characterSyncJobs = mutableMapOf<String, Job>()
     private val characterSyncRerunPullRemote = mutableMapOf<String, Boolean>()
@@ -60,87 +67,71 @@ internal class AppSyncCoordinator(
         val shouldSyncPendingChanges = enabled && !automaticSync
         automaticSync = enabled
         if (shouldSyncPendingChanges) {
-            scope.launch {
-                flushAllPendingAutosaves()
-                startSync(initial = false)
-            }
+            flushAndSync(RemoteSyncTrigger.MANUAL)
         }
     }
 
-    fun hasPendingAutosave(characterId: String): Boolean = characterId in pendingAutosaves
+    fun hasPendingAutosave(characterId: String): Boolean = localSaves.hasPending(characterId)
 
     fun cancelDebouncesForFocusedField(characterId: String) {
-        autosaveJobs.remove(characterId)?.cancel()
+        localSaves.pause(characterId)
         remoteSyncDebounceJobs.remove(characterId)?.cancel()
     }
 
     fun flushPendingAutosaveAsync(characterId: String, scheduleRemote: Boolean) {
-        if (characterId !in pendingAutosaves) return
-        autosaveJobs.remove(characterId)?.cancel()
-        scope.launch { flushPendingAutosave(characterId, scheduleRemote = scheduleRemote) }
+        localSaves.flushAsync(characterId, scheduleRemote)
     }
 
     fun saveImmediate(character: Character) {
-        autosaveJobs.remove(character.id)?.cancel()
-        pendingAutosaves.remove(character.id)
         remoteSyncDebounceJobs.remove(character.id)?.cancel()
-        saveLocally(character, immediateRemote = true)
+        localSaves.queue(character, immediate = true)
     }
 
     fun queueAutosave(character: Character, hasFocusedFields: Boolean) {
-        pendingAutosaves[character.id] = character
-        autosaveJobs.remove(character.id)?.cancel()
         remoteSyncDebounceJobs.remove(character.id)?.cancel()
-        if (hasFocusedFields) return
-        if (autosaveDebounceMs <= 0L) {
-            val pending = pendingAutosaves.remove(character.id) ?: character
-            saveLocally(pending, immediateRemote = false)
-        } else {
-            autosaveJobs[character.id] = scope.launch {
-                delay(autosaveDebounceMs)
-                flushPendingAutosave(character.id, scheduleRemote = true)
-            }
-        }
+        localSaves.queue(character, hold = hasFocusedFields)
     }
 
     fun cancelCharacterWork(characterId: String) {
-        autosaveJobs.remove(characterId)?.cancel()
-        pendingAutosaves.remove(characterId)
+        localSaves.discard(characterId)
         remoteSyncDebounceJobs.remove(characterId)?.cancel()
         characterSyncJobs.remove(characterId)?.cancel()
         characterSyncRerunPullRemote.remove(characterId)
     }
 
     fun clearPendingOfflineClose(characterId: String) {
-        autosaveJobs.remove(characterId)?.cancel()
-        pendingAutosaves.remove(characterId)
+        localSaves.discard(characterId)
         remoteSyncDebounceJobs.remove(characterId)?.cancel()
     }
 
     fun closeCharacter(character: Character) {
-        autosaveJobs.remove(character.id)?.cancel()
+        val session = currentSession.value ?: return
+        localSaves.pause(character.id)
         val queuedRemoteSync = remoteSyncDebounceJobs.remove(character.id)
         queuedRemoteSync?.cancel()
-        if (character.id !in pendingAutosaves && queuedRemoteSync == null) return
+        if (!localSaves.hasPending(character.id) && queuedRemoteSync == null) return
         scope.launch {
-            flushPendingAutosave(character.id, scheduleRemote = false)
-            if (shouldRunRemoteSync(automaticSync, RemoteSyncTrigger.SHEET_CLOSED)) {
+            val saved = localSaves.flush(character.id)
+            if (saved && session == currentSession.value &&
+                shouldRunRemoteSync(automaticSync, RemoteSyncTrigger.SHEET_CLOSED)
+            ) {
                 startCharacterSync(character.id)
             }
         }
     }
 
     fun flushAndSync(trigger: RemoteSyncTrigger) {
+        val session = currentSession.value ?: return
         scope.launch {
-            flushAllPendingAutosaves()
-            if (shouldRunRemoteSync(automaticSync, trigger)) startSync(initial = false)
+            flushLocalSaves()
+            if (session == currentSession.value && shouldRunRemoteSync(automaticSync, trigger)) {
+                startSync(initial = false)
+            }
         }
     }
 
     fun resetAll() {
-        autosaveJobs.values.forEach(Job::cancel)
-        autosaveJobs.clear()
-        pendingAutosaves.clear()
+        localSaves.reset()
         cancelRemoteSyncDebounces()
         characterSyncJobs.values.forEach(Job::cancel)
         characterSyncJobs.clear()
@@ -235,55 +226,9 @@ internal class AppSyncCoordinator(
         }
     }
 
-    private fun saveLocally(character: Character, immediateRemote: Boolean = false) {
-        val session = currentSession.value ?: return
-        scope.launch {
-            persistLocally(
-                character = character,
-                capturedSession = session,
-                scheduleRemote = true,
-                immediateRemote = immediateRemote,
-            )
-        }
-    }
-
-    private suspend fun persistLocally(
-        character: Character,
-        capturedSession: UserSession? = currentSession.value,
-        scheduleRemote: Boolean = true,
-        immediateRemote: Boolean = false,
-    ) {
-        val session = capturedSession ?: return
-        runCatching {
-            localSaveMutex.withLock { saveCharacter(session, character) }
-            saveErrors.value = saveErrors.value - character.id
-            if (scheduleRemote && automaticSync) {
-                scheduleRemoteSync(character.id, immediate = immediateRemote)
-            }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            val failure = formatAppUserMessage(error, "Falha ao salvar ficha localmente")
-            saveErrors.value = saveErrors.value + (character.id to failure)
-            message.value = failure
-        }
-    }
-
-    private suspend fun flushPendingAutosave(characterId: String, scheduleRemote: Boolean = true) {
-        autosaveJobs.remove(characterId)
-        val character = pendingAutosaves.remove(characterId) ?: return
-        if (!scheduleRemote) {
-            remoteSyncDebounceJobs.remove(characterId)?.cancel()
-        }
-        persistLocally(character = character, scheduleRemote = scheduleRemote, immediateRemote = false)
-    }
-
-    private suspend fun flushAllPendingAutosaves() {
-        val pending = pendingAutosaves.values.toList()
-        autosaveJobs.values.forEach(Job::cancel)
-        autosaveJobs.clear()
-        pendingAutosaves.clear()
+    private suspend fun flushLocalSaves() {
         cancelRemoteSyncDebounces()
-        pending.forEach { persistLocally(character = it, scheduleRemote = false, immediateRemote = false) }
+        localSaves.flushAll()
     }
 
     private fun cancelRemoteSyncDebounces() {

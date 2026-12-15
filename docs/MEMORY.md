@@ -4,6 +4,13 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Sheet local persistence boundary (`InDevReview`)
+Updated: 2026-12-14 22:29 America/La_Paz on `lab/modular-sheet-local-persistence`.
+- Isolated the local draft queue, debounce and serialized Room writes in `LocalSheetSaves`. A failed write retains the latest draft for retry during the active session. An older completion cannot acknowledge a newer draft or publish a result after an account switch.
+- The coordinator schedules remote synchronization after the current local draft commits. Closing a sheet waits for the applicable local write. The existing Room outbox, Firebase contract, UI and debounce intervals are unchanged.
+- Validation: the failed-save regression reproduced before the fix. All 59 Dev Debug JVM tests now pass, including retries, overlapping saves, close during a save, and account changes. App Detekt and both Dev Debug assemblies passed. Android instrumented tests were compiled without execution.
+- Prepared against modular PR #164 at `f8fbd2e`. Publishing the independent PR against `main` remains queued behind integration of #164, per the approved order. Partial remote discovery and process-restart recovery remain separate slices.
+
 ### Sheet hotfix integration into the modular app (`InDevReview`)
 Updated: 2026-12-14 22:11 America/La_Paz on `lab/deity-system-library-inventory-fixes`.
 - The owner approved PR #169 and it merged into `main` at `4b95079`. Integrated that revision into PR #164 and resolved moved files using the corresponding modular hotfix from `c454d15`.
