@@ -18,6 +18,8 @@ Active architecture (`protocolVersion = 2`, `schemaVersion = 2`) running 100% on
 
 Deployment and migration procedures: [Firebase deploy](../../firebase-deploy.md).
 
+Opening a sheet observes its operation receipts for the lifetime of the sheet screen. Opening or closing an untouched sheet performs no edit. When edits and pulls overlap, newer revisions take precedence over delayed acknowledgements. For inventory edits, packed metadata keeps existing properties until a granular field overrides them.
+
 **Deity data (BACKLOG-025)**. Ascension and scene runtime use independent Spark fields. Ascension changes require administrator or campaign GM access. Room v38 (`MIGRATION_37_38`) stores the GM lore cache by viewer, campaign and deity alongside Room v37 (`achievementsPayload`).
 
 ## Achievement state and Session ceiling repair (`BACKLOG-027`, `BACKLOG-028`)

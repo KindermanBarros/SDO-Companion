@@ -44,15 +44,7 @@ internal class SparkRemotePullCoordinator(
     private suspend fun pruneInaccessibleCleanSheets(uid: String, accessibleIds: Set<String>) {
         localStore.listAccountSheets(uid)
             .filter { it.sheetId !in accessibleIds }
-            .forEach { sheet ->
-                val hasPending = localStore.listIntentsForSheet(uid, sheet.sheetId).any {
-                    it.status != SheetIntentStatus.CONFIRMED.name
-                }
-                if (!hasPending) {
-                    localStore.deleteAccountSheet(uid, sheet.sheetId)
-                    if (state.activeAccountId == uid) localStore.purgeCharacter(sheet.sheetId)
-                }
-            }
+            .forEach { deleteMissingRemoteSheetIfClean(uid, it.sheetId) }
     }
 
     suspend fun syncCharacter(
@@ -76,30 +68,19 @@ internal class SparkRemotePullCoordinator(
         var prefetchedHead: SparkSheetHead? = null
         if (existing != null && LAST_OPERATION_MARKER in existing.fieldRevisions) {
             prefetchedHead = state.remoteGateway.fetchSheetHead(sheetId)
-            if (trySkipUnchangedHead(accountId, sheetId, existing, prefetchedHead)) return
+            if (isUnchangedHead(existing, prefetchedHead)) return
         }
         refreshSheetFromRemote(accountId, sheetId, prefetchedHead)
     }
 
-    private suspend fun trySkipUnchangedHead(
-        accountId: String,
-        sheetId: String,
+    private fun isUnchangedHead(
         existing: AccountSheetSnapshot,
         head: SparkSheetHead?,
     ): Boolean {
         if (head == null || existing.sheetRevision != head.rootRevision || existing.sheetDeleted != head.deleted) {
             return false
         }
-        if (existing.fieldRevisions[LAST_OPERATION_MARKER] == head.latestOperationAtMs) return true
-        val isRecentLocalOp = head.latestOperationId.isNotBlank() &&
-            head.latestOperationId in state.recentLocalOperationIds
-        if (!isRecentLocalOp) return false
-        localStore.withTransaction {
-            val current = localStore.getAccountSheet(accountId, sheetId)?.toSnapshot() ?: return@withTransaction
-            val updatedRevs = current.fieldRevisions + (LAST_OPERATION_MARKER to head.latestOperationAtMs)
-            localStore.upsertAccountSheet(current.copy(fieldRevisions = updatedRevs).toRecord())
-        }
-        return true
+        return existing.fieldRevisions[LAST_OPERATION_MARKER] == head.latestOperationAtMs
     }
 
     suspend fun fetchRemoteSnapshot(
@@ -168,6 +149,7 @@ internal class SparkRemotePullCoordinator(
 
     private suspend fun deleteMissingRemoteSheetIfClean(accountId: String, sheetId: String) {
         localStore.withTransaction {
+            if (!state.isAccountCurrent(accountId)) return@withTransaction
             val hasPending = localStore.listIntentsForSheet(accountId, sheetId)
                 .any { it.status != SheetIntentStatus.CONFIRMED.name }
             if (!hasPending) {
@@ -180,25 +162,16 @@ internal class SparkRemotePullCoordinator(
     fun observeOpenSheet(sheetId: String): Flow<Unit> = flow {
         val uid = state.currentUidProvider() ?: return@flow
         if (!state.isAccountCurrent(uid) || uid == DEMO_ACCOUNT_ID) return@flow
-        refreshOpenSheetSafely(uid, sheetId, initial = true)
-        state.remoteGateway.observeSheetReceipts(
-            sheetId = sheetId,
-            ownUid = uid,
-            isLocalOperation = { it in state.recentLocalOperationIds },
-        ).collect {
-            refreshOpenSheetSafely(uid, sheetId, initial = false)
+        state.remoteGateway.observeSheetReceipts(sheetId, ownUid = uid).collect {
+            refreshOpenSheetSafely(uid, sheetId)
             emit(Unit)
         }
     }
 
-    private suspend fun refreshOpenSheetSafely(uid: String, sheetId: String, initial: Boolean) {
+    private suspend fun refreshOpenSheetSafely(uid: String, sheetId: String) {
         runCatching {
             if (!state.isAccountCurrent(uid)) return@runCatching
-            if (initial) {
-                refreshDiscoveredSheet(uid, sheetId)
-            } else {
-                refreshSheetFromRemote(uid, sheetId)
-            }
+            refreshDiscoveredSheet(uid, sheetId)
         }.onFailure { error ->
             if (error is CancellationException) throw error
             state.errors.value = error.message

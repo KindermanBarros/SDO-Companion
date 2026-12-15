@@ -124,6 +124,7 @@ object SparkWireCodec {
         updatedAt: Long = after.updatedAt,
         authorizedCampaignId: String = "",
         skipDefaultFieldsOnCreate: Boolean = false,
+        tombstonedItemIds: Set<String> = emptySet(),
     ): List<SparkOperationBatch> = buildSparkOperationBatches(
         before = before,
         after = after,
@@ -137,6 +138,7 @@ object SparkWireCodec {
             existingRevisions = existingRevisions,
             sheetRevision = sheetRevision,
             skipDefaultFieldsOnCreate = skipDefaultFieldsOnCreate,
+            tombstonedItemIds = tombstonedItemIds,
         ),
     )
 

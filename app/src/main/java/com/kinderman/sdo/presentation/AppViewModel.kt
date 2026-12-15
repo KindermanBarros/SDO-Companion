@@ -263,6 +263,9 @@ class AppViewModel(
             }.catch { emit(emptyMap()) }
         }
 
+    fun observeOpenSheet(characterId: String) = repository.observeOne(characterId)
+        .catch { emit(null) }
+
     fun setSheetPresenceActive(active: Boolean, characterId: String? = null) {
         val nextId = if (active) characterId?.takeIf(String::isNotBlank) else null
         val previousId = activePresenceCharacterId

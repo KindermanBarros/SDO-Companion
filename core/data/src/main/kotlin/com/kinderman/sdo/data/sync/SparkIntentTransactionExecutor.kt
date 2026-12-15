@@ -375,6 +375,12 @@ internal class SparkIntentTransactionExecutor(
             return null
         }
         val nextRev = remoteRev + 1L
+        // Inventory creation packs properties into meta until granular fields are written.
+        val desiredValue = if (target.key == "meta" && target.itemId.startsWith("inv_")) {
+            SparkWireCodec.asMap(remoteDoc?.get("value")) + SparkWireCodec.asMap(desiredPlain)
+        } else {
+            desiredPlain
+        }
         val resolved = target.copy(
             expectedRevision = remoteRev,
             nextRevision = nextRev,
@@ -382,13 +388,13 @@ internal class SparkIntentTransactionExecutor(
         )
         if (remoteDoc != null) acc.rawBaseValues[resolved.canonicalTargetKey()] = remoteDoc["value"]
         acc.resolvedTargets += resolved
-        acc.writtenTargets += resolved
+        acc.writtenTargets += resolved.copy(valueJson = wireGson.toJson(desiredValue))
         acc.pendingWrites += {
             acc.ctx.setItemField(
                 acc.intent.sheetId,
                 target.itemId,
                 target.key,
-                buildFieldDoc(target.key, desiredPlain, nextRev, acc),
+                buildFieldDoc(target.key, desiredValue, nextRev, acc),
             )
         }
         return null

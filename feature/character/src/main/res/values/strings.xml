@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sheet_redo">Refazer (%1$d)</string>
+    <string name="sheet_undo">Desfazer (%1$d)</string>
+    <string name="sheet_open_journal">Abrir diário da campanha</string>
+    <string name="sheet_note_add">Novo registro pessoal</string>
+</resources>

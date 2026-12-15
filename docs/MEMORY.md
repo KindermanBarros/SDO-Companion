@@ -4,6 +4,12 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Sheet hotfix integration into the modular app (`InDevReview`)
+Updated: 2026-12-14 22:11 America/La_Paz on `lab/deity-system-library-inventory-fixes`.
+- The owner approved PR #169 and it merged into `main` at `4b95079`. Integrated that revision into PR #164 and resolved moved files using the corresponding modular hotfix from `c454d15`.
+- The Room 37 exports from `main` and the modular branch have matching entities and identity hashes. The existing 37-to-38 migration owns the schema transition.
+- Dev Debug app and instrumented APK assemblies, 432 JVM tests across four modules, and Detekt for app, character and data passed. All three instrumented tests passed on the Galaxy S24 Ultra API 37 emulator: tenth-note creation and editing with Undo/Redo in both themes, and player/GM synchronization with local Firebase. [Standard](changes/assets/urgent-sheet-editing/sheet-note-redo-standard.png) · [Cybergrunge](changes/assets/urgent-sheet-editing/sheet-note-redo-cybergrunge.png).
+
 ### Core & feature multi-module architecture migration + zero-baseline Detekt & Lint burn-down (`BACKLOG-029`, `Done`)
 Updated: 2026-12-11 09:40 America/La_Paz (closed by owner).
 - Added `build-logic` convention plugins (`sdo.android.library`, `sdo.android.feature`) and extracted all 13 modules: `:app` (thin shell), `:core:domain`, `:core:designsystem` (25 pure UI files, fonts, design-system strings, 6 UI tests), `:core:ui` (shared domain-aware widgets `CharacterFields`, `CollaborativeSheetField`, `DeityDetailDialog`, `CompendiumDetails`, `DivineAccents`, `AchievementEmblem`, `AchievementSvgParser`, shared strings), `:core:data` (Room `AppDatabase` + `core/data/schemas/`, Spark Firestore v2 sync engine, repositories, auth, Hilt DI, 13 data test suites), and 8 independent `:feature:*` vertical slices (`settings`, `auth`, `journal`, `library`, `session`, `historian`, `dashboard`, `character` incl. achievements).

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
@@ -45,6 +46,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,7 @@ import com.kinderman.sdo.domain.creation.DivineAscensionCreation
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation.hasPendingDivinePromotion
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.feature.character.R
 import com.kinderman.sdo.domain.model.CharacterLock
 import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.model.UserRole
@@ -170,7 +174,7 @@ private fun CharacterSheetContent(
         CharacterSheetDraftViewModel(character)
     },
 ) {
-    var current by draft.current
+    val current by draft.current
     val patronPresenca = rememberPatronPresence(
         current = current,
         session = session,
@@ -205,6 +209,7 @@ private fun CharacterSheetContent(
 
     val changeCharacter = createCharacterChangeHandler(
         editable = editable,
+        rendered = current,
         draft = draft,
         undoSnackbar = undoSnackbar,
         scope = scope,
@@ -226,9 +231,7 @@ private fun CharacterSheetContent(
             onDismiss = { confirmHeritageReset = false },
             onConfirm = {
                 confirmHeritageReset = false
-                val reopened = CharacterCreation.reopenHeritage(current).withNextEditTimestamp(current.updatedAt)
-                current = reopened
-                onAutosave(reopened)
+                changeCharacter(CharacterCreation.reopenHeritage(current))
             },
         )
     }
@@ -270,6 +273,7 @@ private fun CharacterSheetContent(
                         canChangePlayerLock = canChangePlayerLock,
                         canLeaveCreation = canLeaveCreation,
                         undoCount = draft.undoCount.value,
+                        redoCount = draft.redoCount.value,
                         onNavigateBack = closeIfAllowed,
                         onOpenSession = {
                             flushFocusedEdits()
@@ -284,6 +288,10 @@ private fun CharacterSheetContent(
                         onUndo = {
                             flushFocusedEdits()
                             draft.undo()?.let(onAutosave)
+                        },
+                        onRedo = {
+                            flushFocusedEdits()
+                            draft.redo()?.let(onAutosave)
                         },
                         onSave = {
                             flushFocusedEdits()
@@ -317,30 +325,28 @@ private fun CharacterSheetContent(
 
 private fun createCharacterChangeHandler(
     editable: Boolean,
+    rendered: Character,
     draft: CharacterSheetDraftViewModel,
     undoSnackbar: SnackbarHostState,
     scope: kotlinx.coroutines.CoroutineScope,
     onAutosave: (Character) -> Unit,
-): (Character) -> Unit = { changed ->
-    if (editable) {
-        val before = draft.current.value
-        val removedItems = findRemovedInventoryItems(before, changed)
-        val draftState = changed.withNextEditTimestamp(before.updatedAt)
-        draft.recordEdit(before, draftState)
-        onAutosave(draftState)
-        if (removedItems.isNotEmpty()) {
-            scope.launch {
-                val restored = promptUndoInventoryRemoval(
-                    snackbarHostState = undoSnackbar,
-                    removedItems = removedItems,
-                    before = before,
-                    draftState = draftState,
-                    latestCharacter = { draft.current.value },
-                )
-                if (restored != null) {
-                    draft.current.value = restored
-                    onAutosave(restored)
-                }
+): (Character) -> Unit = change@{ changed ->
+    if (!editable) return@change
+    val before = draft.current.value
+    val draftState = draft.recordEdit(rendered, changed) ?: return@change
+    onAutosave(draftState)
+    val removedItems = findRemovedInventoryItems(before, draftState)
+    if (removedItems.isNotEmpty()) {
+        scope.launch {
+            val restored = promptUndoInventoryRemoval(
+                snackbarHostState = undoSnackbar,
+                removedItems = removedItems,
+                before = before,
+                draftState = draftState,
+                latestCharacter = { draft.current.value },
+            )
+            if (restored != null) {
+                draft.recordEdit(draft.current.value, restored)?.let(onAutosave)
             }
         }
     }
@@ -409,10 +415,12 @@ private fun CharacterSheetTopBar(
     canChangePlayerLock: Boolean,
     canLeaveCreation: Boolean,
     undoCount: Int,
+    redoCount: Int,
     onNavigateBack: () -> Unit,
     onOpenSession: () -> Unit,
     onOpenJournal: (() -> Unit)?,
     onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onSave: () -> Unit,
     onReopenHeritage: () -> Unit,
     onHistorianLock: () -> Unit,
@@ -450,9 +458,11 @@ private fun CharacterSheetTopBar(
                 canDelete = canDelete,
                 canChangePlayerLock = canChangePlayerLock,
                 undoCount = undoCount,
+                redoCount = redoCount,
                 onOpenSession = onOpenSession,
                 onOpenJournal = onOpenJournal,
                 onUndo = onUndo,
+                onRedo = onRedo,
                 onSave = onSave,
                 onReopenHeritage = onReopenHeritage,
                 onHistorianLock = onHistorianLock,
@@ -478,9 +488,11 @@ private fun CharacterSheetTopBarActions(
     canDelete: Boolean,
     canChangePlayerLock: Boolean,
     undoCount: Int,
+    redoCount: Int,
     onOpenSession: () -> Unit,
     onOpenJournal: (() -> Unit)?,
     onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onSave: () -> Unit,
     onReopenHeritage: () -> Unit,
     onHistorianLock: () -> Unit,
@@ -489,25 +501,20 @@ private fun CharacterSheetTopBarActions(
 ) {
     val hasAdminReset = session.isAdmin && !readOnly && !current.isInCreation
     val hasHistorianLock = !readOnly && CharacterAccessPolicy.canChangeHistorianLock(session, isCampaignHistorian)
-    val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock || canDelete
+    val journalInMenu = onOpenJournal?.takeIf { editable }
+    val hasOverflow = hasAdminReset || hasHistorianLock || canChangePlayerLock || canDelete || journalInMenu != null
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         SdoIconButton(onOpenSession) {
             Icon(Icons.Default.PlayCircle, "Abrir modo sessão", tint = MaterialTheme.colorScheme.secondary)
         }
-        if (onOpenJournal != null) {
+        if (onOpenJournal != null && !editable) {
             SdoIconButton(onOpenJournal) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, "Abrir diário da campanha", tint = MaterialTheme.colorScheme.secondary)
+                Icon(Icons.AutoMirrored.Filled.MenuBook, stringResource(R.string.sheet_open_journal), tint = MaterialTheme.colorScheme.secondary)
             }
         }
         if (editable) {
-            SdoIconButton(onClick = onUndo, enabled = undoCount > 0) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Undo,
-                    "Desfazer ($undoCount)",
-                    tint = if (undoCount > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
-                )
-            }
+            SheetHistoryActions(undoCount, redoCount, onUndo, onRedo)
             SdoIconButton(onSave) {
                 Icon(Icons.Default.Save, "Salvar", tint = MaterialTheme.colorScheme.primary)
             }
@@ -523,8 +530,31 @@ private fun CharacterSheetTopBarActions(
                 onHistorianLock = onHistorianLock,
                 onPlayerLock = onPlayerLock,
                 onRequestDelete = onRequestDelete,
+                onOpenJournal = journalInMenu,
             )
         }
+    }
+}
+
+@Composable
+private fun SheetHistoryActions(undoCount: Int, redoCount: Int, onUndo: () -> Unit, onRedo: () -> Unit) {
+    SdoIconButton(onClick = onUndo, enabled = undoCount > 0) {
+        Icon(
+            Icons.AutoMirrored.Filled.Undo,
+            stringResource(R.string.sheet_undo, undoCount),
+            tint = if (undoCount > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+        )
+    }
+    SdoIconButton(
+        onClick = onRedo,
+        modifier = Modifier.testTag("sheet_redo"),
+        enabled = redoCount > 0,
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.Redo,
+            stringResource(R.string.sheet_redo, redoCount),
+            tint = if (redoCount > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+        )
     }
 }
 
@@ -539,6 +569,7 @@ private fun CharacterSheetOverflowMenu(
     onHistorianLock: () -> Unit,
     onPlayerLock: () -> Unit,
     onRequestDelete: () -> Unit,
+    onOpenJournal: (() -> Unit)?,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
     Box {
@@ -549,6 +580,16 @@ private fun CharacterSheetOverflowMenu(
             expanded = overflowExpanded,
             onDismissRequest = { overflowExpanded = false },
         ) {
+            if (onOpenJournal != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sheet_open_journal)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+                    onClick = {
+                        overflowExpanded = false
+                        onOpenJournal()
+                    },
+                )
+            }
             if (hasAdminReset) {
                 DropdownMenuItem(
                     text = { Text("Reabrir escolha secreta de 30 PH") },

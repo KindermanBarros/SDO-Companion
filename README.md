@@ -4,7 +4,7 @@ Android companion (API 30+, target/compile SDK 37) for SDO RPG character sheets,
 
 ## Key Capabilities
 
-- **Character Sheets**: guided creation wizard (with Heritage Points budget), full sheet management (attributes, skills, body/organs, inventory, powers, mystic abilities, conditions, transports, familiars, notes), and 1:1 cropped profile avatars.
+- **Character Sheets**: guided creation wizard (with Heritage Points budget), full sheet management with undo and redo (attributes, skills, body/organs, inventory, powers, mystic abilities, conditions, transports, familiars, notes), and 1:1 cropped profile avatars.
 - **Achievements**: 100 spoiler-free Nulvara achievements (20 per rarity), per-sheet self/GM awards, unlockable card adornments, and custom achievements with bundled icons or phone SVG imports.
 - **Campaigns & Play Modes**: invites, active membership, shared campaign journal, compact Session Mode, and Historian/GM telemetry & quick actions.
 - **Codex & Rules**: spoiler-free compendium catalogs plus 1,853 structured atomic rules from the Player's Handbook.

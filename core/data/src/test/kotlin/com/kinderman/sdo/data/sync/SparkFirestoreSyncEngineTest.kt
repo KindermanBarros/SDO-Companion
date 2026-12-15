@@ -23,6 +23,7 @@ import com.kinderman.sdo.domain.model.ItemEffectCondition
 import com.kinderman.sdo.domain.model.ItemEffectType
 import com.kinderman.sdo.domain.model.ItemInstanceId
 import com.kinderman.sdo.domain.model.OperationType
+import com.kinderman.sdo.domain.model.PersonalNote
 import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.model.SessionCommand
 import com.kinderman.sdo.domain.model.SessionOperationType
@@ -299,6 +300,7 @@ class SparkFirestoreSyncEngineTest {
         var rejectReadsBeforeRootExists = false
         var documentFetchCount = 0
         var latestOperationAtMs = 0L
+        var latestOperationId = ""
 
         fun seedFromCharacter(
             record: CharacterRecord,
@@ -432,18 +434,14 @@ class SparkFirestoreSyncEngineTest {
         override suspend fun fetchSheetHead(sheetId: String): SparkSheetHead? {
             fetchHeadCount++
             return roots[sheetId]?.let {
-                SparkSheetHead((it["revision"] as Number).toLong(), it["deleted"] == true, latestOperationAtMs)
+                SparkSheetHead((it["revision"] as Number).toLong(), it["deleted"] == true, latestOperationAtMs, latestOperationId)
             }
         }
 
         override fun observeSheetReceipts(
             sheetId: String,
             ownUid: String,
-            isLocalOperation: (String) -> Boolean,
-        ): Flow<RemoteSyncEvent> {
-            lastIsLocalOperation = isLocalOperation
-            return flowOf()
-        }
+        ): Flow<RemoteSyncEvent> = flowOf(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId)))
 
         override suspend fun fetchAccessibleSheetIds(uid: String, ownedActiveCampaignIds: Set<String>, isAdmin: Boolean): Set<String> =
             roots.entries.filter { (_, data) ->
@@ -1430,6 +1428,114 @@ class SparkFirestoreSyncEngineTest {
         assertEquals(4, refreshed?.level)
         assertEquals(12, refreshed?.life?.current)
         assertEquals(2L, store.getAccountSheet("player-1", "sheet-cloud-1")?.sheetRevision)
+    }
+
+    @Test
+    fun localReceiptAtHeadDoesNotHideAnEarlierGmEdit() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val player = session("player-1")
+        val initial = baseSheet()
+        remote.seedFromCharacter(initial.toRecord())
+        engine.sync(player)
+        val before = requireNotNull(store.getCharacter(initial.id)).toDomain()
+
+        remote.fields[initial.id to "occupation"] = remote.fields.getValue(initial.id to "occupation") +
+            mapOf("value" to "GM edit", "revision" to 2L)
+        engine.save(player, before.copy(name = "Player edit", editingBase = before))
+        engine.syncCharacter(player, initial.id, pullRemote = false)
+        remote.latestOperationId = remote.operations.keys.last().second
+        remote.latestOperationAtMs = 20_000L
+        engine.syncCharacter(player, initial.id, pullRemote = true)
+
+        val after = requireNotNull(store.getCharacter(initial.id)).toDomain()
+        assertEquals("Player edit", after.name)
+        assertEquals("GM edit", after.occupation)
+    }
+
+    @Test
+    fun editingPackedInventoryMetadataKeepsTheOriginalItemPropertiesInFirestore() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val player = session("player-1")
+        val sheet = baseSheet()
+        remote.seedFromCharacter(sheet.toRecord())
+        engine.sync(player)
+        val item = InventoryItem(id = "pack", name = "Mochila", quantity = 3, load = 4, backpackCapacity = 12)
+        val initial = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        engine.save(player, initial.copy(inventory = listOf(item), editingBase = initial))
+        engine.syncCharacter(player, sheet.id, pullRemote = false)
+
+        val before = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        engine.save(
+            player,
+            before.copy(inventory = before.inventory.map { it.copy(quantity = 5) }, editingBase = before),
+        )
+        engine.syncCharacter(player, sheet.id, pullRemote = false)
+
+        val quantityEdited = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        engine.save(
+            player,
+            quantityEdited.copy(
+                inventory = quantityEdited.inventory.map { it.copy(purchasePrice = 20) },
+                editingBase = quantityEdited,
+            ),
+        )
+        engine.syncCharacter(player, sheet.id, pullRemote = false)
+
+        val docs = requireNotNull(remote.fetchSheetDocuments(sheet.id))
+        val updated = SparkWireCodec.fromSparkDocuments(docs).toDomain().inventory.single()
+        assertEquals("Mochila", updated.name)
+        assertEquals(5, updated.quantity)
+        assertEquals(12, updated.backpackCapacity)
+        assertEquals(20, updated.purchasePrice)
+        assertEquals(5, store.getCharacter(sheet.id)?.toDomain()?.inventory?.single()?.quantity)
+    }
+
+    @Test
+    fun playerCanCreateAndEditNotesAfterTheNinthAcrossSync() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val player = session("player-1")
+        val sheet = baseSheet().copy(
+            personalNotes = (1..9).map { PersonalNote(id = "entry-$it", title = "Registro Pessoal $it") },
+        )
+        remote.seedFromCharacter(sheet.toRecord())
+        engine.sync(player)
+        val before = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        val tenth = PersonalNote(id = "entry-10", title = "Registro Pessoal 10")
+        engine.save(player, before.copy(personalNotes = before.personalNotes + tenth, editingBase = before))
+        engine.syncCharacter(player, sheet.id, pullRemote = true)
+
+        val created = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        val notes = created.personalNotes.map { if (it.id == tenth.id) it.copy(text = "Pista") else it }
+        engine.save(player, created.copy(personalNotes = notes, editingBase = created))
+        engine.syncCharacter(player, sheet.id, pullRemote = true)
+
+        val docs = requireNotNull(remote.fetchSheetDocuments(sheet.id))
+        val saved = SparkWireCodec.fromSparkDocuments(docs).toDomain().personalNotes
+        assertEquals(10, saved.size)
+        assertEquals(tenth.copy(text = "Pista"), saved.single { it.id == tenth.id })
+    }
+
+    @Test
+    fun redoingACommittedNoteAdditionRestoresItsTombstone() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val player = session("player-1")
+        val note = PersonalNote(id = "saved-note", title = "Registro Pessoal 10", text = "Pista")
+        val sheet = baseSheet().copy(personalNotes = listOf(note))
+        remote.seedFromCharacter(sheet.toRecord())
+        engine.sync(player)
+        val before = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        engine.save(player, before.copy(personalNotes = emptyList(), editingBase = before))
+        engine.syncCharacter(player, sheet.id, pullRemote = false)
+
+        val deleted = requireNotNull(store.getCharacter(sheet.id)).toDomain()
+        assertTrue(deleted.personalNotes.isEmpty())
+        engine.save(player, deleted.copy(personalNotes = listOf(note), editingBase = deleted))
+        engine.syncCharacter(player, sheet.id, pullRemote = true)
+
+        assertEquals(listOf(note), store.getCharacter(sheet.id)?.toDomain()?.personalNotes)
+        val writeTypes = remote.operations.values.map { it["type"] }
+        assertTrue(OperationType.RESTORE_ITEM.name in writeTypes)
+        assertEquals(false, remote.items[sheet.id to "note_saved-note"]?.get("deleted"))
     }
 
     @Test

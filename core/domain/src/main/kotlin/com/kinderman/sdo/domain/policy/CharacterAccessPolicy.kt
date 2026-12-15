@@ -9,7 +9,8 @@ object CharacterAccessPolicy {
         session.isAdmin || isCampaignHistorian || character.ownerId == session.uid
 
     fun canEdit(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
-        session.isAdmin || isCampaignHistorian || character.ownerId == session.uid
+        session.isAdmin || isCampaignHistorian ||
+            (character.ownerId == session.uid && character.lockType != CharacterLock.HISTORIAN)
 
     /** Campaign historians cannot delete sheets; parameter is retained for policy API symmetry. */
     @Suppress("UNUSED_PARAMETER")

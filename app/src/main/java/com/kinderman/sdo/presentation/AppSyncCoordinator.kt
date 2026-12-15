@@ -118,9 +118,10 @@ internal class AppSyncCoordinator(
     }
 
     fun closeCharacter(character: Character) {
-        pendingAutosaves[character.id] = character
         autosaveJobs.remove(character.id)?.cancel()
-        remoteSyncDebounceJobs.remove(character.id)?.cancel()
+        val queuedRemoteSync = remoteSyncDebounceJobs.remove(character.id)
+        queuedRemoteSync?.cancel()
+        if (character.id !in pendingAutosaves && queuedRemoteSync == null) return
         scope.launch {
             flushPendingAutosave(character.id, scheduleRemote = false)
             if (shouldRunRemoteSync(automaticSync, RemoteSyncTrigger.SHEET_CLOSED)) {

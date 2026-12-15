@@ -35,8 +35,11 @@ class CharacterAccessPolicyTest {
         assertTrue(CharacterAccessPolicy.canTransferOwnership(admin))
     }
 
-    @Test fun historianLockCannotBeChangedByOwner() {
+    @Test fun historianLockLeavesTheSheetReadableButPreventsPlayerEdits() {
         val character = Character(ownerId = player.uid, lockType = CharacterLock.HISTORIAN)
+        assertTrue(CharacterAccessPolicy.canRead(player, character))
+        assertFalse(CharacterAccessPolicy.canEdit(player, character))
+        assertTrue(CharacterAccessPolicy.canEdit(otherPlayer, character, isCampaignHistorian = true))
         assertFalse(CharacterAccessPolicy.canChangePlayerLock(player, character))
     }
 

@@ -212,10 +212,17 @@ internal class SparkSyncEngineState(
     ) {
         val existing = localStore.getAccountSheet(accountId, intent.sheetId)?.toSnapshot()
             ?: AccountSheetSnapshot(accountId = accountId, sheetId = intent.sheetId)
-        val preSnapshot = buildPreCommitSnapshot(existing, resolvedTargets)
+        // A pull may already include this receipt or a newer write to the same target.
+        val unprojected = resolvedTargets.filter { target ->
+            val currentRevision = if (target.kind == TargetKind.SHEET) existing.sheetRevision
+            else existing.fieldRevisions[target.canonicalTargetKey()] ?: 0L
+            target.nextRevision > currentRevision
+        }
+        if (unprojected.isEmpty()) return
+        val preSnapshot = buildPreCommitSnapshot(existing, unprojected)
         var updatedChar = applyPendingIntentsOnConfirmed(
             confirmed = preSnapshot,
-            intents = listOf(intent.copy(targets = resolvedTargets, status = SheetIntentStatus.PENDING)),
+            intents = listOf(intent.copy(targets = unprojected, status = SheetIntentStatus.PENDING)),
         ).projectedCharacter
 
         var sheetRev = existing.sheetRevision
@@ -223,7 +230,7 @@ internal class SparkSyncEngineState(
         val tombstones = existing.tombstonedItemIds.toMutableSet()
         var sheetDeleted = existing.sheetDeleted
 
-        resolvedTargets.forEach { target ->
+        unprojected.forEach { target ->
             updatedChar = applyExtendedTargetProjection(updatedChar, target)
             when (target.kind) {
                 TargetKind.SHEET -> {
@@ -272,14 +279,6 @@ internal class SparkSyncEngineState(
         TargetOp.TOMBSTONE -> true
         TargetOp.RESTORE -> false
         else -> currentDeleted
-    }
-
-    private fun updateItemTombstones(tombstones: MutableSet<String>, target: SparkTargetSpec) {
-        when (target.op) {
-            TargetOp.TOMBSTONE -> tombstones += target.itemId
-            TargetOp.RESTORE -> tombstones -= target.itemId
-            else -> Unit
-        }
     }
 
     suspend fun ensureAccountSheetSnapshotLocked(
@@ -422,6 +421,7 @@ internal data class WorkingRevisionState(
     val fieldRevisions: Map<String, Long>,
     val targetHeads: Map<String, String>,
     val pendingCreateOpId: String?,
+    val tombstonedItemIds: Set<String>,
 )
 
 internal fun AccountSheetRecord.toSnapshot(): AccountSheetSnapshot {
@@ -505,6 +505,7 @@ internal fun computeWorkingRevisionsAndHeads(
 ): WorkingRevisionState {
     var sheetRev = snapshot?.sheetRevision ?: 0L
     val fieldRevs = snapshot?.fieldRevisions?.toMutableMap() ?: mutableMapOf()
+    val tombstones = snapshot?.tombstonedItemIds.orEmpty().toMutableSet()
     val heads = mutableMapOf<String, String>()
     var createOpId: String? = null
 
@@ -520,9 +521,18 @@ internal fun computeWorkingRevisionsAndHeads(
                 } else {
                     fieldRevs[key] = maxOf(fieldRevs[key] ?: 0L, target.nextRevision)
                 }
+                if (target.kind == TargetKind.ITEM) updateItemTombstones(tombstones, target)
             }
         }
-    return WorkingRevisionState(sheetRev, fieldRevs, heads, createOpId)
+    return WorkingRevisionState(sheetRev, fieldRevs, heads, createOpId, tombstones)
+}
+
+private fun updateItemTombstones(tombstones: MutableSet<String>, target: SparkTargetSpec) {
+    when (target.op) {
+        TargetOp.TOMBSTONE -> tombstones += target.itemId
+        TargetOp.RESTORE -> tombstones -= target.itemId
+        else -> Unit
+    }
 }
 
 internal fun batchesToIntents(

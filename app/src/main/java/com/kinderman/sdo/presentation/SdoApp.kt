@@ -279,6 +279,11 @@ fun SdoApp(
     )
 
     val activeSheetId = selectedId?.takeIf { surface == AppSurface.SHEET }.orEmpty()
+    LaunchedEffect(activeSheetId, appSession?.uid) {
+        if (activeSheetId.isNotBlank() && appSession != null) {
+            appViewModel.observeOpenSheet(activeSheetId).collect {}
+        }
+    }
     val presenceFlow = remember(activeSheetId, appSession?.uid) { appViewModel.observeFieldPresence(activeSheetId) }
     val fieldPresence by presenceFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
 
@@ -896,10 +901,7 @@ private fun SdoSheetSurface(
     val openJournalAction: (() -> Unit)? = selectedCharacter?.let { character ->
         val cid = normalizeCampaignId(character.campaignId)
         if (data.campaigns.any { it.id == cid }) {
-            {
-                callbacks.onCloseCharacter(character)
-                callbacks.onNavigate(AppSurface.JOURNAL, nav.selectedId, cid)
-            }
+            { callbacks.onNavigate(AppSurface.JOURNAL, nav.selectedId, cid) }
         } else {
             null
         }
@@ -928,7 +930,6 @@ private fun SdoSheetSurface(
             callbacks.onGoBack()
         },
         onOpenSession = {
-            selectedCharacter?.let(callbacks.onCloseCharacter)
             callbacks.onNavigate(AppSurface.SESSION, it, null)
         },
         onOpenJournal = openJournalAction,
