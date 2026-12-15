@@ -124,7 +124,7 @@ internal class SparkSheetMutationCoordinator(
         state.reprojectSheetLocked(initialSnapshot.accountId, initialSnapshot.sheetId)
     }
 
-    suspend fun save(session: UserSession, candidate: Character) {
+    suspend fun save(session: UserSession, candidate: Character, scheduleDrain: Boolean) {
         val accountId = session.uid
         hooks.ensureAccountProjected(accountId)
         if (candidate.canonicalSchemaVersion != CURRENT_CHARACTER_SCHEMA_VERSION) {
@@ -136,7 +136,7 @@ internal class SparkSheetMutationCoordinator(
         }
         if (accountId != DEMO_ACCOUNT_ID) {
             outcome.mediaToUpload?.let { state.uploadAvatarIfChanged(candidate.id, it) }
-            if (outcome.shouldSchedule) hooks.scheduleDrain(accountId, candidate.id, false)
+            if (scheduleDrain && outcome.shouldSchedule) hooks.scheduleDrain(accountId, candidate.id, false)
         }
     }
 

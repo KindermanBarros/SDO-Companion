@@ -529,6 +529,58 @@ class AppViewModelSyncPolicyTest {
     }
 
     @Test
+    fun closingOfflineRetainsOnlineDraftWhenLocalSaveFails() = runBlocking {
+        viewModel.setSession(session)
+        val draft = Character(id = "char-offline-close", ownerId = session.uid, name = "Aria")
+        characterRepo.beforeSave = { error("Local write failed") }
+        viewModel.autosave(draft)
+
+        connectivity.onlineState.value = false
+        viewModel.closeCharacter(draft)
+        assertTrue(draft.id in viewModel.saveErrors.value)
+
+        characterRepo.beforeSave = null
+        connectivity.onlineState.value = true
+        viewModel.sync()
+
+        assertEquals(draft, characterRepo.lastSavedCharacter)
+        assertFalse(draft.id in viewModel.saveErrors.value)
+    }
+
+    @Test
+    fun manualSyncWaitsForReplacementDraftQueuedDuringFlush() = runBlocking {
+        viewModel.setSession(session)
+        val syncsBefore = characterRepo.syncCount
+        val initial = Character(id = "char-sync-overlap", ownerId = session.uid, name = "Aria")
+        val firstWriteStarted = CompletableDeferred<Unit>()
+        val finishFirst = CompletableDeferred<Unit>()
+        val finishLatest = CompletableDeferred<Unit>()
+        characterRepo.beforeSave = { draft ->
+            if (draft == initial) {
+                firstWriteStarted.complete(Unit)
+                finishFirst.await()
+            } else {
+                finishLatest.await()
+            }
+        }
+
+        viewModel.autosave(initial)
+        firstWriteStarted.await()
+        viewModel.sync()
+        viewModel.setSheetPresenceActive(true, initial.id)
+        viewModel.setFieldPresence(initial.id, "name", true)
+        val latest = initial.copy(name = "Aria Vespera")
+        viewModel.autosave(latest)
+        finishFirst.complete(Unit)
+
+        assertEquals(syncsBefore, characterRepo.syncCount)
+        finishLatest.complete(Unit)
+
+        assertEquals(latest, characterRepo.lastSavedCharacter)
+        assertEquals(syncsBefore + 1, characterRepo.syncCount)
+    }
+
+    @Test
     fun manualSyncRetriesDraftAfterLocalSaveFails() = runBlocking {
         viewModel.setSession(session)
         val draft = Character(id = "char-retry", ownerId = session.uid, name = "Aria")

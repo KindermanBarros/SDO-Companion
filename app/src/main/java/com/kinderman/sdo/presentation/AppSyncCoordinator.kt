@@ -59,6 +59,7 @@ internal class AppSyncCoordinator(
     private var cloudSyncPulseJob: Job? = null
     private var syncJob: Job? = null
     private var syncRequested = false
+    private var flushDraftsOnRerun = false
     private var lastSyncFailure: String? = null
     var automaticSync: Boolean = true
         private set
@@ -99,11 +100,6 @@ internal class AppSyncCoordinator(
         characterSyncRerunPullRemote.remove(characterId)
     }
 
-    fun clearPendingOfflineClose(characterId: String) {
-        localSaves.discard(characterId)
-        remoteSyncDebounceJobs.remove(characterId)?.cancel()
-    }
-
     fun closeCharacter(character: Character) {
         val session = currentSession.value ?: return
         localSaves.pause(character.id)
@@ -111,7 +107,7 @@ internal class AppSyncCoordinator(
         queuedRemoteSync?.cancel()
         if (!localSaves.hasPending(character.id) && queuedRemoteSync == null) return
         scope.launch {
-            val saved = localSaves.flush(character.id)
+            val saved = localSaves.flush(session, character.id)
             if (saved && session == currentSession.value &&
                 shouldRunRemoteSync(automaticSync, RemoteSyncTrigger.SHEET_CLOSED)
             ) {
@@ -122,10 +118,11 @@ internal class AppSyncCoordinator(
 
     fun flushAndSync(trigger: RemoteSyncTrigger) {
         val session = currentSession.value ?: return
+        cancelRemoteSyncDebounces()
         scope.launch {
-            flushLocalSaves()
-            if (session == currentSession.value && shouldRunRemoteSync(automaticSync, trigger)) {
-                startSync(initial = false)
+            val saved = localSaves.flush(session)
+            if (saved && session == currentSession.value && shouldRunRemoteSync(automaticSync, trigger)) {
+                startSync(initial = false, flushDrafts = true)
             }
         }
     }
@@ -141,6 +138,7 @@ internal class AppSyncCoordinator(
         syncJob?.cancel()
         syncJob = null
         syncRequested = false
+        flushDraftsOnRerun = false
         lastSyncFailure = null
     }
 
@@ -194,7 +192,7 @@ internal class AppSyncCoordinator(
         }
     }
 
-    fun startSync(initial: Boolean, fromCloud: Boolean = false) {
+    fun startSync(initial: Boolean, fromCloud: Boolean = false, flushDrafts: Boolean = false) {
         val session = currentSession.value ?: return
         if (session.uid == AppViewModel.DEMO_USER_ID) return
         if (!connectivityMonitor.isOnline.value) {
@@ -203,6 +201,7 @@ internal class AppSyncCoordinator(
         }
         if (syncJob?.isActive == true) {
             syncRequested = true
+            flushDraftsOnRerun = flushDraftsOnRerun || flushDrafts
             return
         }
         syncJob = scope.launch {
@@ -212,7 +211,7 @@ internal class AppSyncCoordinator(
                 cloudSyncing = loadState.value.cloudSyncing || fromCloud,
             )
             try {
-                runCatching { executeFullSyncCycle(session) }
+                runCatching { executeFullSyncCycle(session, flushDrafts) }
                     .onSuccess(::reportSyncFailures)
                     .onFailure { error ->
                         if (error is CancellationException) throw error
@@ -224,11 +223,6 @@ internal class AppSyncCoordinator(
                 finishFullSyncJob(currentCoroutineContext()[Job])
             }
         }
-    }
-
-    private suspend fun flushLocalSaves() {
-        cancelRemoteSyncDebounces()
-        localSaves.flushAll()
     }
 
     private fun cancelRemoteSyncDebounces() {
@@ -317,7 +311,10 @@ internal class AppSyncCoordinator(
         }
     }
 
-    private suspend fun executeFullSyncCycle(session: UserSession): List<Pair<String, Throwable>> {
+    private suspend fun executeFullSyncCycle(
+        session: UserSession,
+        flushDrafts: Boolean,
+    ): List<Pair<String, Throwable>> {
         val failures = mutableListOf<Pair<String, Throwable>>()
         coroutineScope {
             val campaignJob = async { runCatching { campaignRepository.sync(session) } }
@@ -328,6 +325,7 @@ internal class AppSyncCoordinator(
         runCatching {
             operationsRepository.sync(session, accessibleCampaignIds.value, manageableCampaignIds.value)
         }.onFailure { recordSyncFailure(failures, "operações", "operationsRepository.sync", it) }
+        if (flushDrafts && !localSaves.flush(session)) return failures
         runCatching { conflicts.value = repository.sync(session) }
             .onFailure { recordSyncFailure(failures, "fichas pessoais", "characterRepository.sync", it) }
         return failures
@@ -363,7 +361,9 @@ internal class AppSyncCoordinator(
         loadState.value = CharacterLoadState(syncing = otherActive, cloudSyncing = keepCloudSyncing)
         if (syncRequested) {
             syncRequested = false
-            startSync(initial = false)
+            val flushDrafts = flushDraftsOnRerun
+            flushDraftsOnRerun = false
+            startSync(initial = false, flushDrafts = flushDrafts)
         } else if (characterSyncRerunPullRemote.isNotEmpty()) {
             val reruns = characterSyncRerunPullRemote.toMap()
             characterSyncRerunPullRemote.clear()

@@ -137,7 +137,8 @@ class SyncedCharacterRepository(
 
     override suspend fun save(session: UserSession, character: Character) {
         val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        engine.save(session, character)
+        // The caller schedules the outbox after the latest draft commits.
+        engine.save(session, character, scheduleDrain = false)
     }
 
     override suspend fun setPlayerLocked(session: UserSession, character: Character, locked: Boolean) {

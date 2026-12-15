@@ -5,10 +5,11 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 ## Active & Recent Deliveries (`InDevReview`)
 
 ### Sheet local persistence boundary (`InDevReview`)
-Updated: 2026-12-14 22:29 America/La_Paz on `lab/modular-sheet-local-persistence`.
+Updated: 2026-12-14 23:15 America/La_Paz on `lab/modular-sheet-local-persistence`.
 - Isolated the local draft queue, debounce and serialized Room writes in `LocalSheetSaves`. A failed write retains the latest draft for retry during the active session. An older completion cannot acknowledge a newer draft or publish a result after an account switch.
-- The coordinator schedules remote synchronization after the current local draft commits. Closing a sheet waits for the applicable local write. The existing Room outbox, Firebase contract, UI and debounce intervals are unchanged.
-- Validation: the failed-save regression reproduced before the fix. All 59 Dev Debug JVM tests now pass, including retries, overlapping saves, close during a save, and account changes. App Detekt and both Dev Debug assemblies passed. Android instrumented tests were compiled without execution.
+- The app's repository save stages sheet operations without starting a drain. The coordinator requests synchronization after local persistence, and WorkManager retries transient drain failures. The separate avatar media path keeps its existing behavior.
+- Closing offline attempts to store accepted edits and keeps a failed draft for retry in the active session. Explicit sync follows replacement drafts while writes are in flight and checks again before draining sheet operations. A failed local write can defer the sheet drain.
+- Validation: reproduced offline close dropping its draft and manual sync starting before the replacement draft. All 183 app and data JVM tests passed, including the regression for staging without a drain and scheduling a retry once an explicit drain fails. App and data Detekt, app Prod Debug lint and both Dev Debug assemblies passed. The two-account Firebase emulator test and both tenth-note/Undo/Redo Android tests passed on API 37 after retrying an emulator startup timeout. Standalone data lint reported four existing network-state permission diagnostics. The consuming app declares this permission in its manifest.
 - Prepared against modular PR #164 at `f8fbd2e`. Publishing the independent PR against `main` remains queued behind integration of #164, per the approved order. Partial remote discovery and process-restart recovery remain separate slices.
 
 ### Sheet hotfix integration into the modular app (`InDevReview`)

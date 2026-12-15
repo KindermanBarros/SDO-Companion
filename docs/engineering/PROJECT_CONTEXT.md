@@ -31,6 +31,8 @@ Confirmed target hardware: smartphone (owner confirmation). Specific models and 
 3. ViewModel scopes own observations, autosave and sync; foreground/background events trigger existing sync policy.
 4. SdoApp retains surface selection and screen state with rememberSaveable and a saveable state holder.
 
+`LocalSheetSaves` holds the current account's unsaved sheet edits. The sheet repository commits edits to Room's outbox. `AppSyncCoordinator` requests a drain once the current drafts are stored. The engine hands transient drain failures to WorkManager.
+
 ## Where new code goes
 
 Paths below are relative to app/src/main/java/com/kinderman/sdo/.

@@ -413,10 +413,6 @@ class AppViewModel(
 
     fun closeCharacter(character: Character) {
         focusedSheetFields.remove(character.id)
-        if (isMutationBlockedOffline(currentSession.value) && character.id !in offlineEditableIds.value) {
-            syncCoordinator.clearPendingOfflineClose(character.id)
-            return
-        }
         syncCoordinator.closeCharacter(character)
     }
 

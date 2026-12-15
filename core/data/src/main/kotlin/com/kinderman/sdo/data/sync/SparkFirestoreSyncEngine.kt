@@ -147,8 +147,8 @@ class SparkFirestoreSyncEngine private constructor(
     suspend fun create(session: UserSession, ownerId: String = session.uid, campaignId: String = ""): Character =
         bundle.mutationCoordinator.create(session, ownerId, campaignId)
 
-    suspend fun save(session: UserSession, candidate: Character) =
-        bundle.mutationCoordinator.save(session, candidate)
+    suspend fun save(session: UserSession, candidate: Character, scheduleDrain: Boolean = true) =
+        bundle.mutationCoordinator.save(session, candidate, scheduleDrain)
 
     suspend fun setPlayerLocked(session: UserSession, character: Character, locked: Boolean) =
         bundle.mutationCoordinator.setPlayerLocked(session, character, locked)

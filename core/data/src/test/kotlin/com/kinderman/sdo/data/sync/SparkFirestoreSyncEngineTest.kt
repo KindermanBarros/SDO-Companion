@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -99,6 +100,45 @@ class SparkFirestoreSyncEngineTest {
         engine.drain(user.uid)
         assertEquals(store.getIntent(user.uid, "damage-own")?.error, SheetIntentStatus.CONFIRMED.name,
             store.getIntent(user.uid, "damage-own")?.status)
+    }
+
+    @Test
+    fun deferredSaveProjectsLocallyWithoutSchedulingAnOutboxDrain() = runBlocking {
+        val user = session("player-1")
+        val character = baseSheet()
+        val clock = MutableClock()
+        val store = InMemorySparkLocalStore()
+        val remote = InMemorySparkRemoteGateway(clock)
+        val scheduler = RecordingWorkScheduler()
+        val engine = SparkFirestoreSyncEngine(
+            localStore = store,
+            remoteGateway = remote,
+            scope = this,
+            workScheduler = scheduler,
+            clock = clock,
+            currentUidProvider = { user.uid },
+        )
+        remote.seedFromCharacter(character.toRecord(), sheetRev = 1L)
+        engine.sync(user)
+
+        val first = character.copy(name = "Rascunho", editingBase = character)
+        engine.save(user, first, scheduleDrain = false)
+        val latest = first.copy(name = "Nome final", editingBase = first)
+        engine.save(user, latest, scheduleDrain = false)
+        yield()
+
+        val beforeSync = requireNotNull(remote.fetchSheetDocuments(character.id))
+        assertEquals(latest.name, store.getCharacter(character.id)?.name)
+        assertTrue(scheduler.scheduledAccounts.isEmpty())
+        assertEquals(character.name, SparkWireCodec.fromSparkDocuments(beforeSync).name)
+
+        remote.transientFailureCount = 1
+        engine.syncCharacter(user, character.id)
+        assertEquals(listOf(user.uid), scheduler.scheduledAccounts)
+
+        assertTrue(engine.drain(user.uid, character.id))
+        val afterRetry = requireNotNull(remote.fetchSheetDocuments(character.id))
+        assertEquals(latest.name, SparkWireCodec.fromSparkDocuments(afterRetry).name)
     }
 
     @Test

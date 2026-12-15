@@ -22,7 +22,7 @@ internal class SparkRemotePullCoordinator(
         val uid = session.uid
         if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return emptyList()
         hooks.ensureAccountProjected(uid)
-        hooks.drainAccount(uid, null)
+        drainWithRetry(uid, null)
 
         val ownedCampaignIds = localStore.listOwnedActiveCampaignIds(uid)
         val accessibleIds = state.remoteGateway.fetchAccessibleSheetIds(uid, ownedCampaignIds, session.isAdmin)
@@ -56,11 +56,17 @@ internal class SparkRemotePullCoordinator(
         if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || characterId.isBlank()) return emptyList()
         if (!state.isAccountCurrent(uid)) return emptyList()
         hooks.ensureAccountProjected(uid)
-        hooks.drainAccount(uid, characterId)
+        drainWithRetry(uid, characterId)
         if (pullRemote) {
             refreshDiscoveredSheet(uid, characterId)
         }
         return emptyList()
+    }
+
+    private suspend fun drainWithRetry(accountId: String, sheetId: String?) {
+        if (!hooks.drainAccount(accountId, sheetId) && state.isAccountCurrent(accountId)) {
+            state.workScheduler.schedule(accountId)
+        }
     }
 
     suspend fun refreshDiscoveredSheet(accountId: String, sheetId: String) {

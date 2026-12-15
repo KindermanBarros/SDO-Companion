@@ -22,13 +22,12 @@ internal class LocalSheetSaves(
     private val onFailed: (String, Throwable) -> Unit,
     private val onReadyToSync: (String, Boolean) -> Unit,
 ) {
-    private class Draft(val session: UserSession, val character: Character, val immediate: Boolean) {
-        var committed = false
-    }
+    private class Draft(val session: UserSession, val character: Character, val immediate: Boolean)
 
     private val writeMutex = Mutex()
     private val pending = mutableMapOf<String, Draft>()
     private val debounceJobs = mutableMapOf<String, Job>()
+    private var generation = 0L
 
     fun hasPending(characterId: String): Boolean = characterId in pending
 
@@ -60,6 +59,7 @@ internal class LocalSheetSaves(
     }
 
     fun reset() {
+        generation++
         pauseAll()
         pending.clear()
     }
@@ -70,15 +70,19 @@ internal class LocalSheetSaves(
         scope.launch { write(draft, scheduleRemote) }
     }
 
-    suspend fun flush(characterId: String): Boolean {
-        pause(characterId)
-        val draft = pending[characterId] ?: return true
-        return write(draft, scheduleRemote = false)
-    }
-
-    suspend fun flushAll() {
-        pauseAll()
-        pending.values.toList().forEach { write(it, scheduleRemote = false) }
+    suspend fun flush(account: UserSession, characterId: String? = null): Boolean {
+        val requestedGeneration = generation
+        return writeMutex.withLock {
+            val failedDrafts = mutableSetOf<Draft>()
+            while (session.value == account && generation == requestedGeneration) {
+                val drafts = if (characterId == null) pending.values else listOfNotNull(pending[characterId])
+                val draft = drafts.firstOrNull { it !in failedDrafts }
+                    ?: return@withLock drafts.isEmpty()
+                pause(draft.character.id)
+                if (!writeCurrent(draft, scheduleRemote = false)) failedDrafts.add(draft)
+            }
+            false
+        }
     }
 
     private fun pauseAll() {
@@ -86,24 +90,26 @@ internal class LocalSheetSaves(
         debounceJobs.clear()
     }
 
-    private suspend fun write(draft: Draft, scheduleRemote: Boolean): Boolean = writeMutex.withLock {
-        val id = draft.character.id
-        if (!isCurrent(draft)) {
-            return@withLock draft.committed && session.value == draft.session && id !in pending
+    private suspend fun write(draft: Draft, scheduleRemote: Boolean) {
+        writeMutex.withLock {
+            if (isCurrent(draft)) writeCurrent(draft, scheduleRemote)
         }
+    }
+
+    private suspend fun writeCurrent(draft: Draft, scheduleRemote: Boolean): Boolean {
+        val id = draft.character.id
         val failure = runCatching { saveCharacter(draft.session, draft.character) }.exceptionOrNull()
         if (failure is CancellationException) throw failure
         // A newer edit or a session reset may have replaced this draft during the write.
-        if (!isCurrent(draft)) return@withLock false
+        if (!isCurrent(draft)) return false
         if (failure != null) {
             onFailed(id, failure)
-            return@withLock false
+            return false
         }
-        draft.committed = true
         pending.remove(id)
         onSaved(id)
         if (scheduleRemote) onReadyToSync(id, draft.immediate)
-        true
+        return true
     }
 
     private fun isCurrent(draft: Draft): Boolean =
