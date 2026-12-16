@@ -90,31 +90,20 @@ internal fun CharacterDivineEssenceTab(
         accent = DivineGoldAccent,
     ) {
         SectionHeader("01", "Essência Divina")
-        DivineEssenceIdentityCard(character, ascension, runtime, effects)
+        DivineEssenceIdentityCard(character, ascension, runtime)
+        if (ascension.tabu.isNotBlank()) {
+            DivineEssenceTabuCard(ascension.tabu, effects.domainActsBlockedByTabu)
+        }
         DivineEssencePillarsCard(ascension, currentPillars, maxCap)
         DivineEssenceResourcesCard(character, runtime, effects)
         DivineVesselVisibilityCard(character, runtime, vesselAlive, vesselOperational, editable, onChange)
         DivineActionLayersReminderCard()
         if (canChangeAscension && editable) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SdoOutlinedButton(
-                    onClick = { showAscensionEditor = true },
-                    modifier = Modifier.testTag("divine_essence_edit_ascension"),
-                ) {
-                    Text("Gerenciar Ascensão (Mestre)")
-                }
-                if (rollbackTargets.isNotEmpty()) {
-                    SdoOutlinedButton(
-                        onClick = { showRollbackDialog = true },
-                        modifier = Modifier.testTag("divine_essence_rollback_ascension"),
-                    ) {
-                        Text("Reverter Ascensão", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
+            DivineEssenceMasterActions(
+                canRollback = rollbackTargets.isNotEmpty(),
+                onManageAscension = { showAscensionEditor = true },
+                onRollback = { showRollbackDialog = true },
+            )
         }
     }
 
@@ -145,6 +134,34 @@ internal fun CharacterDivineEssenceTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DivineEssenceMasterActions(
+    canRollback: Boolean,
+    onManageAscension: () -> Unit,
+    onRollback: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SdoOutlinedButton(
+            onClick = onManageAscension,
+            modifier = Modifier.testTag("divine_essence_edit_ascension"),
+        ) {
+            Text("Gerenciar Ascensão (Mestre)")
+        }
+        if (canRollback) {
+            SdoOutlinedButton(
+                onClick = onRollback,
+                modifier = Modifier.testTag("divine_essence_rollback_ascension"),
+            ) {
+                Text("Reverter Ascensão", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
 private fun divineFateBadgeLabel(fate: DivineFate): String = when (fate) {
     DivineFate.ACTIVE -> "ATIVA"
     DivineFate.DEFEATED -> "DERROTADA"
@@ -157,7 +174,6 @@ private fun DivineEssenceIdentityCard(
     character: Character,
     ascension: CharacterDivineAscension,
     runtime: CharacterDivineRuntime,
-    effects: DerivedDivineEffects,
 ) {
     SdoInsetCard(accent = DivinePinkAccent, contentPadding = 12.dp, verticalSpacing = 6.dp) {
         Row(
@@ -184,9 +200,6 @@ private fun DivineEssenceIdentityCard(
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.labelSmall,
             )
-        }
-        if (ascension.tabu.isNotBlank()) {
-            DivineEssenceTabuCard(ascension.tabu, effects.domainActsBlockedByTabu)
         }
     }
 }
@@ -417,16 +430,14 @@ internal fun CharacterDivineActsLinksTab(
             canChangeAscension = canChangeAscension,
             onChange = onChange,
         )
-        SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant, contentPadding = 12.dp, verticalSpacing = 6.dp) {
-            TelemetryTag("MARCAS DIVINAS // ARAUTOS E VÍNCULOS")
-            CharacterDivineMarksConditionPanel(
-                character = character,
-                catalog = catalog,
-                characters = characters,
-                enabled = editable,
-                onChange = onChange,
-            )
-        }
+        CharacterDivineMarksConditionPanel(
+            character = character,
+            catalog = catalog,
+            characters = characters,
+            enabled = editable,
+            onChange = onChange,
+            embedded = true,
+        )
     }
 
     DivineSceneConfirmationDialogs(
@@ -714,7 +725,11 @@ private fun DivineDomainActItemCard(
             Text(effect, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (editable) {
-            SdoButton(onClick = onExecute, enabled = canCast) {
+            SdoButton(
+                onClick = onExecute,
+                enabled = canCast,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Executar Ato (-$pdCost PD)")
             }
         }
@@ -836,13 +851,13 @@ private fun DivinePillarBarHeader(
 }
 
 @Composable
-private fun DivinePillarBarSegments(
+internal fun DivinePillarBarSegments(
     base: Int,
     current: Int,
     maxCap: Int,
 ) {
     val suppressedColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-    val emptyColor = MaterialTheme.colorScheme.surfaceVariant
+    val emptyColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (slot in 1..maxCap) {
             val color = pillarSlotColor(slot, current, base, suppressedColor, emptyColor)
@@ -869,6 +884,7 @@ private fun pillarSlotColor(
     else -> emptyColor
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DivineMetricBar(
     label: String,
@@ -878,8 +894,17 @@ internal fun DivineMetricBar(
     subtitle: String = "",
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(end = 8.dp),
+            )
             Text(valueText, style = MaterialTheme.typography.labelMedium, color = accent)
         }
         Box(
@@ -887,7 +912,7 @@ internal fun DivineMetricBar(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         ) {
             Box(
                 Modifier

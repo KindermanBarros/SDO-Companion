@@ -37,6 +37,9 @@ import com.kinderman.sdo.domain.model.currentDivinePillars
 import com.kinderman.sdo.ui.SdoCard
 import com.kinderman.sdo.ui.SdoField
 import com.kinderman.sdo.ui.SdoFilterChip
+import com.kinderman.sdo.ui.SdoInsetCard
+import com.kinderman.sdo.ui.SdoMetadataText
+import com.kinderman.sdo.ui.SdoResponsiveGrid
 import com.kinderman.sdo.ui.SdoSwitch
 
 private enum class PowerDialog { LINK, SUPPRESSION, RECOVERY, MILESTONE, SEAL }
@@ -221,29 +224,60 @@ fun CharacterDivinePowerSection(
             }
         }
     }
-    Column(
+    SdoInsetCard(
         modifier = modifier.fillMaxWidth().testTag("character_divine_power_section"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        accent = DivineGoldAccent.copy(alpha = 0.7f),
+        contentPadding = 12.dp,
+        verticalSpacing = 10.dp,
     ) {
-        Text(stringResource(R.string.divine_power_title), style = MaterialTheme.typography.titleMedium)
-        DivinePillarKind.entries.forEach { pillar ->
-            Text(
-                stringResource(
-                    R.string.divine_power_pillar,
-                    pillar.label,
-                    current.get(pillar),
-                    character.divineAscension.pillars.get(pillar),
-                ),
-            )
+        SdoMetadataText(stringResource(R.string.divine_power_title).uppercase(), color = DivineGoldAccent)
+        SdoResponsiveGrid(
+            items = DivinePillarKind.entries,
+            minItemWidth = 124.dp,
+            maxColumns = 2,
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) { pillar, tileModifier ->
+            SdoInsetCard(
+                modifier = tileModifier,
+                accent = MaterialTheme.colorScheme.outlineVariant,
+                contentPadding = 8.dp,
+                verticalSpacing = 2.dp,
+            ) {
+                Text(
+                    stringResource(
+                        R.string.divine_power_pillar,
+                        pillar.label,
+                        current.get(pillar),
+                        character.divineAscension.pillars.get(pillar),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
         Text(
             stringResource(R.string.divine_power_capacity, character.divineLinkLoad(), character.divineLinkCapacity()),
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("divine_power_capacity"),
         )
-        Text(stringResource(R.string.divine_power_capacity_rule))
-        Text(stringResource(R.string.divine_power_overload, character.divineLinkOverloadCost()))
-        Text(stringResource(powerFateLabel(runtime.divineFate)))
-        if (runtime.links.isEmpty()) Text(stringResource(R.string.divine_power_no_links))
+        Text(
+            stringResource(R.string.divine_power_capacity_rule),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "${stringResource(R.string.divine_power_overload, character.divineLinkOverloadCost())} · ${stringResource(powerFateLabel(runtime.divineFate))}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        if (runtime.links.isEmpty()) {
+            Text(
+                stringResource(R.string.divine_power_no_links),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         runtime.links.forEach { link ->
             DivinePowerLinkCard(
                 link = link,

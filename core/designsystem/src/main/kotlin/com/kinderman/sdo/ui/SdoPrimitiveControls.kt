@@ -117,6 +117,7 @@ fun SdoCard(
             modifier = modifier,
             shape = shape,
             border = border,
+            containerColor = colors.containerColor,
             content = content,
         )
     } else Card(
@@ -148,6 +149,7 @@ fun SdoCard(
                 compact = LocalSdoPreferences.current.compactCards,
                 shape = shape,
                 border = border,
+                containerColor = colors.containerColor,
                 content = content,
             )
         }

@@ -48,6 +48,8 @@ import com.kinderman.sdo.domain.model.SessionOperation
 import com.kinderman.sdo.domain.model.SessionOperationType
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import com.kinderman.sdo.presentation.character.ChoiceField
+import com.kinderman.sdo.presentation.character.DivineGoldAccent
+import com.kinderman.sdo.presentation.character.DivinePinkAccent
 import com.kinderman.sdo.presentation.historian.CompendiumDetails
 import com.kinderman.sdo.presentation.historian.racialReferences
 import com.kinderman.sdo.ui.HudBackground
@@ -637,6 +639,10 @@ private fun BaseCatalogEntryCard(
     entry: CatalogEntry,
     onOpenDeity: (String) -> Unit,
 ) {
+    if (entry.kind == CatalogKind.DEITY) {
+        DeityCatalogEntryCard(entry = entry, onOpenDeity = onOpenDeity)
+        return
+    }
     TechPanel(accent = MaterialTheme.colorScheme.secondary) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -654,11 +660,31 @@ private fun BaseCatalogEntryCard(
         if (entry.summary.isNotBlank()) {
             Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        if (entry.kind == CatalogKind.DEITY) {
-            DeityDetailButton(onClick = { onOpenDeity(entry.id) })
-        } else {
-            CompendiumDetails(entry)
+        CompendiumDetails(entry)
+    }
+}
+
+@Composable
+private fun DeityCatalogEntryCard(
+    entry: CatalogEntry,
+    onOpenDeity: (String) -> Unit,
+) {
+    TechPanel(accent = DivineGoldAccent) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag(entry.kind.displayLabel(), DivineGoldAccent)
+            if (entry.group.isNotBlank()) {
+                TelemetryTag(entry.group.uppercase(), DivinePinkAccent)
+            }
         }
+        SdoCardTitle(entry.name, color = DivineGoldAccent)
+        if (entry.summary.isNotBlank()) {
+            Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        DeityDetailButton(onClick = { onOpenDeity(entry.id) })
     }
 }
 

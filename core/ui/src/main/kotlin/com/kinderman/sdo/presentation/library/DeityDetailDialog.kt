@@ -1,11 +1,15 @@
 package com.kinderman.sdo.presentation.library
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +26,7 @@ import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.model.DeityDetailView
 import com.kinderman.sdo.domain.model.DeityGmContent
 import com.kinderman.sdo.domain.model.UserSession
+import com.kinderman.sdo.presentation.character.DivineGoldAccent
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoOutlinedButton
 import com.kinderman.sdo.ui.SdoTextButton
@@ -31,7 +36,15 @@ fun DeityDetailButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SdoOutlinedButton(onClick = onClick, modifier = modifier.testTag("deity_detail_open")) {
+    SdoOutlinedButton(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("deity_detail_open"),
+        border = BorderStroke(1.dp, DivineGoldAccent.copy(alpha = 0.8f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = DivineGoldAccent),
+    ) {
         Text(stringResource(R.string.deity_open_detail))
     }
 }

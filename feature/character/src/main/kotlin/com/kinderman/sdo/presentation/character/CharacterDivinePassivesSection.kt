@@ -11,8 +11,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.kinderman.sdo.ui.SdoTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -245,9 +247,12 @@ private fun DivinePassiveCard(
             )
         }
         if (editable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SdoOutlinedButton(onClick = onEdit) { Text("Editar") }
-                SdoOutlinedButton(onClick = onRemove) { Text("Remover") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SdoOutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Editar") }
+                SdoOutlinedButton(onClick = onRemove, modifier = Modifier.weight(1f)) { Text("Remover") }
             }
         }
     }
@@ -263,36 +268,50 @@ internal fun DivinePassivePresetPickerDialog(
     var query by rememberSaveable { mutableStateOf("") }
     val presets = filterDivinePassivePresets(selectedPillar, query)
 
-    DivineEditorDialog(
-        title = com.kinderman.sdo.core.ui.R.string.character_divine_passives_presets_title,
-        onDismiss = onDismiss,
-        onApply = {},
-        canApply = false,
-    ) {
-        SdoField(
-            label = "Buscar preset",
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        DivinePillarFilterRow(
-            selectedPillar = selectedPillar,
-            spacing = 6.dp,
-            onSelectPillar = { selectedPillar = it },
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            presets.forEach { preset ->
-                DivinePassivePresetCard(
-                    preset = preset,
-                    alreadyAdded = preset.id in existingPresetIds,
-                    onSelect = { onSelect(preset) },
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = divineDialogShape(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                androidx.compose.ui.res.stringResource(
+                    com.kinderman.sdo.core.ui.R.string.character_divine_passives_presets_title,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SdoField(
+                    label = "Buscar preset",
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                DivinePillarFilterRow(
+                    selectedPillar = selectedPillar,
+                    spacing = 6.dp,
+                    onSelectPillar = { selectedPillar = it },
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    presets.forEach { preset ->
+                        DivinePassivePresetCard(
+                            preset = preset,
+                            alreadyAdded = preset.id in existingPresetIds,
+                            onSelect = { onSelect(preset) },
+                        )
+                    }
+                }
             }
-        }
-    }
+        },
+        confirmButton = { SdoTextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
 }
 
 private fun filterDivinePassivePresets(
@@ -331,7 +350,7 @@ private fun DivinePassivePresetCard(
         SdoButton(
             onClick = onSelect,
             enabled = !alreadyAdded,
-            modifier = Modifier.testTag("divine_preset_add_${preset.id}"),
+            modifier = Modifier.fillMaxWidth().testTag("divine_preset_add_${preset.id}"),
         ) {
             Text(if (alreadyAdded) "Já adicionada" else "Adicionar passiva")
         }

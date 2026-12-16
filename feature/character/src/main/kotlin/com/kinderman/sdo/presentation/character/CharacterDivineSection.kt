@@ -344,7 +344,7 @@ private fun DivinePillarsSummary(
             stringResource(R.string.character_divine_pillars).uppercase(),
             color = DivinePinkAccent,
         )
-        SdoResponsiveGrid(DivinePillarKind.entries, minItemWidth = 132.dp) { pillar, modifier ->
+        SdoResponsiveGrid(DivinePillarKind.entries, minItemWidth = 132.dp, maxColumns = 2) { pillar, modifier ->
             SdoInsetCard(
                 modifier = modifier.testTag("character_divine_pillar_${pillar.name}"),
                 accent = DivinePinkAccent.copy(alpha = 0.65f),
@@ -630,6 +630,7 @@ internal fun CharacterDivineMarksConditionPanel(
     characters: List<Character>,
     enabled: Boolean,
     onChange: (Character) -> Unit,
+    embedded: Boolean = false,
 ) {
     val deities = catalog.filter { it.kind == CatalogKind.DEITY }.distinctBy(CatalogEntry::id)
     val deitiesById = deities.associateBy(CatalogEntry::id)
@@ -640,19 +641,21 @@ internal fun CharacterDivineMarksConditionPanel(
     var addingMark by rememberSaveable(character.id) { mutableStateOf(false) }
     var openDeityId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
 
-    TechPanel(
-        modifier = Modifier.fillMaxWidth().testTag("character_divine_marks_section"),
-        accent = DivinePinkAccent,
-    ) {
-        SectionHeader("13B", stringResource(R.string.character_divine_marks))
+    val panelContent: @Composable () -> Unit = {
+        if (embedded) {
+            SdoMetadataText(
+                "${stringResource(R.string.character_divine_marks).uppercase()} // ARAUTOS E VÍNCULOS",
+                color = DivinePinkAccent,
+            )
+        } else {
+            SectionHeader("13B", stringResource(R.string.character_divine_marks))
+        }
         if (marks.isEmpty()) {
-            SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.45f), contentPadding = 12.dp) {
-                Text(
-                    stringResource(R.string.character_divine_no_marks),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            Text(
+                stringResource(R.string.character_divine_no_marks),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         marks.forEachIndexed { index, mark ->
             DivineMarkCard(
@@ -670,6 +673,20 @@ internal fun CharacterDivineMarksConditionPanel(
                 addingMark = true
             }
         }
+    }
+
+    if (embedded) {
+        SdoInsetCard(
+            modifier = Modifier.fillMaxWidth().testTag("character_divine_marks_section"),
+            accent = DivinePinkAccent.copy(alpha = 0.65f),
+            contentPadding = 12.dp,
+            verticalSpacing = 8.dp,
+        ) { panelContent() }
+    } else {
+        TechPanel(
+            modifier = Modifier.fillMaxWidth().testTag("character_divine_marks_section"),
+            accent = DivinePinkAccent,
+        ) { panelContent() }
     }
 
     deitiesById[openDeityId]?.let { deity ->

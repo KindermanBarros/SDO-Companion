@@ -199,7 +199,7 @@ internal fun DivineSuggestionSelector(
 }
 
 @Composable
-private fun DivineSuggestionPickerDialog(
+internal fun DivineSuggestionPickerDialog(
     label: String,
     currentValue: String,
     options: List<String>,
@@ -286,13 +286,12 @@ internal fun DivineDomainActPresetPickerDialog(
         onDismissRequest = onDismiss,
         shape = divineDialogShape(),
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Catálogo de Atos de Domínio", color = DivinePinkAccent) },
+        title = { Text("Catálogo de Atos de Domínio", color = MaterialTheme.colorScheme.primary) },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .heightIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SheetTextField(
@@ -306,12 +305,20 @@ internal fun DivineDomainActPresetPickerDialog(
                     spacing = 6.dp,
                     onSelectPillar = { pillarFilter = it },
                 )
-                filtered.forEach { preset ->
-                    DivineDomainActPresetCard(
-                        preset = preset,
-                        alreadyAdded = preset.name.lowercase() in existingActNames,
-                        onSelect = { onSelect(preset) },
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    filtered.forEach { preset ->
+                        DivineDomainActPresetCard(
+                            preset = preset,
+                            alreadyAdded = preset.name.lowercase() in existingActNames,
+                            onSelect = { onSelect(preset) },
+                        )
+                    }
                 }
             }
         },

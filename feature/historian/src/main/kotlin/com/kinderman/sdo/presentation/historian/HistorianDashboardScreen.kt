@@ -797,8 +797,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historianLibraryItems
     if (librarySource != LibrarySource.CAMPAIGN) {
         item { SectionHeader("02.B", "Catálogo local de referência") }
         items(filteredCatalog, key = { "catalog:${it.id}" }) { entry ->
-            CatalogReferenceCard(entry)
-            if (entry.kind == CatalogKind.DEITY) DeityDetailButton(onClick = { onOpenDeity(entry.id) })
+            CatalogReferenceCard(entry = entry, onOpenDeity = onOpenDeity)
         }
     }
     if (campaignCount + catalogCount == 0) item("library-empty") {
@@ -1473,16 +1472,55 @@ private fun SessionOperationType.displayLabel(): String =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CatalogReferenceCard(entry: CatalogEntry) {
+private fun CatalogReferenceCard(
+    entry: CatalogEntry,
+    onOpenDeity: (String) -> Unit,
+) {
+    if (entry.kind == CatalogKind.DEITY) {
+        DeityCatalogReferenceCard(entry = entry, onOpenDeity = onOpenDeity)
+        return
+    }
     TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             TelemetryTag(stringResource(entry.kind.labelResource()))
             TelemetryTag("V.${entry.version}")
         }
         SdoCardTitle(entry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-        Text(entry.group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (entry.group.isNotBlank()) {
+            Text(entry.group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (entry.summary.isNotBlank()) {
+            Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
         CompendiumDetails(entry)
+    }
+}
+
+@Composable
+private fun DeityCatalogReferenceCard(
+    entry: CatalogEntry,
+    onOpenDeity: (String) -> Unit,
+) {
+    TechPanel(accent = DivineGoldAccent) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag(stringResource(entry.kind.labelResource()), DivineGoldAccent)
+            if (entry.group.isNotBlank()) {
+                TelemetryTag(entry.group.uppercase(), DivinePinkAccent)
+            }
+        }
+        SdoCardTitle(entry.name, color = DivineGoldAccent, style = MaterialTheme.typography.titleMedium)
+        if (entry.summary.isNotBlank()) {
+            Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        DeityDetailButton(onClick = { onOpenDeity(entry.id) })
     }
 }
 

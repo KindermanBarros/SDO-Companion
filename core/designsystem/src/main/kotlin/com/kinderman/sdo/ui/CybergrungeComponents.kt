@@ -51,6 +51,7 @@ internal fun CyberGrungePanel(
     modifier: Modifier = Modifier,
     shape: Shape = CutCornerShape(topEnd = CyberGrungeTokens.cut, bottomStart = CyberGrungeTokens.cut),
     border: BorderStroke? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = .94f),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val possessionSeed = remember { System.identityHashCode(Any()) }
@@ -58,7 +59,7 @@ internal fun CyberGrungePanel(
     Box(
         modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = .94f), shape)
+            .background(containerColor, shape)
             .border(border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape),
     ) {
         Box(Modifier.matchParentSize().clip(shape)) {

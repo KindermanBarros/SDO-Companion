@@ -1,5 +1,9 @@
 package com.kinderman.sdo.presentation.dashboard
 
+import com.kinderman.sdo.presentation.character.DivineGoldAccent
+import com.kinderman.sdo.presentation.character.DivinePinkAccent
+import com.kinderman.sdo.ui.LocalSdoPreferences
+import com.kinderman.sdo.ui.SdoVisualMode
 import com.kinderman.sdo.ui.SdoCardTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -1689,8 +1693,8 @@ private fun rememberCharacterCardVisuals(character: Character): CharacterCardVis
     val isDeity = character.isConceptualDeity()
     val pendingAscension = character.divineAscension.pendingPromotionTier
     val hasDivineStyle = isDeity || pendingAscension != null
-    val deityMagenta = Color(0xFFD81B8A)
-    val deityGold = Color(0xFFD4AF37)
+    val deityMagenta = DivinePinkAccent
+    val deityGold = DivineGoldAccent
     val deityContainer = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF280A20) else Color(0xFFFCE8F3)
     val cardAccent = resolveCharacterCardAccent(character, isDeity, pendingAscension, deityGold)
     return CharacterCardVisuals(
@@ -1716,8 +1720,11 @@ private fun CharacterAccessCard(
     onOwnerClick: () -> Unit,
 ) {
     val visuals = rememberCharacterCardVisuals(character)
+    val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
     val padding = if (compact) 10.dp else 14.dp
-    val spacing = if (compact) 6.dp else 9.dp
+    val spacing = if (compact) 5.dp else 7.dp
+    // CyberGrungePanel already applies outer padding and chrome, so only pad in Standard mode.
+    val contentModifier = if (cybergrunge) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(padding)
     SdoCard(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
@@ -1726,7 +1733,7 @@ private fun CharacterAccessCard(
         accent = visuals.cardAccent,
         colors = CardDefaults.cardColors(containerColor = visuals.containerColor, contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        Column(contentModifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
             CharacterAccessCardTopTags(character, visuals.isDeity, visuals.pendingAscension, visuals.deityGold, visuals.deityMagenta, visuals.cardAccent)
             CharacterAccessCardBody(character, visuals.isDeity, master, compact, owner, campaignName, visuals.deityGold, visuals.cardAccent, onOwnerClick)
             if (!compact) Barcode(character.id)
