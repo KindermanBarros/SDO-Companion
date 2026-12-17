@@ -47,7 +47,6 @@ import com.kinderman.sdo.domain.model.domainActAbilities
 import com.kinderman.sdo.domain.model.isVesselAlive
 import com.kinderman.sdo.domain.model.isVesselOperational
 import com.kinderman.sdo.domain.model.resetDivineScene
-import com.kinderman.sdo.domain.model.violateDivineTabu
 import com.kinderman.sdo.domain.model.withDivineLink
 import com.kinderman.sdo.domain.model.withRemovedDivineLink
 import com.kinderman.sdo.domain.model.withVesselActive
@@ -128,16 +127,14 @@ fun DivineVesselActivationCard(
 fun DivineDomainActsCard(
     character: Character,
     editable: Boolean,
-    onExecuteAct: (Character) -> Unit,
-    onConfirmTabu: () -> Unit,
     onConfirmRecover: () -> Unit,
     onConfirmReset: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCatalog: (() -> Unit)? = null,
     onCreateManual: (() -> Unit)? = null,
+    onExecuteAct: ((Character) -> Unit)? = null,
 ) {
     val runtime = character.divineRuntime
-    val ascension = character.divineAscension
     val effects = character.derivedDivineEffects()
     val currentPillars = character.currentDivinePillars()
     val baseDc = DivineRules.calculateDirectResistanceDc(currentPillars.dominio)
@@ -169,18 +166,14 @@ fun DivineDomainActsCard(
             character = character,
             domainAbilities = domainAbilities,
             baseDc = baseDc,
-            editable = editable,
-            onExecuteAct = onExecuteAct,
+            onExecuteAct = onExecuteAct?.takeIf { editable },
         )
         if (editable) {
             DivineDomainSceneActions(
-                hasTabu = ascension.tabu.isNotBlank(),
-                tabuBlocked = effects.domainActsBlockedByTabu,
                 canRecover = character.destiny.current < character.destinyMaximum,
                 hasSceneActivity = runtime.tabuViolatedInScene ||
                     runtime.pdSpentInCurrentScene > 0 ||
                     runtime.channeledInCurrentScene,
-                onConfirmTabu = onConfirmTabu,
                 onConfirmRecover = onConfirmRecover,
                 onConfirmReset = onConfirmReset,
             )
@@ -233,8 +226,7 @@ private fun DivineDomainActsList(
     character: Character,
     domainAbilities: List<Ability>,
     baseDc: Int,
-    editable: Boolean,
-    onExecuteAct: (Character) -> Unit,
+    onExecuteAct: ((Character) -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (domainAbilities.isEmpty()) {
@@ -250,9 +242,10 @@ private fun DivineDomainActsList(
                     act = act,
                     pdCost = pdCost,
                     baseDc = baseDc,
-                    editable = editable,
-                    canCast = editable && character.canCastDomainAct(pdCost),
-                    onExecute = { onExecuteAct(character.castDivineDomainAct(pdCost)) },
+                    canCast = character.canCastDomainAct(pdCost),
+                    onExecute = onExecuteAct?.let { execute ->
+                        { execute(character.castDivineDomainAct(pdCost)) }
+                    },
                 )
             }
         }
@@ -265,9 +258,8 @@ private fun DivineDomainActItemCard(
     act: Ability,
     pdCost: Int,
     baseDc: Int,
-    editable: Boolean,
     canCast: Boolean,
-    onExecute: () -> Unit,
+    onExecute: (() -> Unit)?,
 ) {
     SdoInsetCard(accent = DivineGoldAccent, contentPadding = 12.dp, verticalSpacing = 6.dp) {
         FlowRow(
@@ -284,7 +276,7 @@ private fun DivineDomainActItemCard(
         if (act.effect.isNotBlank()) {
             Text(act.effect, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (editable) {
+        if (onExecute != null) {
             SdoButton(
                 onClick = onExecute,
                 enabled = canCast,
@@ -299,20 +291,12 @@ private fun DivineDomainActItemCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineDomainSceneActions(
-    hasTabu: Boolean,
-    tabuBlocked: Boolean,
     canRecover: Boolean,
     hasSceneActivity: Boolean,
-    onConfirmTabu: () -> Unit,
     onConfirmRecover: () -> Unit,
     onConfirmReset: () -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hasTabu) {
-            SdoOutlinedButton(onClick = onConfirmTabu, enabled = !tabuBlocked) {
-                Text(stringResource(R.string.character_divine_break_tabu))
-            }
-        }
         SdoOutlinedButton(onClick = onConfirmRecover, enabled = canRecover) {
             Text(stringResource(R.string.character_divine_recover))
         }
@@ -595,26 +579,14 @@ private fun DivineLinkCardActions(
 @Composable
 fun DivineSceneConfirmationDialogs(
     character: Character,
-    confirmTabu: Boolean,
     confirmReset: Boolean,
     confirmRecover: Boolean,
-    onDismissTabu: () -> Unit,
     onDismissReset: () -> Unit,
     onDismissRecover: () -> Unit,
     onChange: (Character) -> Unit,
     onError: (String?) -> Unit,
 ) {
-    if (confirmTabu) {
-        DivineSimpleConfirmationDialog(
-            title = stringResource(R.string.character_divine_break_tabu),
-            message = stringResource(R.string.character_divine_tabu_confirm, DivineRules.TABU_VIOLATION_PD_COST),
-            onDismiss = onDismissTabu,
-            onConfirm = {
-                onDismissTabu()
-                if (!character.divineRuntime.tabuViolatedInScene) onChange(character.violateDivineTabu())
-            },
-        )
-    } else if (confirmReset) {
+    if (confirmReset) {
         DivineSimpleConfirmationDialog(
             title = stringResource(R.string.character_divine_reset),
             message = stringResource(R.string.character_divine_reset_confirm),

@@ -50,6 +50,7 @@ import com.kinderman.sdo.domain.model.CampaignMember
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterSyncConflict
+import com.kinderman.sdo.domain.policy.CharacterAccessPolicy
 import com.kinderman.sdo.domain.model.ConflictResolutionStatus
 import com.kinderman.sdo.domain.model.DeityDetailView
 import com.kinderman.sdo.domain.model.InventoryState
@@ -1000,12 +1001,16 @@ private fun SdoSessionSurface(
     }
     val sheetReadOnlyOffline = data.offlineReadOnly && nav.selectedId !in data.offlineEditableIds
     val archived = selectedCampaign?.isArchived == true
+    val isCampaignHistorian = selectedCampaign?.isArchived == false &&
+        selectedCampaign.ownerId == data.session.uid
+    val canEdit = selectedCharacter != null &&
+        CharacterAccessPolicy.canEdit(data.session, selectedCharacter, isCampaignHistorian)
 
     SessionModeScreen(
         characters = data.characters,
         selectedId = nav.selectedId,
         compact = data.preferences.density == SdoContentDensity.COMPACT,
-        readOnly = (archived && !data.session.isAdmin) || sheetReadOnlyOffline,
+        readOnly = !canEdit || (archived && !data.session.isAdmin) || sheetReadOnlyOffline,
         onSelect = { callbacks.onNavigate(AppSurface.SESSION, it, null) },
         onOpenSheet = { callbacks.onNavigate(AppSurface.SHEET, it, null) },
         canOpenJournal = { character ->

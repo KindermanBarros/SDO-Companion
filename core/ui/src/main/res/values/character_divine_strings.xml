@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ascension_pillar_expand">Mostrar explicação de %1$s</string>
+    <string name="ascension_pillar_collapse">Ocultar explicação de %1$s</string>
     <string name="character_divine_title">Ascensão Divina</string>
     <string name="character_divine_awaken_ascension">Editar vínculo / categoria divina (Mestre)</string>
     <string name="character_divine_unlock_lesser">Liberar criação de Deus Menor (8 Pilares)</string>
@@ -29,13 +31,11 @@
     <string name="character_divine_autonomy">CD do teste de autonomia: %1$d</string>
     <string name="character_divine_blocked">Atos de Domínio bloqueados nesta cena.</string>
     <string name="character_divine_domain_act">Realizar Ato de Domínio</string>
-    <string name="character_divine_break_tabu">Registrar violação de Tabu</string>
     <string name="character_divine_reset">Reiniciar cena divina</string>
     <string name="character_divine_recover">Recuperar 1 PD</string>
     <string name="character_divine_corruption">Corrupção Divina</string>
     <string name="character_divine_corruption_value">%1$d%% · %2$s</string>
     <string name="character_divine_resolve_corruption">Resolver corrupção</string>
-    <string name="character_divine_tabu_confirm">A violação consome até %1$d PD e bloqueia Atos de Domínio até o fim da cena.</string>
     <string name="character_divine_reset_confirm">Zera o gasto de Destino na cena e encerra o bloqueio por violação de Tabu.</string>
     <string name="character_divine_recover_anchor">Registre o sacrifício de uma Âncora ou Santuário para recuperar 1 PD.</string>
     <string name="character_divine_recover_sanity">Gaste 10% da Sanidade máxima, arredondando para cima, para recuperar 1 PD.</string>

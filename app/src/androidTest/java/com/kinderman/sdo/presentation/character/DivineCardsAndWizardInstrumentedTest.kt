@@ -218,6 +218,15 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
         compose.waitForIdle()
         compose.onNodeWithText("0 · Latente", substring = true).assertIsDisplayed()
         compose.onNodeWithText("CD DOS ATOS", ignoreCase = true).performScrollTo().assertIsDisplayed()
+        val aspectToggle = compose.onNodeWithTag("ascension-pillar-toggle-ASPECTO")
+        val aspectRank = compose.onNodeWithText("NÍVEL ATUAL", substring = true)
+        aspectToggle.performScrollTo()
+        aspectRank.assertDoesNotExist()
+        aspectToggle.performClick()
+        aspectRank.performScrollTo().assertIsDisplayed()
+        aspectToggle.performScrollTo().performClick()
+        aspectRank.assertDoesNotExist()
+        compose.onNodeWithTag("ascension-pillar-inc-ASPECTO").performScrollTo().assertIsDisplayed()
         captureReviewScreenshot("$prefix-wizard-step2-pillars")
 
         // Step 3: Collapsed template Passivas & Atos with clear top catalog/manual actions.
@@ -281,6 +290,7 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
             ),
         )
         var showSheet by mutableStateOf(false)
+        var readOnly by mutableStateOf(false)
 
         compose.setContent {
             SdoTheme(SdoPreferences(visualMode = mode)) {
@@ -290,7 +300,7 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
                             characters = listOf(deity, companion),
                             selectedId = deity.id,
                             compact = false,
-                            readOnly = false,
+                            readOnly = readOnly,
                             onSelect = {},
                             onOpenSheet = {},
                             onCommand = { _, _ -> },
@@ -322,6 +332,11 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
 
         // Scroll to Atos e Vínculos in Session Mode, execute Domain Act, and add Companion + NPC links.
         compose.onNodeWithTag("session_list").assertIsDisplayed()
+        compose.onNodeWithTag("divine_domain_acts_card").performScrollTo()
+        compose.onNodeWithText("Registrar violação de Tabu").assertDoesNotExist()
+        compose.runOnIdle { readOnly = true }
+        compose.onNodeWithTag("divine_execute_act_act-pressagio").assertDoesNotExist()
+        compose.runOnIdle { readOnly = false }
         compose.onNodeWithTag("divine_execute_act_act-pressagio").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(4, deity.destiny.current)
@@ -370,6 +385,9 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
         compose.onNodeWithTag("sheet_page_next").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("divine_acts_links_tab").assertIsDisplayed()
+        compose.onNodeWithTag("divine_domain_acts_card").performScrollTo()
+        compose.onNodeWithTag("divine_execute_act_act-pressagio").assertDoesNotExist()
+        compose.onNodeWithText("Registrar violação de Tabu").assertDoesNotExist()
         captureReviewScreenshot("$prefix-deity-sheet-acts-links")
 
         // Advance to Receptáculo PERFIL page (Essência -> Atos -> Passivas -> Perfil).

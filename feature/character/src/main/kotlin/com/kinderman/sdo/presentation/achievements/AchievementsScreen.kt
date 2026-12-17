@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
+import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.Signal
 import com.kinderman.sdo.ui.TechPanel
@@ -113,6 +115,7 @@ fun AchievementsSheetPanel(
     character: Character,
     editable: Boolean,
     onAward: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onFeature: (String?) -> Unit,
     onCreate: (String, String, AchievementIcon) -> Unit,
     onImportIcon: (Uri, (AchievementIcon) -> Unit) -> Unit,
@@ -133,6 +136,7 @@ fun AchievementsSheetPanel(
             editable = editable,
             ui = ui,
             onAward = onAward,
+            onRemove = onRemove,
             onFeature = onFeature,
             onCreate = onCreate,
             onLaunchSvgPicker = { picker.launch(arrayOf("image/svg+xml", "application/octet-stream")) },
@@ -145,6 +149,7 @@ internal fun LazyListScope.achievementsSheetItems(
     editable: Boolean,
     ui: AchievementsUiState,
     onAward: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onFeature: (String?) -> Unit,
     onCreate: (String, String, AchievementIcon) -> Unit,
     onLaunchSvgPicker: () -> Unit,
@@ -197,6 +202,7 @@ internal fun LazyListScope.achievementsSheetItems(
             isCustom = entry.id in customIds,
             editable = editable,
             onAward = { onAward(entry.id) },
+            onRemove = { onRemove(entry.id) },
             onFeature = onFeature,
         )
     }
@@ -432,6 +438,7 @@ private fun AchievementEntryCard(
     isCustom: Boolean,
     editable: Boolean,
     onAward: () -> Unit,
+    onRemove: () -> Unit,
     onFeature: (String?) -> Unit,
 ) {
     val rarityAccent = rarityColor(entry.rarity)
@@ -473,7 +480,62 @@ private fun AchievementEntryCard(
             onAward = onAward,
             onToggleFeature = { onFeature(if (featured) null else entry.id) },
         )
+        if (editable && (earned || isCustom)) {
+            AchievementRemoveButton(entry, isCustom, onRemove)
+        }
     }
+}
+
+@Composable
+private fun AchievementRemoveButton(entry: Achievement, isCustom: Boolean, onRemove: () -> Unit) {
+    var confirmRemoval by rememberSaveable { mutableStateOf(false) }
+    SdoTextButton(
+        onClick = { confirmRemoval = true },
+        modifier = Modifier.testTag("achievement_remove_${entry.id}"),
+    ) {
+        Text(stringResource(R.string.achievement_remove), color = MaterialTheme.colorScheme.error)
+    }
+    if (confirmRemoval) {
+        AchievementRemovalDialog(
+            entryName = entry.name,
+            isCustom = isCustom,
+            onDismiss = { confirmRemoval = false },
+            onConfirm = {
+                confirmRemoval = false
+                onRemove()
+            },
+        )
+    }
+}
+
+@Composable
+private fun AchievementRemovalDialog(
+    entryName: String,
+    isCustom: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val message = if (isCustom) {
+        R.string.achievement_remove_custom_confirm
+    } else {
+        R.string.achievement_remove_confirm
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.achievement_remove)) },
+        text = { Text(stringResource(message, entryName)) },
+        dismissButton = {
+            SdoTextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+        confirmButton = {
+            SdoTextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("achievement_remove_confirm"),
+            ) {
+                Text(stringResource(R.string.achievement_remove), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

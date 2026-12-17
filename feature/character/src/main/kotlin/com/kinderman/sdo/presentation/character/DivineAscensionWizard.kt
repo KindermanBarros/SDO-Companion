@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandLess
@@ -31,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.catalog.DivineAscensionTemplate
 import com.kinderman.sdo.domain.catalog.DivineAscensionTemplates
 import com.kinderman.sdo.domain.catalog.DivinePillarGuide
@@ -97,6 +100,7 @@ internal fun DivineAscensionWizard(
     val step = draft.step.coerceIn(1, DivineAscensionCreation.STEP_COUNT)
     val error = DivineAscensionCreation.validateStep(step, character, draft)
     val expectedPillarTotal = DivineAscensionCreation.requiredTotalPillars(character, targetTier)
+    val stepScrollStates = ascensionSteps.map { rememberLazyListState() }
     var appliedTemplateId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
     var confirmCancel by rememberSaveable(character.id) { mutableStateOf(false) }
 
@@ -118,6 +122,7 @@ internal fun DivineAscensionWizard(
 
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
+            state = stepScrollStates[step - 1],
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -831,7 +836,7 @@ private fun AscensionPillarEditorCard(
     enabled: Boolean,
     onChangeValue: (Int) -> Unit,
 ) {
-    val info = DivinePillarGuide.info(pillar)
+    var expanded by rememberSaveable(pillar) { mutableStateOf(false) }
     val rankLabel = DivinePillarGuide.rankLabel(currentVal)
     val canAdd = enabled && currentVal < maxCap && totalPoints < expectedTotal
     val canRemove = enabled && currentVal > minVal
@@ -841,18 +846,17 @@ private fun AscensionPillarEditorCard(
         contentPadding = 12.dp,
         verticalSpacing = 8.dp,
     ) {
+        AscensionPillarHeader(pillar, expanded, onToggle = { expanded = !expanded })
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SdoCardTitle(pillar.label.uppercase(), color = MaterialTheme.colorScheme.onSurface)
-                SdoMetadataText(
-                    "$currentVal/$maxCap · ${rankLabel.uppercase()}",
-                    color = if (currentVal > 0) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SdoMetadataText(
+                "$currentVal/$maxCap · ${rankLabel.uppercase()}",
+                color = if (currentVal > 0) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SdoIconButton(
                     onClick = { onChangeValue(currentVal - 1) },
@@ -861,12 +865,6 @@ private fun AscensionPillarEditorCard(
                 ) {
                     Icon(Icons.Default.Remove, "Diminuir ${pillar.label}")
                 }
-                Text(
-                    currentVal.toString(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = if (currentVal > 0) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
                 SdoIconButton(
                     onClick = { onChangeValue(currentVal + 1) },
                     enabled = canAdd,
@@ -877,16 +875,42 @@ private fun AscensionPillarEditorCard(
             }
         }
         DivinePillarBarSegments(base = currentVal, current = currentVal, maxCap = maxCap)
-        Text(
-            info.shortTitle,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            info.summary,
-            style = MaterialTheme.typography.bodySmall,
+        if (expanded) {
+            AscensionPillarExplanation(pillar, currentVal, rankLabel)
+        }
+    }
+}
+
+@Composable
+private fun AscensionPillarHeader(pillar: DivinePillarKind, expanded: Boolean, onToggle: () -> Unit) {
+    val description = if (expanded) R.string.ascension_pillar_collapse else R.string.ascension_pillar_expand
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SdoCardTitle(
+            pillar.label.uppercase(),
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
+        SdoIconButton(
+            onClick = onToggle,
+            modifier = Modifier.testTag("ascension-pillar-toggle-${pillar.name}"),
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = stringResource(description, pillar.label),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AscensionPillarExplanation(pillar: DivinePillarKind, currentVal: Int, rankLabel: String) {
+    val info = DivinePillarGuide.info(pillar)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(info.shortTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(info.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         Text(
             info.mechanicalImpact,
             style = MaterialTheme.typography.bodySmall,

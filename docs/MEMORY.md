@@ -4,6 +4,15 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Achievement removal and deity controls (`InDevReview`)
+Updated: 2026-12-17 12:44 America/La_Paz on `lab/deity-system-library-inventory-fixes` (BACKLOG-025, BACKLOG-027).
+- Owner follow-up: remove achievements from a sheet, validate edit permissions, remove the Tabu registration action, keep Domain Act execution in Session Mode, and make wizard Pillar explanations collapsible.
+- Achievement removal uses the existing sheet draft and revisioned Spark save path. Removing an earned catalog entry revokes the award and clears its adornment. Custom removal also deletes the sheet-specific definition.
+- Session Mode uses the sheet edit policy and active campaign ownership. The character sheet still displays Domain Acts and their configuration controls. Session Mode exposes execution for eligible editors. The Tabu status and existing scene state remain readable. Wizard Pillar explanations start collapsed while point controls remain available.
+- Dev Debug app and instrumented APK assemblies, Dev Debug lint, Detekt for affected Android modules, 244 domain tests, and 84 Firebase emulator rules tests passed. The seven added rules cases cover owner, active GM, verified admin, another player, an unverified identity, the GM lock, and an archived campaign.
+- Six focused UI cases passed on `emulator-5554` (API 37): achievement removal through the sheet, Session Mode execution and read-only controls, and the wizard through awakening, each in Standard and Cybergrunge. The wizard retest passed after giving each step its own scroll position so the review opens at the top. Screenshots were captured and inspected. Physical-device verification remains owner-owned.
+- Applied skills: Android Implementation, Security and Hardening, and Android CLI.
+
 ### Deity top bar, Domain Act cards, Receptáculo navigator & remodeled Vínculos in Sheet/Session (`InDevReview`)
 Updated: 2026-12-17 00:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Addressed all 4 real-device bug findings from Galaxy S24 Ultra (`RQCX40616TD`) on the same PR #164 branch (0 commits behind `origin/main`):

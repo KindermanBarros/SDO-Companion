@@ -433,7 +433,7 @@ private fun SheetPageContent(
         }
     }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().testTag("sheet_page_${page.name}"),
         state = scrollState,
         contentPadding = PaddingValues(if (compactCards) 9.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 13.dp),
@@ -676,6 +676,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.chroniclePageItems(
             editable = editable,
             ui = achievementsUi,
             onAward = { id -> awardCharacterAchievement(character, session, editable, id, onChange) },
+            onRemove = { id ->
+                if (editable) onChange(character.copy(achievements = character.achievements.remove(id)))
+            },
             onFeature = { id -> featureCharacterAchievement(character, editable, id, onChange) },
             onCreate = { name, description, icon -> createCustomAchievement(character, editable, name, description, icon, onChange) },
             onLaunchSvgPicker = onLaunchSvgPicker,

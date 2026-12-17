@@ -50,6 +50,12 @@ data class CharacterAchievements(
         return copy(featuredId = id)
     }
 
+    fun remove(id: String): CharacterAchievements = copy(
+        custom = custom.filterNot { it.id == id },
+        awards = awards.filterNot { it.achievementId == id },
+        featuredId = featuredId?.takeUnless { it == id },
+    )
+
     fun create(achievement: Achievement): CharacterAchievements {
         require(achievement.isValid() && custom.size < 100)
         require(custom.none { it.id == achievement.id })

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="achievement_remove">Remover da ficha</string>
+    <string name="achievement_remove_confirm">Remover “%1$s” das conquistas obtidas nesta ficha?</string>
+    <string name="achievement_remove_custom_confirm">Excluir a conquista personalizada “%1$s” desta ficha?</string>
     <string name="sheet_sync_draft">%1$d rascunho(s) salvo(s) localmente.</string>
     <string name="sheet_sync_pending">%1$d alteração(ões) salva(s) no aparelho, aguardando confirmação.</string>
     <string name="sheet_sync_sending">Sincronizando %1$d alteração(ões) com a nuvem.</string>

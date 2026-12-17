@@ -634,6 +634,54 @@ test('sheet owner can unlink and logically delete their own locked sheet even wh
   await assertFails(deleteDoc(doc(db, 'characters', ids.character)));
 });
 
+for (const { label, actor, allowed, archived, locked, claims } of [
+  { label: 'sheet owner', actor: ids.player, allowed: true },
+  { label: 'active campaign GM', actor: ids.owner, allowed: true, locked: true },
+  { label: 'verified admin', actor: 'admin', allowed: true, archived: true, locked: true,
+    claims: { email: 'kindbarros@gmail.com', email_verified: true } },
+  { label: 'other campaign player', actor: ids.otherPlayer, allowed: false },
+  { label: 'unverified admin', actor: ids.outsider, allowed: false,
+    claims: { email: 'kindbarros@gmail.com', email_verified: false } },
+  { label: 'owner with GM lock', actor: ids.player, allowed: false, locked: true },
+  { label: 'archived campaign GM', actor: ids.owner, allowed: false, archived: true },
+]) {
+  test(`achievement and divine runtime edits respect sheet access for ${label}`, async () => {
+    await seed({ archived });
+    const awards = [{ achievementId: 'nulvara-common-01', awardedBy: ids.player, awardedAt: 1 }];
+    const payloads = {
+      achievementsPayload: [JSON.stringify({ awards, featuredId: awards[0].achievementId }), ''],
+      divineRuntimePayload: ['', JSON.stringify({ pdSpentInCurrentScene: 1, channeledInCurrentScene: true })],
+    };
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      if (locked) {
+        await updateDoc(doc(db, 'characters', ids.character), {
+          lockType: 'HISTORIAN', isLocked: true, lockedBy: ids.owner, lockedAt: Timestamp.fromMillis(1000),
+        });
+      }
+      for (const [key, [value]] of Object.entries(payloads)) {
+        await setDoc(doc(db, 'characters', ids.character, 'fields', key), makeField(key, value));
+      }
+    });
+
+    const db = env.authenticatedContext(actor, claims).firestore();
+    for (const [key, [, desiredValue]] of Object.entries(payloads)) {
+      const opId = `op-${key}`;
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'characters', ids.character, 'fields', key), {
+        value: desiredValue, revision: 2, lastOperationId: opId, updatedBy: actor, updatedAt: serverTimestamp(),
+      });
+      batch.set(
+        doc(db, 'characters', ids.character, 'operations', opId),
+        makeOp(opId, actor, 'PATCH_FIELDS', [
+          { kind: 'FIELD', itemId: '', key, op: 'SET', expectedRevision: 1, nextRevision: 2, desiredValue },
+        ]),
+      );
+      await (allowed ? assertSucceeds(batch.commit()) : assertFails(batch.commit()));
+    }
+  });
+}
+
 test('campaign master may edit and unlink but may not delete another player sheet', async () => {
   await seed();
   const db = env.authenticatedContext(ids.owner).firestore();

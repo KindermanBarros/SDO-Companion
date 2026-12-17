@@ -382,7 +382,6 @@ internal fun CharacterDivineActsLinksTab(
     onChange: (Character) -> Unit,
 ) {
     var error by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
-    var confirmTabu by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmReset by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmRecover by rememberSaveable(character.id) { mutableStateOf(false) }
     var showActCatalog by rememberSaveable(character.id) { mutableStateOf(false) }
@@ -412,13 +411,8 @@ internal fun CharacterDivineActsLinksTab(
         DivineDomainActsCard(
             character = character,
             editable = editable,
-            onExecuteAct = { next ->
-                error = null
-                onChange(next)
-            },
             onOpenCatalog = { showActCatalog = true },
             onCreateManual = { showManualAct = true },
-            onConfirmTabu = { confirmTabu = true },
             onConfirmRecover = { confirmRecover = true },
             onConfirmReset = { confirmReset = true },
         )
@@ -479,10 +473,8 @@ internal fun CharacterDivineActsLinksTab(
 
     DivineSceneConfirmationDialogs(
         character = character,
-        confirmTabu = confirmTabu,
-        confirmReset = confirmReset,
-        confirmRecover = confirmRecover,
-        onDismissTabu = { confirmTabu = false },
+        confirmReset = editable && confirmReset,
+        confirmRecover = editable && confirmRecover,
         onDismissReset = { confirmReset = false },
         onDismissRecover = { confirmRecover = false },
         onChange = { next ->

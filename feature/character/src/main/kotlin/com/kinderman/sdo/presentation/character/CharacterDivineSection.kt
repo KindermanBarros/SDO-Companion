@@ -51,7 +51,6 @@ import com.kinderman.sdo.domain.model.displayPatronLabel
 import com.kinderman.sdo.domain.model.resetDivineScene
 import com.kinderman.sdo.domain.model.resolveAvailableDeityOptions
 import com.kinderman.sdo.domain.model.toDeityPublicProfile
-import com.kinderman.sdo.domain.model.violateDivineTabu
 import com.kinderman.sdo.domain.model.withAddedDivineMark
 import com.kinderman.sdo.domain.model.withDivineAscension
 import com.kinderman.sdo.domain.model.withRemovedDivineMark
@@ -69,7 +68,7 @@ import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.sdoClickable
 
 
-private enum class DivineDialog { ASCENSION, ROLLBACK, TABU, RESET, CORRUPTION, RECOVER }
+private enum class DivineDialog { ASCENSION, ROLLBACK, RESET, CORRUPTION, RECOVER }
 
 /**
  * Profile-embedded divine card (pink accent) matching the Race & Level pattern.
@@ -241,7 +240,6 @@ private fun DivineSectionPanel(
         if (isDivine) {
             DivineRuntimeStatusCard(
                 character = character,
-                ascension = ascension,
                 runtime = runtime,
                 effects = effects,
                 patronPresenca = context.patronPresenca,
@@ -451,7 +449,6 @@ private fun shouldWarnUnknownAvatarAutonomy(
 @Composable
 private fun DivineRuntimeStatusCard(
     character: Character,
-    ascension: CharacterDivineAscension,
     runtime: CharacterDivineRuntime,
     effects: DerivedDivineEffects,
     patronPresenca: Int?,
@@ -480,7 +477,6 @@ private fun DivineRuntimeStatusCard(
         if (editable) {
             DivineRuntimeActions(
                 character = character,
-                ascension = ascension,
                 runtime = runtime,
                 effects = effects,
                 onOpenDialog = onOpenDialog,
@@ -492,7 +488,6 @@ private fun DivineRuntimeStatusCard(
 @Composable
 private fun DivineRuntimeActions(
     character: Character,
-    ascension: CharacterDivineAscension,
     runtime: CharacterDivineRuntime,
     effects: DerivedDivineEffects,
     onOpenDialog: (DivineDialog) -> Unit,
@@ -501,11 +496,6 @@ private fun DivineRuntimeActions(
         runtime.pdSpentInCurrentScene > 0 ||
         runtime.channeledInCurrentScene
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (ascension.tabu.isNotBlank()) {
-            DivineAction(R.string.character_divine_break_tabu, "tabu", !effects.domainActsBlockedByTabu) {
-                onOpenDialog(DivineDialog.TABU)
-            }
-        }
         if (hasSceneActivity) {
             DivineAction(R.string.character_divine_reset, "reset") { onOpenDialog(DivineDialog.RESET) }
         }
@@ -577,11 +567,6 @@ private fun DivineDialogHost(
         DivineDialog.ROLLBACK -> if (canChangeAscension) {
             DivineRollbackDialogHost(character, ascension, onDismiss, onChange)
         }
-        DivineDialog.TABU -> DivineConfirmation(
-            R.string.character_divine_break_tabu,
-            stringResource(R.string.character_divine_tabu_confirm, DivineRules.TABU_VIOLATION_PD_COST),
-            onDismiss,
-        ) { onChange { if (it.divineRuntime.tabuViolatedInScene) it else it.violateDivineTabu() } }
         DivineDialog.RESET -> DivineConfirmation(
             R.string.character_divine_reset,
             stringResource(R.string.character_divine_reset_confirm),

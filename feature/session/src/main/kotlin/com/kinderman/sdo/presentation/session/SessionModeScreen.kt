@@ -462,7 +462,6 @@ private fun SessionDivineActsLinksPanel(
     onUpdateCharacter: (Character) -> Unit,
 ) {
     var error by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
-    var confirmTabu by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmReset by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmRecover by rememberSaveable(character.id) { mutableStateOf(false) }
 
@@ -492,7 +491,6 @@ private fun SessionDivineActsLinksPanel(
                 error = null
                 onUpdateCharacter(next)
             },
-            onConfirmTabu = { confirmTabu = true },
             onConfirmRecover = { confirmRecover = true },
             onConfirmReset = { confirmReset = true },
         )
@@ -508,10 +506,8 @@ private fun SessionDivineActsLinksPanel(
 
     DivineSceneConfirmationDialogs(
         character = character,
-        confirmTabu = confirmTabu,
-        confirmReset = confirmReset,
-        confirmRecover = confirmRecover,
-        onDismissTabu = { confirmTabu = false },
+        confirmReset = editable && confirmReset,
+        confirmRecover = editable && confirmRecover,
         onDismissReset = { confirmReset = false },
         onDismissRecover = { confirmRecover = false },
         onChange = { next ->
