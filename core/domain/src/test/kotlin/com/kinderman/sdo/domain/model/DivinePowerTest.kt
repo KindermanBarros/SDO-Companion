@@ -233,4 +233,67 @@ class DivinePowerTest {
         val removed = updated.withRemovedDivinePassive(first.id)
         assertTrue(removed.divineAscension.passiveCapabilities.isEmpty())
     }
+
+    @Test
+    fun companionAndNpcLinksCarryStructuredPowerOrSpellGrantsAndSerializeCleanly() {
+        val god = deity(presence = 3, pd = 4).copy(id = "god-1", name = "Namaris", campaignId = "camp-1")
+        val ally = Character(id = "ally-1", name = "Kaelen", campaignId = "camp-1")
+        val outsider = Character(id = "ally-2", name = "Outro", campaignId = "camp-2")
+        val deleted = Character(id = "ally-3", name = "Apagado", campaignId = "camp-1", deleted = true)
+
+        assertEquals(listOf(ally), god.eligibleCompanionTargets(listOf(god, ally, outsider, deleted)))
+
+        val grantedPower = DivineLink.defaultGrantedAbility(AbilityKind.POWER, god.name).copy(
+            name = "Sopro da Bruma",
+            effect = "Oculta o aliado por 1 cena.",
+        )
+        val grantedSpell = DivineLink.defaultGrantedAbility(AbilityKind.SPELL, god.name).copy(
+            name = "Véu Silencioso",
+            effect = "Abafa passos em 9m.",
+        )
+        val companionLink = DivineLink(
+            id = "link-ally",
+            kind = DivineLinkKind.ANCHOR,
+            targetType = DivineLinkTargetType.CAMPAIGN_COMPANION,
+            targetCharacterId = ally.id,
+            targetName = ally.name,
+            grantedAbilities = listOf(grantedPower),
+        )
+        val npcLink = DivineLink(
+            id = "link-npc",
+            kind = DivineLinkKind.AVATAR,
+            targetType = DivineLinkTargetType.MANUAL_NPC,
+            targetName = "Barqueiro do Cais",
+            notes = "Guarda o acesso ao Santuário",
+            grantedAbilities = listOf(grantedSpell),
+        )
+        val updated = god
+            .withDivineLink(companionLink, "cena-1")
+            .withDivineLink(npcLink, "cena-1")
+
+        assertEquals(2, updated.divineRuntime.links.size)
+        assertEquals(3, updated.divineLinkLoad())
+        assertEquals("Kaelen", updated.divineRuntime.links[0].displayName(mapOf(ally.id to ally)))
+        assertEquals("Barqueiro do Cais", updated.divineRuntime.links[1].displayName())
+        assertEquals(AbilityKind.POWER, updated.divineRuntime.links[0].grantedAbilities.single().kind)
+        assertEquals(AbilityKind.SPELL, updated.divineRuntime.links[1].grantedAbilities.single().kind)
+
+        val encoded = Json.encodeToString(updated.divineRuntime)
+        val decoded = Json.decodeFromString<CharacterDivineRuntime>(encoded)
+        assertEquals(updated.divineRuntime, decoded)
+
+        val invalidLink = DivineLink(
+            id = "link-bad",
+            grantedAbilities = listOf(Ability(name = "Runa", kind = AbilityKind.RUNE, cost = AbilityCost.RuneCost(1))),
+        )
+        assertNotNull(updated.divineLinkValidationError(invalidLink, "cena-1"))
+        assertEquals(updated, updated.withDivineLink(invalidLink, "cena-1"))
+
+        val cast = updated.castDivineDomainAct(2)
+        assertEquals(2, cast.destiny.current)
+        assertEquals(2, cast.divineRuntime.pdSpentInCurrentScene)
+        val blocked = cast.violateDivineTabu()
+        assertFalse(blocked.canCastDomainAct(1))
+        assertEquals(blocked, blocked.castDivineDomainAct(1))
+    }
 }

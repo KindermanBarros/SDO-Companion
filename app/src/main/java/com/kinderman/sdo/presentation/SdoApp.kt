@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
@@ -62,6 +64,8 @@ import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import com.kinderman.sdo.presentation.character.CharacterSheetScreen
+import com.kinderman.sdo.presentation.character.sheetAccessSubtitle
+import com.kinderman.sdo.ui.TelemetryTag
 import com.kinderman.sdo.presentation.dashboard.DashboardScreen
 import com.kinderman.sdo.presentation.historian.HistorianDashboardScreen
 import com.kinderman.sdo.presentation.journal.JournalScreen
@@ -761,18 +765,13 @@ private fun SdoAuthenticatedShell(
     Row(modifier.fillMaxSize()) {
         if (wide) SdoNavigationRail(navItems)
         Column(Modifier.weight(1f).fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                SdoGlobalSyncStatusPill(
-                    syncing = data.isSyncingNow,
-                    justUpdated = data.justUpdated,
-                    offline = data.offlineReadOnly,
-                    hasError = data.sheetSyncStatus.hasActionRequired || data.syncFailure != null,
-                    onClick = { if (data.hasAccessDeniedDraft) callbacks.onReviewDeniedDraft() else callbacks.onSync() },
-                )
-            }
+            SdoShellTopStatusRow(
+                nav = nav,
+                data = data,
+                onSyncClick = {
+                    if (data.hasAccessDeniedDraft) callbacks.onReviewDeniedDraft() else callbacks.onSync()
+                },
+            )
             SdoContentFrame(Modifier.weight(1f)) {
                 screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}") {
                     SdoSurfaceContent(
@@ -787,6 +786,53 @@ private fun SdoAuthenticatedShell(
             if (!wide && nav.surface != AppSurface.SHEET) SdoNavigationBar(navItems)
         }
     }
+}
+
+@Composable
+private fun SdoShellTopStatusRow(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+    onSyncClick: () -> Unit,
+) {
+    val sheetAccess = resolveActiveSheetAccessBadge(nav, data)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = if (sheetAccess != null) Arrangement.SpaceBetween else Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (sheetAccess != null) {
+            val (label, restricted) = sheetAccess
+            TelemetryTag(
+                text = label,
+                color = if (restricted) androidx.compose.material3.MaterialTheme.colorScheme.error else androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+            )
+        }
+        SdoGlobalSyncStatusPill(
+            syncing = data.isSyncingNow,
+            justUpdated = data.justUpdated,
+            offline = data.offlineReadOnly,
+            hasError = data.sheetSyncStatus.hasActionRequired || data.syncFailure != null,
+            onClick = onSyncClick,
+        )
+    }
+}
+
+private fun resolveActiveSheetAccessBadge(
+    nav: SdoNavigationState,
+    data: SdoShellData,
+): Pair<String, Boolean>? {
+    if (nav.surface != AppSurface.SHEET) return null
+    val character = data.characters.firstOrNull { it.id == nav.selectedId } ?: return null
+    val campaign = data.campaigns.firstOrNull { it.id == normalizeCampaignId(character.campaignId) }
+    val readOnly = (campaign?.isArchived == true && !data.session.isAdmin) ||
+        (data.offlineReadOnly && character.id !in data.offlineEditableIds)
+    val isHistorian = data.session.isAdmin || campaign?.ownerId == data.session.uid
+    val label = sheetAccessSubtitle(character, data.session, readOnly, isHistorian)
+    return label to (readOnly || character.isLocked)
 }
 
 private fun buildSdoNavigationItems(
@@ -982,6 +1028,8 @@ private fun SdoSessionSurface(
                 ),
             )
         },
+        catalog = data.catalog,
+        onUpdateCharacter = callbacks.onAutosave,
         onBack = callbacks.onGoBack,
     )
 }

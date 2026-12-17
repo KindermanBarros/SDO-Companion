@@ -70,6 +70,7 @@ import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.AbilityCost
 import com.kinderman.sdo.domain.model.AbilityKind
 import com.kinderman.sdo.domain.model.BodyRegionSlot
+import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.ConditionInstance
 import com.kinderman.sdo.domain.model.SessionCommand
@@ -79,8 +80,12 @@ import com.kinderman.sdo.domain.model.divineLinkCapacity
 import com.kinderman.sdo.domain.model.divineLinkLoad
 import com.kinderman.sdo.domain.model.isConceptualDeity
 import com.kinderman.sdo.domain.model.isVesselOperational
+import com.kinderman.sdo.presentation.character.DivineDomainActsCard
 import com.kinderman.sdo.presentation.character.DivineGoldAccent
+import com.kinderman.sdo.presentation.character.DivineLinksSection
 import com.kinderman.sdo.presentation.character.DivinePinkAccent
+import com.kinderman.sdo.presentation.character.DivineSceneConfirmationDialogs
+import com.kinderman.sdo.presentation.character.DivineVesselActivationCard
 import com.kinderman.sdo.domain.model.SessionOperationType
 import com.kinderman.sdo.domain.model.SessionResource
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
@@ -107,6 +112,7 @@ private const val ALL_ABILITIES = "ALL"
 
 private enum class SessionSection(val label: Int) {
     OVERVIEW(R.string.session_overview),
+    DIVINE_ACTS_LINKS(R.string.session_divine_acts_links),
     RESOURCES(R.string.session_resources),
     ABILITIES(R.string.session_ability_section),
     PROTECTIONS(R.string.session_protections),
@@ -140,6 +146,8 @@ fun SessionModeScreen(
     onOpenJournal: (Character) -> Unit = {},
     onInventoryStateChange: (Character, String, InventoryState) -> Unit = { _, _, _ -> },
     onToggleAbilityFavorite: (Character, String) -> Unit = { _, _ -> },
+    catalog: List<CatalogEntry> = emptyList(),
+    onUpdateCharacter: (Character) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val character = characters.firstOrNull { it.id == selectedId }
@@ -157,12 +165,15 @@ fun SessionModeScreen(
                 key(character.id) {
                     SessionContent(
                         character = character,
+                        characters = characters,
+                        catalog = catalog,
                         compact = compact,
                         readOnly = readOnly,
                         canOpenJournal = canOpenJournal(character),
                         onOpenJournal = { onOpenJournal(character) },
                         onOpenSheet = { onOpenSheet(character.id) },
                         onCommand = onCommand,
+                        onUpdateCharacter = onUpdateCharacter,
                         onInventoryStateChange = onInventoryStateChange,
                         modifier = Modifier.padding(padding),
                         onToggleAbilityFavorite = onToggleAbilityFavorite,
@@ -240,12 +251,15 @@ private fun CharacterSelector(
 @Composable
 private fun SessionContent(
     character: Character,
+    characters: List<Character>,
+    catalog: List<CatalogEntry>,
     compact: Boolean,
     readOnly: Boolean,
     canOpenJournal: Boolean,
     onOpenJournal: () -> Unit,
     onOpenSheet: () -> Unit,
     onCommand: (Character, SessionCommand) -> Unit,
+    onUpdateCharacter: (Character) -> Unit,
     onInventoryStateChange: (Character, String, InventoryState) -> Unit,
     modifier: Modifier = Modifier,
     onToggleAbilityFavorite: (Character, String) -> Unit = { _, _ -> },
@@ -257,34 +271,24 @@ private fun SessionContent(
     var favoritesOnly by rememberSaveable(character.id) { mutableStateOf(false) }
     var availableOnly by rememberSaveable(character.id) { mutableStateOf(false) }
     var allResources by rememberSaveable(character.id) { mutableStateOf(false) }
+    val isDeity = character.isConceptualDeity()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val entries = remember(character.abilities, character.powers, character.mysticAbilities) {
         buildSessionAbilityEntries(character)
     }
     val filteredEntries = remember(entries, abilityFilter, favoritesOnly, availableOnly) {
-        entries.filter {
-            (abilityFilter == ALL_ABILITIES || it.ability.kind.name == abilityFilter) &&
-                (!favoritesOnly || it.ability.favorite) &&
-                (!availableOnly || it.ability.available)
-        }
+        filterSessionAbilities(entries, abilityFilter, favoritesOnly, availableOnly)
     }
-    val sectionIndices = linkedMapOf(
-        SessionSection.OVERVIEW to 0,
-        SessionSection.RESOURCES to 2,
-        SessionSection.ABILITIES to 3,
-        SessionSection.PROTECTIONS to 5 + filteredEntries.size,
-        SessionSection.BODY to 6 + filteredEntries.size,
-        SessionSection.EQUIPMENT to 7 + filteredEntries.size,
-        SessionSection.CONDITIONS to 8 + filteredEntries.size,
-    )
-    val sectionLabels = SessionSection.entries.associateWith { stringResource(it.label) }
-    val currentSection = sectionIndices.entries.lastOrNull { it.value <= listState.firstVisibleItemIndex }?.key
-        ?: SessionSection.OVERVIEW
+    val sectionIndices = buildSessionSectionIndices(isDeity = isDeity, filteredCount = filteredEntries.size)
+    val availableSections = sectionIndices.keys.toList()
+    val sectionLabels = availableSections.associateWith { stringResource(it.label) }
+    val currentSection = resolveCurrentSessionSection(sectionIndices, listState.firstVisibleItemIndex)
     val spacing = if (compact) 8.dp else 14.dp
     Column(modifier.fillMaxSize()) {
         SessionJumpBar(
             currentSection = currentSection,
+            sections = availableSections,
             sectionLabels = sectionLabels,
             canOpenJournal = canOpenJournal,
             onJump = { section -> scope.launch { listState.scrollToItem(sectionIndices.getValue(section)) } },
@@ -309,6 +313,17 @@ private fun SessionContent(
                     onJumpToEquipment = { scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.EQUIPMENT)) } },
                     onJumpToConditions = { scope.launch { listState.scrollToItem(sectionIndices.getValue(SessionSection.CONDITIONS)) } },
                 )
+            }
+            if (isDeity) {
+                item(key = "session_divine_acts_links") {
+                    SessionDivineActsLinksPanel(
+                        character = character,
+                        characters = characters,
+                        catalog = catalog,
+                        editable = !readOnly,
+                        onUpdateCharacter = onUpdateCharacter,
+                    )
+                }
             }
             item(key = "session_resources") {
                 SessionResourcesPanel(
@@ -388,6 +403,37 @@ private fun SessionContent(
     )
 }
 
+private fun filterSessionAbilities(
+    entries: List<SessionAbilityEntry>,
+    abilityFilter: String,
+    favoritesOnly: Boolean,
+    availableOnly: Boolean,
+): List<SessionAbilityEntry> = entries.filter {
+    (abilityFilter == ALL_ABILITIES || it.ability.kind.name == abilityFilter) &&
+        (!favoritesOnly || it.ability.favorite) &&
+        (!availableOnly || it.ability.available)
+}
+
+private fun buildSessionSectionIndices(isDeity: Boolean, filteredCount: Int): Map<SessionSection, Int> {
+    val divineOffset = if (isDeity) 1 else 0
+    return buildMap {
+        put(SessionSection.OVERVIEW, 0)
+        if (isDeity) put(SessionSection.DIVINE_ACTS_LINKS, 2)
+        put(SessionSection.RESOURCES, 2 + divineOffset)
+        put(SessionSection.ABILITIES, 3 + divineOffset)
+        put(SessionSection.PROTECTIONS, 5 + divineOffset + filteredCount)
+        put(SessionSection.BODY, 6 + divineOffset + filteredCount)
+        put(SessionSection.EQUIPMENT, 7 + divineOffset + filteredCount)
+        put(SessionSection.CONDITIONS, 8 + divineOffset + filteredCount)
+    }
+}
+
+private fun resolveCurrentSessionSection(
+    sectionIndices: Map<SessionSection, Int>,
+    firstVisibleIndex: Int,
+): SessionSection = sectionIndices.entries.lastOrNull { it.value <= firstVisibleIndex }?.key
+    ?: SessionSection.OVERVIEW
+
 private fun buildSessionAbilityEntries(character: Character): List<SessionAbilityEntry> {
     val occurrences = mutableMapOf<String, Int>()
     return character.allCanonicalAbilitiesSafely()
@@ -408,8 +454,78 @@ private fun buildSessionAbilityEntries(character: Character): List<SessionAbilit
 }
 
 @Composable
+private fun SessionDivineActsLinksPanel(
+    character: Character,
+    characters: List<Character>,
+    catalog: List<CatalogEntry>,
+    editable: Boolean,
+    onUpdateCharacter: (Character) -> Unit,
+) {
+    var error by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
+    var confirmTabu by rememberSaveable(character.id) { mutableStateOf(false) }
+    var confirmReset by rememberSaveable(character.id) { mutableStateOf(false) }
+    var confirmRecover by rememberSaveable(character.id) { mutableStateOf(false) }
+
+    TechPanel(
+        modifier = Modifier.fillMaxWidth().testTag("session_divine_acts_links_panel"),
+        accent = DivinePinkAccent,
+    ) {
+        SectionHeader("00", stringResource(R.string.session_divine_acts_links))
+        error?.let {
+            SdoInsetCard(accent = MaterialTheme.colorScheme.error) {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        DivineVesselActivationCard(
+            character = character,
+            editable = editable,
+            onSuccess = { next ->
+                error = null
+                onUpdateCharacter(next)
+            },
+            onFailure = { error = it },
+        )
+        DivineDomainActsCard(
+            character = character,
+            editable = editable,
+            onExecuteAct = { next ->
+                error = null
+                onUpdateCharacter(next)
+            },
+            onConfirmTabu = { confirmTabu = true },
+            onConfirmRecover = { confirmRecover = true },
+            onConfirmReset = { confirmReset = true },
+        )
+        DivineLinksSection(
+            character = character,
+            characters = characters,
+            catalog = catalog,
+            editable = editable,
+            onChange = onUpdateCharacter,
+            onError = { error = it },
+        )
+    }
+
+    DivineSceneConfirmationDialogs(
+        character = character,
+        confirmTabu = confirmTabu,
+        confirmReset = confirmReset,
+        confirmRecover = confirmRecover,
+        onDismissTabu = { confirmTabu = false },
+        onDismissReset = { confirmReset = false },
+        onDismissRecover = { confirmRecover = false },
+        onChange = { next ->
+            error = null
+            onUpdateCharacter(next)
+        },
+        onError = { error = it },
+    )
+}
+
+@Composable
 private fun SessionJumpBar(
     currentSection: SessionSection,
+    sections: List<SessionSection>,
     sectionLabels: Map<SessionSection, String>,
     canOpenJournal: Boolean,
     onJump: (SessionSection) -> Unit,
@@ -424,7 +540,7 @@ private fun SessionJumpBar(
         ChoiceField(
             label = stringResource(R.string.session_jump_to),
             value = currentSection,
-            options = SessionSection.entries,
+            options = sections,
             enabled = true,
             modifier = Modifier.weight(1f).testTag("session_section_jump"),
             display = { sectionLabels.getValue(it) },
@@ -545,7 +661,7 @@ private fun SessionDeitySummaryBanner(character: Character, vesselOperational: B
         }
         if (!vesselOperational) {
             Text(
-                "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos na ficha).",
+                "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos logo abaixo).",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )

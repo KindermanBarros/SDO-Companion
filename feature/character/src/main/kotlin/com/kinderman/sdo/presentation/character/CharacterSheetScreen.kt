@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -389,7 +390,7 @@ private suspend fun promptUndoInventoryRemoval(
     return restored.withNextEditTimestamp(latest.updatedAt)
 }
 
-private fun sheetAccessSubtitle(
+fun sheetAccessSubtitle(
     current: Character,
     session: UserSession,
     readOnly: Boolean,
@@ -428,20 +429,13 @@ private fun CharacterSheetTopBar(
     onRequestDelete: () -> Unit,
 ) {
     TopAppBar(
+        windowInsets = WindowInsets(0),
         title = {
-            Column {
-                AdaptiveSingleLineText(
-                    current.name.uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    minimumSize = 9.sp,
-                )
-                AdaptiveSingleLineText(
-                    text = sheetAccessSubtitle(current, session, readOnly, isCampaignHistorian),
-                    color = if (readOnly || current.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelSmall,
-                    minimumSize = 8.sp,
-                )
-            }
+            AdaptiveSingleLineText(
+                current.name.uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                minimumSize = 9.sp,
+            )
         },
         navigationIcon = {
             SdoIconButton(onClick = onNavigateBack, enabled = canLeaveCreation) {

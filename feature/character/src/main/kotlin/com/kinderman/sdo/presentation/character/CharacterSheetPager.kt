@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -250,6 +251,20 @@ private fun CharacterSheetPages(
     }
 }
 
+private fun sheetPageDropdownLabel(option: SheetPage, conceptual: Boolean): String =
+    if (conceptual && option.isVesselTab) "${option.label} (Receptáculo)" else option.label
+
+private fun sheetPageSectionSubtitle(
+    page: SheetPage,
+    currentPage: Int,
+    pageCount: Int,
+    conceptual: Boolean,
+): String = if (conceptual && page.isVesselTab) {
+    "RECEPTÁCULO · SEÇÃO ${currentPage + 1} DE $pageCount"
+} else {
+    "SEÇÃO ${currentPage + 1} DE $pageCount"
+}
+
 @Composable
 private fun SheetPageNavigator(
     pages: List<SheetPage>,
@@ -260,13 +275,14 @@ private fun SheetPageNavigator(
     conceptual: Boolean = false,
 ) {
     val page = pages[currentPage]
-    fun displayLabel(option: SheetPage): String =
-        if (conceptual && option.isVesselTab) "RECEPTÁCULO // ${option.label}" else option.label
+    val isVessel = conceptual && page.isVesselTab
+    val sectionSubtitle = sheetPageSectionSubtitle(page, currentPage, pages.size, conceptual)
     val navAccent = if (conceptual && !page.isVesselTab) DivineGoldAccent else MaterialTheme.colorScheme.primary
+    val subtitleColor = if (isVessel) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = .72f),
@@ -279,6 +295,7 @@ private fun SheetPageNavigator(
             SdoIconButton(
                 onClick = { onNavigate(currentPage - 1) },
                 enabled = currentPage > 0,
+                modifier = Modifier.testTag("sheet_page_prev"),
             ) {
                 Icon(Icons.Default.ChevronLeft, "Página anterior")
             }
@@ -286,53 +303,99 @@ private fun SheetPageNavigator(
                 Modifier
                     .weight(1f)
                     .sdoClickable { onMenuExpandedChange(true) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-                    ) {
-                        AdaptiveSingleLineText(page.code, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, minimumSize = 8.sp, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        AdaptiveSingleLineText(displayLabel(page), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, minimumSize = 10.sp)
-                        AdaptiveSingleLineText(
-                            "SEÇÃO ${currentPage + 1} DE ${pages.size}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall,
-                            minimumSize = 7.sp,
-                        )
-                    }
-                    Icon(Icons.Default.ExpandMore, "Escolher seção", tint = navAccent)
-                }
-                androidx.compose.material3.DropdownMenu(
+                SheetPageNavigatorLabel(
+                    page = page,
+                    sectionSubtitle = sectionSubtitle,
+                    subtitleColor = subtitleColor,
+                    navAccent = navAccent,
+                )
+                SheetPageNavigatorDropdown(
+                    pages = pages,
+                    conceptual = conceptual,
+                    navAccent = navAccent,
                     expanded = menuExpanded,
-                    onDismissRequest = { onMenuExpandedChange(false) },
-                ) {
-                    pages.forEachIndexed { index, option ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            leadingIcon = { Text(option.code, color = navAccent, style = MaterialTheme.typography.labelSmall) },
-                            text = { Text(displayLabel(option)) },
-                            onClick = {
-                                onMenuExpandedChange(false)
-                                onNavigate(index)
-                            },
-                        )
-                    }
-                }
+                    onDismiss = { onMenuExpandedChange(false) },
+                    onNavigate = onNavigate,
+                )
             }
             SdoIconButton(
                 onClick = { onNavigate(currentPage + 1) },
                 enabled = currentPage < pages.lastIndex,
+                modifier = Modifier.testTag("sheet_page_next"),
             ) {
                 Icon(Icons.Default.ChevronRight, "Próxima página")
             }
+        }
+    }
+}
+
+@Composable
+private fun SheetPageNavigatorLabel(
+    page: SheetPage,
+    sectionSubtitle: String,
+    subtitleColor: androidx.compose.ui.graphics.Color,
+    navAccent: androidx.compose.ui.graphics.Color,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
+        ) {
+            AdaptiveSingleLineText(
+                text = page.code,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelSmall,
+                minimumSize = 8.sp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AdaptiveSingleLineText(
+                text = page.label,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                minimumSize = 10.sp,
+            )
+            AdaptiveSingleLineText(
+                text = sectionSubtitle,
+                color = subtitleColor,
+                style = MaterialTheme.typography.labelSmall,
+                minimumSize = 7.sp,
+            )
+        }
+        Icon(Icons.Default.ExpandMore, "Escolher seção", tint = navAccent)
+    }
+}
+
+@Composable
+private fun SheetPageNavigatorDropdown(
+    pages: List<SheetPage>,
+    conceptual: Boolean,
+    navAccent: androidx.compose.ui.graphics.Color,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onNavigate: (Int) -> Unit,
+) {
+    androidx.compose.material3.DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+    ) {
+        pages.forEachIndexed { index, option ->
+            androidx.compose.material3.DropdownMenuItem(
+                leadingIcon = { Text(option.code, color = navAccent, style = MaterialTheme.typography.labelSmall) },
+                text = { Text(sheetPageDropdownLabel(option, conceptual)) },
+                onClick = {
+                    onDismiss()
+                    onNavigate(index)
+                },
+            )
         }
     }
 }

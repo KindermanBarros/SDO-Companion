@@ -23,12 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation
-import com.kinderman.sdo.domain.model.AbilityCost
-import com.kinderman.sdo.domain.model.SpendableResource
+import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterDivineAscension
@@ -37,24 +34,19 @@ import com.kinderman.sdo.domain.model.DerivedDivineEffects
 import com.kinderman.sdo.domain.model.DivineFate
 import com.kinderman.sdo.domain.model.DivinePillarKind
 import com.kinderman.sdo.domain.model.DivinePillars
-import com.kinderman.sdo.domain.model.DivineRules
 import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
-import com.kinderman.sdo.domain.model.convertVitalityOrAnchorToDestiny
 import com.kinderman.sdo.domain.model.currentDivinePillars
 import com.kinderman.sdo.domain.model.derivedDivineEffects
 import com.kinderman.sdo.domain.model.divineLinkCapacity
 import com.kinderman.sdo.domain.model.divineLinkLoad
 import com.kinderman.sdo.domain.model.divineLinkOverloadCost
+import com.kinderman.sdo.domain.model.domainActAbilities
 import com.kinderman.sdo.domain.model.isVesselAlive
 import com.kinderman.sdo.domain.model.isVesselOperational
-import com.kinderman.sdo.domain.model.resetDivineScene
 import com.kinderman.sdo.domain.model.resolveAvailableDeityOptions
-import com.kinderman.sdo.domain.model.violateDivineTabu
 import com.kinderman.sdo.domain.model.withDivineAscension
 import com.kinderman.sdo.domain.model.withHideVesselTabs
-import com.kinderman.sdo.domain.model.withVesselActive
-import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
@@ -393,6 +385,10 @@ internal fun CharacterDivineActsLinksTab(
     var confirmTabu by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmReset by rememberSaveable(character.id) { mutableStateOf(false) }
     var confirmRecover by rememberSaveable(character.id) { mutableStateOf(false) }
+    var showActCatalog by rememberSaveable(character.id) { mutableStateOf(false) }
+    var showManualAct by rememberSaveable(character.id) { mutableStateOf(false) }
+    var showAdvancedGmControls by rememberSaveable(character.id) { mutableStateOf(false) }
+    val maxActCost = if (character.divineAscension.tier == DivineTier.GREATER_GOD) 7 else 5
 
     TechPanel(
         modifier = Modifier.fillMaxWidth().testTag("divine_acts_links_tab"),
@@ -420,15 +416,19 @@ internal fun CharacterDivineActsLinksTab(
                 error = null
                 onChange(next)
             },
+            onOpenCatalog = { showActCatalog = true },
+            onCreateManual = { showManualAct = true },
             onConfirmTabu = { confirmTabu = true },
             onConfirmRecover = { confirmRecover = true },
             onConfirmReset = { confirmReset = true },
         )
-        CharacterDivinePowerSection(
+        DivineLinksSection(
             character = character,
+            characters = characters,
+            catalog = catalog,
             editable = editable,
-            canChangeAscension = canChangeAscension,
             onChange = onChange,
+            onError = { error = it },
         )
         CharacterDivineMarksConditionPanel(
             character = character,
@@ -437,6 +437,43 @@ internal fun CharacterDivineActsLinksTab(
             enabled = editable,
             onChange = onChange,
             embedded = true,
+        )
+        if (canChangeAscension) {
+            SdoOutlinedButton(
+                onClick = { showAdvancedGmControls = !showAdvancedGmControls },
+                modifier = Modifier.fillMaxWidth().testTag("divine_gm_controls_toggle"),
+            ) {
+                Text(
+                    if (showAdvancedGmControls) {
+                        "Ocultar Controles Avançados (Mestre)"
+                    } else {
+                        "Controles de Pilares e Destino (Mestre)"
+                    },
+                )
+            }
+            if (showAdvancedGmControls) {
+                CharacterDivinePowerSection(
+                    character = character,
+                    editable = editable,
+                    canChangeAscension = canChangeAscension,
+                    onChange = onChange,
+                )
+            }
+        }
+    }
+
+    if (editable) {
+        DivineDomainActsDialogHost(
+            maxActCost = maxActCost,
+            domainAbilities = character.domainActAbilities(),
+            showActCatalog = showActCatalog,
+            showManualAct = showManualAct,
+            onDismissCatalog = { showActCatalog = false },
+            onDismissManual = { showManualAct = false },
+            onAddAbility = { ability ->
+                error = null
+                onChange(character.copy(abilities = character.allCanonicalAbilitiesSafely() + ability))
+            },
         )
     }
 
@@ -456,228 +493,15 @@ internal fun CharacterDivineActsLinksTab(
     )
 }
 
-private fun vesselActivationDescription(
-    character: Character,
-    runtime: CharacterDivineRuntime,
-    vesselAlive: Boolean,
-): String = when {
-    !vesselAlive -> "Corpo físico indisponível (PV ${character.life.current}/${character.lifeMaximum}, destino ${runtime.divineFate.name}). O Receptáculo só é válido enquanto estiver vivo."
-    runtime.vesselActive -> "Receptáculo ativo (PV ${character.life.current}/${character.lifeMaximum}). Abas táticas habilitadas."
-    else -> "Receptáculo desativado. Ative para encarnar no corpo físico e usar as abas táticas."
-}
-
-@Composable
-private fun DivineVesselActivationCard(
-    character: Character,
-    editable: Boolean,
-    onSuccess: (Character) -> Unit,
-    onFailure: (String?) -> Unit,
-) {
-    val runtime = character.divineRuntime
-    val vesselAlive = character.isVesselAlive()
-    val vesselOperational = character.isVesselOperational()
-    SdoInsetCard(
-        accent = if (vesselOperational) DivineGoldAccent else MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = 12.dp,
-        verticalSpacing = 8.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                TelemetryTag("RECEPTÁCULO // CORPO FÍSICO (CUSTO 2 PRESENÇA)", DivineGoldAccent)
-                Text(
-                    vesselActivationDescription(character, runtime, vesselAlive),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Box(Modifier.testTag("divine_vessel_active_switch")) {
-                SdoSwitch(
-                    checked = vesselOperational,
-                    onCheckedChange = { enable ->
-                        if (editable) {
-                            runCatching { character.withVesselActive(enable) }
-                                .onSuccess(onSuccess)
-                                .onFailure { onFailure(it.message) }
-                        }
-                    },
-                    enabled = editable && (vesselOperational || vesselAlive),
-                )
-            }
-        }
-    }
-}
-
-private fun canCastDomainAct(
-    character: Character,
-    effects: DerivedDivineEffects,
-    editable: Boolean,
-    pdCost: Int,
-): Boolean {
-    val fate = character.divineRuntime.divineFate
-    val fateAllows = fate != DivineFate.SEALED && fate != DivineFate.ERASED
-    return editable && !effects.domainActsBlockedByTabu && fateAllows && character.destiny.current >= pdCost
-}
-
-private fun spendDomainActPd(character: Character, pdCost: Int): Character = character.copy(
-    destiny = character.destiny.copy(current = (character.destiny.current - pdCost).coerceAtLeast(0)),
-    divineRuntime = character.divineRuntime.copy(
-        pdSpentInCurrentScene = character.divineRuntime.pdSpentInCurrentScene + pdCost,
-        channeledInCurrentScene = true,
-    ),
-)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DivineDomainActsCard(
-    character: Character,
-    editable: Boolean,
-    onExecuteAct: (Character) -> Unit,
-    onConfirmTabu: () -> Unit,
-    onConfirmRecover: () -> Unit,
-    onConfirmReset: () -> Unit,
-) {
-    val runtime = character.divineRuntime
-    val ascension = character.divineAscension
-    val effects = character.derivedDivineEffects()
-    val currentPillars = character.currentDivinePillars()
-    val baseDc = DivineRules.calculateDirectResistanceDc(currentPillars.dominio)
-    val maxActCost = if (ascension.tier == DivineTier.GREATER_GOD) 7 else 5
-    var showActCatalog by rememberSaveable(character.id) { mutableStateOf(false) }
-    var showManualAct by rememberSaveable(character.id) { mutableStateOf(false) }
-    val domainAbilities = character.allCanonicalAbilitiesSafely().filter {
-        val cost = it.cost as? AbilityCost.PowerCost
-        cost != null && (cost.resource == SpendableResource.PD || cost.isDivineOrLuckBased)
-    }
-
-    SdoInsetCard(accent = DivinePinkAccent, contentPadding = 12.dp, verticalSpacing = 10.dp) {
-        TelemetryTag("ATOS DE DOMÍNIO · PD ${character.destiny.current}/${character.destinyMaximum}", DivinePinkAccent)
-        SdoMetadataText(
-            "CD BASE CONTRA PJs: $baseDc (15 + Domínio ${currentPillars.dominio} + PD extras)",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.labelSmall,
-        )
-        if (editable) {
-            DivineDomainActsActionRow(
-                onOpenCatalog = { showActCatalog = true },
-                onCreateManual = { showManualAct = true },
-            )
-        }
-        if (effects.domainActsBlockedByTabu) {
-            Text(
-                stringResource(R.string.character_divine_blocked),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        DivineDomainActsList(
-            character = character,
-            domainAbilities = domainAbilities,
-            effects = effects,
-            baseDc = baseDc,
-            editable = editable,
-            onExecuteAct = onExecuteAct,
-        )
-        if (editable) {
-            DivineDomainSceneActions(
-                hasTabu = ascension.tabu.isNotBlank(),
-                tabuBlocked = effects.domainActsBlockedByTabu,
-                canRecover = character.destiny.current < character.destinyMaximum,
-                hasSceneActivity = runtime.tabuViolatedInScene ||
-                    runtime.pdSpentInCurrentScene > 0 ||
-                    runtime.channeledInCurrentScene,
-                onConfirmTabu = onConfirmTabu,
-                onConfirmRecover = onConfirmRecover,
-                onConfirmReset = onConfirmReset,
-            )
-        }
-    }
-
-    if (editable) {
-        DivineDomainActsDialogHost(
-            maxActCost = maxActCost,
-            domainAbilities = domainAbilities,
-            showActCatalog = showActCatalog,
-            showManualAct = showManualAct,
-            onDismissCatalog = { showActCatalog = false },
-            onDismissManual = { showManualAct = false },
-            onAddAbility = { ability ->
-                onExecuteAct(character.copy(abilities = character.allCanonicalAbilitiesSafely() + ability))
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DivineDomainActsActionRow(
-    onOpenCatalog: () -> Unit,
-    onCreateManual: () -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SdoButton(
-            onClick = onOpenCatalog,
-            modifier = Modifier.testTag("divine_acts_catalog_btn"),
-        ) {
-            Text("Selecionar do catálogo")
-        }
-        SdoOutlinedButton(
-            onClick = onCreateManual,
-            modifier = Modifier.testTag("divine_acts_manual_btn"),
-        ) {
-            Text("Criar manualmente")
-        }
-    }
-}
-
-@Composable
-private fun DivineDomainActsList(
-    character: Character,
-    domainAbilities: List<com.kinderman.sdo.domain.model.Ability>,
-    effects: DerivedDivineEffects,
-    baseDc: Int,
-    editable: Boolean,
-    onExecuteAct: (Character) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (domainAbilities.isEmpty()) {
-            Text(
-                "Nenhum Ato de Domínio com custo em PD cadastrado ainda.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            domainAbilities.forEach { act ->
-                val pdCost = (act.cost as? AbilityCost.PowerCost)?.amount ?: 1
-                DivineDomainActItemCard(
-                    name = act.name,
-                    effect = act.effect,
-                    pdCost = pdCost,
-                    baseDc = baseDc,
-                    editable = editable,
-                    canCast = canCastDomainAct(character, effects, editable, pdCost),
-                    onExecute = { onExecuteAct(spendDomainActPd(character, pdCost)) },
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun DivineDomainActsDialogHost(
     maxActCost: Int,
-    domainAbilities: List<com.kinderman.sdo.domain.model.Ability>,
+    domainAbilities: List<Ability>,
     showActCatalog: Boolean,
     showManualAct: Boolean,
     onDismissCatalog: () -> Unit,
     onDismissManual: () -> Unit,
-    onAddAbility: (com.kinderman.sdo.domain.model.Ability) -> Unit,
+    onAddAbility: (Ability) -> Unit,
 ) {
     if (showActCatalog) {
         DivineDomainActPresetPickerDialog(
@@ -697,115 +521,6 @@ private fun DivineDomainActsDialogHost(
             onSave = { ability ->
                 onAddAbility(ability)
                 onDismissManual()
-            },
-        )
-    }
-}
-
-@Composable
-private fun DivineDomainActItemCard(
-    name: String,
-    effect: String,
-    pdCost: Int,
-    baseDc: Int,
-    editable: Boolean,
-    canCast: Boolean,
-    onExecute: () -> Unit,
-) {
-    SdoInsetCard(accent = DivineGoldAccent, contentPadding = 10.dp, verticalSpacing = 4.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            TelemetryTag("$pdCost PD · CD $baseDc", DivineGoldAccent)
-        }
-        if (effect.isNotBlank()) {
-            Text(effect, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (editable) {
-            SdoButton(
-                onClick = onExecute,
-                enabled = canCast,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Executar Ato (-$pdCost PD)")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DivineDomainSceneActions(
-    hasTabu: Boolean,
-    tabuBlocked: Boolean,
-    canRecover: Boolean,
-    hasSceneActivity: Boolean,
-    onConfirmTabu: () -> Unit,
-    onConfirmRecover: () -> Unit,
-    onConfirmReset: () -> Unit,
-) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hasTabu) {
-            SdoOutlinedButton(onClick = onConfirmTabu, enabled = !tabuBlocked) {
-                Text(stringResource(R.string.character_divine_break_tabu))
-            }
-        }
-        SdoOutlinedButton(onClick = onConfirmRecover, enabled = canRecover) {
-            Text(stringResource(R.string.character_divine_recover))
-        }
-        if (hasSceneActivity) {
-            SdoOutlinedButton(onClick = onConfirmReset) {
-                Text(stringResource(R.string.character_divine_reset))
-            }
-        }
-    }
-}
-
-@Composable
-private fun DivineSceneConfirmationDialogs(
-    character: Character,
-    confirmTabu: Boolean,
-    confirmReset: Boolean,
-    confirmRecover: Boolean,
-    onDismissTabu: () -> Unit,
-    onDismissReset: () -> Unit,
-    onDismissRecover: () -> Unit,
-    onChange: (Character) -> Unit,
-    onError: (String?) -> Unit,
-) {
-    if (confirmTabu) {
-        DivineConfirmation(
-            title = R.string.character_divine_break_tabu,
-            message = stringResource(R.string.character_divine_tabu_confirm, DivineRules.TABU_VIOLATION_PD_COST),
-            dismiss = onDismissTabu,
-            apply = {
-                onDismissTabu()
-                if (!character.divineRuntime.tabuViolatedInScene) onChange(character.violateDivineTabu())
-            },
-        )
-    } else if (confirmReset) {
-        DivineConfirmation(
-            title = R.string.character_divine_reset,
-            message = stringResource(R.string.character_divine_reset_confirm),
-            dismiss = onDismissReset,
-            apply = {
-                onDismissReset()
-                onChange(character.resetDivineScene())
-            },
-        )
-    } else if (confirmRecover) {
-        DivineConfirmation(
-            title = R.string.character_divine_recover,
-            message = stringResource(R.string.character_divine_recover_anchor),
-            dismiss = onDismissRecover,
-            apply = {
-                onDismissRecover()
-                runCatching { character.convertVitalityOrAnchorToDestiny() }
-                    .onSuccess(onChange)
-                    .onFailure { onError(it.message) }
             },
         )
     }

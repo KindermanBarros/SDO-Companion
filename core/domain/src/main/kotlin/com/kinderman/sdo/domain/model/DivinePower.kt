@@ -5,7 +5,20 @@ import kotlinx.serialization.Serializable
 const val DIVINE_VESSEL_LINK_ID = "receptaculo-fisico"
 
 @Serializable
-enum class DivineLinkKind(val capacityCost: Int) { ANCHOR(1), AVATAR(2) }
+enum class DivineLinkKind(
+    val capacityCost: Int,
+    val label: String,
+) {
+    ANCHOR(1, "Âncora / Arauto"),
+    AVATAR(2, "Avatar"),
+}
+
+@Serializable
+enum class DivineLinkTargetType(val label: String) {
+    CAMPAIGN_COMPANION("Companheiro de mesa"),
+    MANUAL_NPC("NPC / Criatura"),
+    VESSEL("Receptáculo físico"),
+}
 
 /** List order is creation order; unsupported links suspend newest first. */
 @Serializable
@@ -13,7 +26,37 @@ data class DivineLink(
     val id: String = "",
     val kind: DivineLinkKind = DivineLinkKind.ANCHOR,
     val active: Boolean = true,
-)
+    val targetType: DivineLinkTargetType = DivineLinkTargetType.MANUAL_NPC,
+    val targetCharacterId: String = "",
+    val targetName: String = "",
+    val notes: String = "",
+    val grantedAbilities: List<Ability> = emptyList(),
+) {
+    fun displayName(charactersById: Map<String, Character> = emptyMap()): String =
+        charactersById[targetCharacterId]?.name?.takeIf(String::isNotBlank)
+            ?: targetName.takeIf(String::isNotBlank)
+            ?: if (id == DIVINE_VESSEL_LINK_ID) "Receptáculo Físico" else id
+
+    companion object {
+        val allowedGrantedKinds: Set<AbilityKind> = setOf(AbilityKind.POWER, AbilityKind.SPELL)
+
+        fun defaultGrantedAbility(kind: AbilityKind, deityName: String = ""): Ability {
+            val resolvedKind = if (kind in allowedGrantedKinds) kind else AbilityKind.POWER
+            val cost = if (resolvedKind == AbilityKind.SPELL) {
+                AbilityCost.SpellCost(1)
+            } else {
+                AbilityCost.PowerCost(1, SpendableResource.PE)
+            }
+            val sourceLabel = deityName.trim().ifBlank { "divine-link" }
+            return Ability(
+                name = if (resolvedKind == AbilityKind.SPELL) "Magia Concedida" else "Poder Concedido",
+                kind = resolvedKind,
+                source = Source.narrative(NarrativeSourceId("divine-link:$sourceLabel")),
+                cost = cost,
+            )
+        }
+    }
+}
 
 @Serializable
 enum class DivineFate { ACTIVE, DEFEATED, SEALED, ERASED }
@@ -57,7 +100,31 @@ fun Character.canDelegateDivinePower(): Boolean = canPerformDivineActs()
 fun Character.divineLinkValidationError(link: DivineLink, sceneId: String): String? = when {
     !canDelegateDivinePower() -> "A deidade não pode delegar poder neste estado."
     link.id.isBlank() || sceneId.isBlank() -> "Informe o vínculo e a cena."
+    link.grantedAbilities.any { it.kind !in DivineLink.allowedGrantedKinds } ->
+        "Apenas Poderes ou Magias podem ser entregues por um vínculo divino."
     else -> null
+}
+
+fun Character.eligibleCompanionTargets(characters: List<Character>): List<Character> {
+    val activeCampaign = normalizeCampaignId(campaignId)
+    return characters.filter { candidate ->
+        !candidate.deleted &&
+            candidate.id != id &&
+            (activeCampaign.isBlank() || normalizeCampaignId(candidate.campaignId) == activeCampaign)
+    }.sortedBy { it.name.lowercase() }
+}
+
+fun Character.canCastDomainAct(pdCost: Int): Boolean {
+    val effects = derivedDivineEffects()
+    return canPerformDivineActs() &&
+        !effects.domainActsBlockedByTabu &&
+        pdCost >= 0 &&
+        destiny.current >= pdCost
+}
+
+fun Character.domainActAbilities(): List<Ability> = allCanonicalAbilitiesSafely().filter { ability ->
+    val cost = ability.cost as? AbilityCost.PowerCost
+    cost != null && (cost.resource == SpendableResource.PD || cost.isDivineOrLuckBased)
 }
 
 fun Character.divineFateValidationError(

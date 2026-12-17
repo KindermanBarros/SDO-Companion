@@ -31,11 +31,26 @@ fun Character.settleDivineLinks(sceneId: String): Character {
     )
 }
 
+fun Character.castDivineDomainAct(pdCost: Int): Character {
+    if (!canCastDomainAct(pdCost)) return this
+    return copy(
+        destiny = destiny.copy(current = (destiny.current - pdCost).coerceAtLeast(0)),
+        divineRuntime = divineRuntime.copy(
+            pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + pdCost,
+            channeledInCurrentScene = true,
+        ),
+    )
+}
+
 fun Character.withDivineLink(link: DivineLink, sceneId: String): Character {
-    if (divineLinkValidationError(link, sceneId) != null) return this
-    val existing = divineRuntime.links.indexOfFirst { it.id == link.id }
+    val normalized = link.copy(
+        targetName = link.targetName.trim(),
+        notes = link.notes.trim(),
+    )
+    if (divineLinkValidationError(normalized, sceneId) != null) return this
+    val existing = divineRuntime.links.indexOfFirst { it.id == normalized.id }
     val links = divineRuntime.links.toMutableList()
-    if (existing < 0) links.add(link) else links[existing] = link
+    if (existing < 0) links.add(normalized) else links[existing] = normalized
     return copy(divineRuntime = divineRuntime.copy(links = links)).settleDivineLinks(sceneId)
 }
 
@@ -133,7 +148,13 @@ fun Character.withVesselActive(active: Boolean, sceneId: String = "cena-atual"):
         "O Receptáculo só pode ser ativado enquanto o corpo físico estiver vivo (PV > 0) e a deidade ativa."
     }
     val withLink = withDivineLink(
-        DivineLink(id = DIVINE_VESSEL_LINK_ID, kind = DivineLinkKind.AVATAR, active = true),
+        DivineLink(
+            id = DIVINE_VESSEL_LINK_ID,
+            kind = DivineLinkKind.AVATAR,
+            active = true,
+            targetType = DivineLinkTargetType.VESSEL,
+            targetName = "Receptáculo Físico",
+        ),
         sceneId,
     )
     val linkSurvived = withLink.divineRuntime.links.any { it.id == DIVINE_VESSEL_LINK_ID && it.active }

@@ -66,7 +66,7 @@ fun AdaptiveSingleLineText(
     val measurer = rememberTextMeasurer()
     val baseSize = if (style.fontSize.isSp) style.fontSize else MaterialTheme.typography.bodyLarge.fontSize
     BoxWithConstraints(modifier) {
-        val availableWidth = constraints.maxWidth.coerceAtLeast(1)
+        val availableWidth = (constraints.maxWidth - 4).coerceAtLeast(1)
         val fittedSize = remember(text, style, baseSize, availableWidth, measurer) {
             computeFittedFontSize(text, style, baseSize.value, availableWidth, measurer).sp
         }
@@ -75,13 +75,23 @@ fun AdaptiveSingleLineText(
             text, style = style.copy(fontSize = minimum), softWrap = false,
         ).size.width <= availableWidth
         val hasSpaces = text.any(Char::isWhitespace)
-        BasicText(
-            text = text,
-            style = style.copy(color = color, fontSize = fittedSize),
-            maxLines = if (fitsOneLine || !hasSpaces) 1 else Int.MAX_VALUE,
-            softWrap = !fitsOneLine && hasSpaces,
-            autoSize = TextAutoSize.StepBased(minFontSize = minimum, maxFontSize = fittedSize),
-        )
+        if (fitsOneLine || !hasSpaces) {
+            BasicText(
+                text = text,
+                style = style.copy(color = color, fontSize = fittedSize),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = minimum, maxFontSize = fittedSize),
+            )
+        } else {
+            // Keep the fitted size that guarantees the widest word fits without mid-word breaks.
+            BasicText(
+                text = text,
+                style = style.copy(color = color, fontSize = fittedSize),
+                maxLines = Int.MAX_VALUE,
+                softWrap = true,
+            )
+        }
     }
 }
 

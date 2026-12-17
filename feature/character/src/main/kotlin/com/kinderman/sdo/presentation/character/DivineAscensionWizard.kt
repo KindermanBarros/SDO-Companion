@@ -1080,32 +1080,27 @@ private fun insertPassiveIntoList(
 }
 
 @Composable
-private fun AscensionItemHeaderRow(
-    title: String,
-    subtitle: String,
-    subtitleColor: androidx.compose.ui.graphics.Color,
+private fun AscensionCardActionRow(
     expanded: Boolean,
     enabled: Boolean,
-    removeDescription: String,
     onToggle: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    if (!enabled) return
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            SdoMetadataText(subtitle, color = subtitleColor)
+        SdoOutlinedButton(onClick = onToggle, modifier = Modifier.weight(1f)) {
+            Text(if (expanded) "FECHAR" else "EDITAR")
         }
-        if (enabled) {
-            SdoTextButton(onClick = onToggle) { Text(if (expanded) "FECHAR" else "EDITAR") }
-            RemoveButton(true, removeDescription, onClick = onRemove)
+        SdoOutlinedButton(onClick = onRemove, modifier = Modifier.weight(1f)) {
+            Text("REMOVER", color = MaterialTheme.colorScheme.error)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AscensionPassiveCard(
     index: Int,
@@ -1121,15 +1116,18 @@ private fun AscensionPassiveCard(
         contentPadding = 12.dp,
         verticalSpacing = 8.dp,
     ) {
-        AscensionItemHeaderRow(
-            title = passive.name.ifBlank { "PASSIVA ${(index + 1).toString().padStart(2, '0')}" },
-            subtitle = "${passive.pillar.label.uppercase()} // PASSIVA · 0 PD",
-            subtitleColor = DivineGoldAccent,
-            expanded = expanded,
-            enabled = enabled,
-            removeDescription = "Remover passiva",
-            onToggle = onToggle,
-            onRemove = onRemove,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag(passive.pillar.label, DivineGoldAccent)
+            TelemetryTag("PASSIVA · 0 PD", MaterialTheme.colorScheme.secondary)
+        }
+        SdoCardTitle(
+            text = passive.name.ifBlank { "PASSIVA ${(index + 1).toString().padStart(2, '0')}" },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (!expanded) {
             Text(
@@ -1137,6 +1135,7 @@ private fun AscensionPassiveCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            AscensionCardActionRow(expanded = false, enabled = enabled, onToggle = onToggle, onRemove = onRemove)
             return@SdoInsetCard
         }
         HudTextField(
@@ -1154,6 +1153,7 @@ private fun AscensionPassiveCard(
             modifier = Modifier.fillMaxWidth().testTag("ascension-passive-desc-$index"),
             onValue = { onUpdate(passive.copy(description = it)) },
         )
+        AscensionCardActionRow(expanded = true, enabled = enabled, onToggle = onToggle, onRemove = onRemove)
     }
 }
 
@@ -1300,6 +1300,7 @@ private fun insertDomainActIntoList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AscensionDomainActCard(
     index: Int,
@@ -1316,15 +1317,19 @@ private fun AscensionDomainActCard(
         contentPadding = 12.dp,
         verticalSpacing = 8.dp,
     ) {
-        AscensionItemHeaderRow(
-            title = act.name.ifBlank { "ATO ${(index + 1).toString().padStart(2, '0')}" },
-            subtitle = "${act.costPd} PD // ${act.executionKind.label.uppercase()} // ${act.rangeBand.label.uppercase()}",
-            subtitleColor = MaterialTheme.colorScheme.primary,
-            expanded = expanded,
-            enabled = enabled,
-            removeDescription = "Remover Ato de Domínio",
-            onToggle = onToggle,
-            onRemove = onRemove,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag("${act.costPd} PD", DivineGoldAccent)
+            TelemetryTag(act.executionKind.label, MaterialTheme.colorScheme.secondary)
+            TelemetryTag(act.rangeBand.label, MaterialTheme.colorScheme.primary)
+        }
+        SdoCardTitle(
+            text = act.name.ifBlank { "ATO ${(index + 1).toString().padStart(2, '0')}" },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (!expanded) {
             Text(
@@ -1332,6 +1337,7 @@ private fun AscensionDomainActCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            AscensionCardActionRow(expanded = false, enabled = enabled, onToggle = onToggle, onRemove = onRemove)
             return@SdoInsetCard
         }
         HudTextField(
@@ -1383,6 +1389,7 @@ private fun AscensionDomainActCard(
             modifier = Modifier.fillMaxWidth().testTag("ascension-act-desc-$index"),
             onValue = { onUpdate(act.copy(description = it)) },
         )
+        AscensionCardActionRow(expanded = true, enabled = enabled, onToggle = onToggle, onRemove = onRemove)
     }
 }
 
