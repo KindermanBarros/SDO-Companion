@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation
 import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.CatalogEntry
@@ -46,7 +48,9 @@ import com.kinderman.sdo.domain.model.isVesselAlive
 import com.kinderman.sdo.domain.model.isVesselOperational
 import com.kinderman.sdo.domain.model.resolveAvailableDeityOptions
 import com.kinderman.sdo.domain.model.withDivineAscension
+import com.kinderman.sdo.domain.model.withDivineCorruption
 import com.kinderman.sdo.domain.model.withHideVesselTabs
+import com.kinderman.sdo.domain.model.withTrackedDestiny
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
@@ -87,7 +91,7 @@ internal fun CharacterDivineEssenceTab(
             DivineEssenceTabuCard(ascension.tabu, effects.domainActsBlockedByTabu)
         }
         DivineEssencePillarsCard(ascension, currentPillars, maxCap)
-        DivineEssenceResourcesCard(character, runtime, effects)
+        DivineEssenceResourcesCard(character, runtime, effects, editable, onChange)
         DivineVesselVisibilityCard(character, runtime, vesselAlive, vesselOperational, editable, onChange)
         DivineActionLayersReminderCard()
         if (canChangeAscension && editable) {
@@ -266,6 +270,8 @@ private fun DivineEssenceResourcesCard(
     character: Character,
     runtime: CharacterDivineRuntime,
     effects: DerivedDivineEffects,
+    editable: Boolean,
+    onChange: (Character) -> Unit,
 ) {
     val capacity = character.divineLinkCapacity()
     val load = character.divineLinkLoad()
@@ -280,6 +286,7 @@ private fun DivineEssenceResourcesCard(
         load > 0 -> 1f
         else -> 0f
     }
+    val corruptionAccent = if (character.corruption.current >= 75) MaterialTheme.colorScheme.error else DivinePinkAccent
     SdoInsetCard(accent = DivinePinkAccent, contentPadding = 12.dp, verticalSpacing = 10.dp) {
         TelemetryTag("RECURSOS DIVINOS", DivinePinkAccent)
         DivineMetricBar(
@@ -289,13 +296,31 @@ private fun DivineEssenceResourcesCard(
             accent = DivineGoldAccent,
             subtitle = "+${effects.pdPerSession} PD por sessão · Gasto na cena: ${runtime.pdSpentInCurrentScene} PD",
         )
+        if (editable) {
+            ResourceCurrentControls(
+                label = stringResource(R.string.session_destiny),
+                current = character.destiny.current,
+                maximum = character.destinyMaximum,
+                accent = DivineGoldAccent,
+                enabled = true,
+            ) { onChange(character.withTrackedDestiny(character.destiny.copy(current = it))) }
+        }
         DivineMetricBar(
             label = "CORRUPÇÃO DIVINA",
             valueText = "${character.corruption.current}% · ${effects.corruptionStage.label}",
             fraction = (character.corruption.current / 100f).coerceIn(0f, 1f),
-            accent = if (character.corruption.current >= 75) MaterialTheme.colorScheme.error else DivinePinkAccent,
+            accent = corruptionAccent,
             subtitle = effects.corruptionStage.summary,
         )
+        if (editable) {
+            ResourceCurrentControls(
+                label = stringResource(R.string.character_divine_corruption),
+                current = character.corruption.current,
+                maximum = 100,
+                accent = corruptionAccent,
+                enabled = true,
+            ) { onChange(character.withDivineCorruption(character.corruption.copy(current = it))) }
+        }
         DivineMetricBar(
             label = "CAPACIDADE DE PRESENÇA",
             valueText = "$load / $capacity" + if (overload > 0) " (Sobrecarga +$overload)" else "",

@@ -247,7 +247,7 @@ private fun DivineSectionPanel(
                 onOpenDialog = actions.onOpenDialog,
             )
         }
-        if (effects.usesConceptualPillars) {
+        if (effects.usesConceptualPillars && context.canChangeAscension) {
             DivineGmPowerControlsCard(
                 character = character,
                 editable = context.editable,

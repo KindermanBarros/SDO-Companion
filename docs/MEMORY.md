@@ -4,6 +4,13 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Player sheet editors and GM controls (`InDevReview`)
+Updated: 2026-12-17 13:00 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025).
+- Owner follow-up: players should be able to edit their own player-managed sheet fields and should not see GM/admin-only controls.
+- The sheet incorrectly required GM permission to enter an unlocked ascension wizard or show an Avatar/Demigod's regular divine controls. Permanent divine passive editors appeared for ordinary owners despite the server limiting those writes to GM/admin.
+- Owners can now use a GM-unlocked wizard and edit their current Destiny and Corruption in Divine Essence without activating the Receptáculo. The sheet leaves passive effects visible to the player and restricts permanent passive editors, promotion cancellation, rollback, and advanced power controls to authorized GM/admin sessions.
+- Reproduced the missing Avatar control on the previous APK. Dev Debug app and instrumented assemblies, Dev Debug lint, character Detekt, and four focused UI cases passed on API 37 across both themes. The player completed the unlocked wizard, edited Corruption, and saw only the permitted controls. The two-account sync test and Firebase authorization evidence above cover the unchanged persistence and rules.
+
 ### Achievement removal and deity controls (`InDevReview`)
 Updated: 2026-12-17 12:52 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025, BACKLOG-027).
 - Owner follow-up: remove achievements from a sheet, validate edit permissions, remove the Tabu registration action, keep Domain Act execution in Session Mode, and make wizard Pillar explanations collapsible.

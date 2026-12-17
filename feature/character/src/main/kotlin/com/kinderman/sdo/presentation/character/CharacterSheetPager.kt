@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.model.derivedDivineEffects
+import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.showsVesselTabs
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
@@ -417,7 +418,6 @@ private fun SheetPageContent(
     patronPresenca: Int?,
 ) {
     val compactCards = com.kinderman.sdo.ui.LocalSdoPreferences.current.compactCards
-    val showDivineInProfile = !character.derivedDivineEffects().usesConceptualPillars && canChangeAscension
     val achievementsUi = rememberAchievementsUiState(character)
     val achievementSvgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAchievementIcon(uri, achievementsUi.onIconSelected)
@@ -460,7 +460,6 @@ private fun SheetPageContent(
                 characters = characters,
                 editable = editable,
                 saveError = saveError,
-                showDivineInProfile = showDivineInProfile,
                 canChangeAscension = canChangeAscension,
                 patronPresenca = patronPresenca,
                 onOpenPhotoPicker = onOpenPhotoPicker,
@@ -520,7 +519,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.divinePageItems(
         SheetPage.DIVINE_PASSIVES -> item("divine_passives") {
             CharacterDivinePassivesSection(
                 character = character,
-                editable = editable,
+                editable = editable && canChangeAscension,
                 onChange = onChange,
             )
         }
@@ -536,7 +535,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.corePageItems(
     characters: List<Character>,
     editable: Boolean,
     saveError: String?,
-    showDivineInProfile: Boolean,
     canChangeAscension: Boolean,
     patronPresenca: Int?,
     onOpenPhotoPicker: () -> Unit,
@@ -550,7 +548,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.corePageItems(
             characters = characters,
             editable = editable,
             saveError = saveError,
-            showDivineInProfile = showDivineInProfile,
             canChangeAscension = canChangeAscension,
             patronPresenca = patronPresenca,
             onOpenPhotoPicker = onOpenPhotoPicker,
@@ -591,7 +588,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.profilePageItems(
     characters: List<Character>,
     editable: Boolean,
     saveError: String?,
-    showDivineInProfile: Boolean,
     canChangeAscension: Boolean,
     patronPresenca: Int?,
     onOpenPhotoPicker: () -> Unit,
@@ -601,7 +597,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.profilePageItems(
     item("identity") { com.kinderman.sdo.ui.CollapsibleSection("Identidade", index = "01") { IdentitySection(character, catalog, editable, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) } }
     item("resources") { com.kinderman.sdo.ui.CollapsibleSection("Recursos", index = "02") { ResourceSection(character, editable, onChange) } }
     item("traits") { com.kinderman.sdo.ui.CollapsibleSection("Traços", index = "03") { TraitSection(character, editable, onChange) } }
-    if (showDivineInProfile) {
+    val hasDivineProfile = character.divineAscension.tier != DivineTier.MORTAL || canChangeAscension
+    if (hasDivineProfile && !character.derivedDivineEffects().usesConceptualPillars) {
         item("divine_profile") {
             CharacterDivineSection(
                 character = character,

@@ -665,6 +665,7 @@ private fun CharacterSheetBody(
     modifier: Modifier = Modifier,
 ) {
     val canChangeAscension = editable && CharacterAccessPolicy.canChangeAscension(session, isCampaignResponsible)
+    val canUseAscensionWizard = editable && (current.ownerId == session.uid || canChangeAscension)
     when {
         current.isInCreation -> CharacterCreationWizard(
             character = current,
@@ -674,7 +675,7 @@ private fun CharacterSheetBody(
             modifier = modifier,
             onOpenPhotoPicker = onOpenPhotoPicker,
         )
-        current.hasPendingDivinePromotion && canChangeAscension -> DivineAscensionWizard(
+        current.hasPendingDivinePromotion && canUseAscensionWizard -> DivineAscensionWizard(
             character = current,
             enabled = editable,
             canCancelPromotion = canChangeAscension,

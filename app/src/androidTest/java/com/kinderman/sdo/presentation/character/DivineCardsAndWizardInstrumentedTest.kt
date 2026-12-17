@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -17,9 +18,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.domain.catalog.BuiltInCatalog
@@ -163,16 +166,15 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
     }
 
     @Test
-    fun ascensionWizardSupportsTemplateManualAndPillarGuideThroughAwakening() {
+    fun playerCanEditDivineResourcesAndCompleteUnlockedAscension() {
+        val player = UserSession("player", "player@example.invalid", "Jogador", UserRole.USER)
         var current by mutableStateOf(
-            DivineAscensionCreation.unlockPromotion(
-                Character(
-                    id = "char-asc",
-                    name = "Aurelia",
-                    ownerId = admin.uid,
-                    creationStatus = CharacterCreationStatus.COMPLETED,
-                ),
-                DivineTier.LESSER_GOD,
+            Character(
+                id = "char-asc",
+                name = "Aurelia",
+                ownerId = player.uid,
+                creationStatus = CharacterCreationStatus.COMPLETED,
+                divineAscension = CharacterDivineAscension(tier = DivineTier.AVATAR),
             ),
         )
         compose.setContent {
@@ -180,7 +182,7 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
                 Box(Modifier.width(360.dp).height(800.dp)) {
                     CharacterSheetScreen(
                         character = current,
-                        session = admin,
+                        session = player,
                         catalog = emptyList(),
                         snackbarHost = {},
                         onBack = {},
@@ -191,15 +193,23 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
                         onPlayerLock = { _, _ -> },
                         onHistorianLock = { _, _ -> },
                         onDelete = {},
-                        isCampaignResponsible = true,
                     )
                 }
             }
         }
 
-        // Step 1: Template mode visible by default on fresh Lesser God promotion.
+        // The owner can use their Avatar controls before a GM unlocks ascension.
+        val corruptionAction = "character_divine_corruption"
+        compose.onNodeWithTag("sheet_page_PROFILE").performScrollToNode(hasTestTag(corruptionAction))
+        compose.onNodeWithTag(corruptionAction).assertIsEnabled()
+        compose.onNodeWithTag("divine-ascension-wizard").assertDoesNotExist()
+        compose.runOnIdle {
+            current = DivineAscensionCreation.unlockPromotion(current, DivineTier.LESSER_GOD)
+        }
+
         compose.onNodeWithTag("ascension-mode-template").assertIsDisplayed()
         compose.onNodeWithTag("ascension-mode-manual").assertIsDisplayed()
+        compose.onNodeWithTag("divine-ascension-cancel").assertDoesNotExist()
         compose.waitForIdle()
         captureReviewScreenshot("$prefix-wizard-step1-templates")
 
@@ -248,7 +258,22 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
         assertFalse(current.divineAscension.pendingPromotionTier != null)
         // Verify Divine Sheet Hub renders cleanly right after awakening.
         compose.onNodeWithTag("divine_essence_tab").assertIsDisplayed()
+        compose.onNodeWithTag("divine_essence_edit_ascension").assertDoesNotExist()
+        compose.onNodeWithTag("divine_essence_rollback_ascension").assertDoesNotExist()
         captureReviewScreenshot("$prefix-deity-sheet-hub")
+        compose.onNodeWithContentDescription("Aumentar Corrupção Divina").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, current.corruption.current) }
+
+        compose.onNodeWithTag("sheet_page_next").performClick()
+        compose.onNodeWithTag("divine_acts_manual_btn").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("divine_gm_controls_toggle").assertDoesNotExist()
+
+        compose.onNodeWithTag("sheet_page_next").performClick()
+        compose.onNodeWithTag("character_divine_passives_section").assertIsDisplayed()
+        compose.onNodeWithTag("divine_passives_presets_btn").assertDoesNotExist()
+        compose.onNodeWithTag("divine_passives_create_btn").assertDoesNotExist()
+        compose.onNodeWithText("EDITAR", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("REMOVER", ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
