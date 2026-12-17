@@ -968,6 +968,7 @@ private fun SdoSheetSurface(
         session = data.session,
         catalog = data.catalog,
         readOnly = (archived && !data.session.isAdmin) || sheetReadOnlyOffline,
+        accessBadgeHandledByShell = true,
         isCampaignHistorian = isCampaignHistorian,
         isCampaignResponsible = isCampaignResponsible,
         snackbarHost = { SnackbarHost(snackbar) },

@@ -103,6 +103,7 @@ fun CharacterSheetScreen(
     characters: List<Character> = emptyList(),
     loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
     readOnly: Boolean = false,
+    accessBadgeHandledByShell: Boolean = false,
     saveError: String? = null,
     isCampaignHistorian: Boolean = false,
     isCampaignResponsible: Boolean = false,
@@ -136,6 +137,7 @@ fun CharacterSheetScreen(
         characters = characters,
         loadDeityDetail = loadDeityDetail,
         readOnly = readOnly,
+        accessBadgeHandledByShell = accessBadgeHandledByShell,
         saveError = saveError,
         isCampaignHistorian = isCampaignHistorian,
         isCampaignResponsible = isCampaignResponsible,
@@ -164,6 +166,7 @@ private fun CharacterSheetContent(
     characters: List<Character> = emptyList(),
     loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
     readOnly: Boolean = false,
+    accessBadgeHandledByShell: Boolean = false,
     saveError: String? = null,
     isCampaignHistorian: Boolean = false,
     isCampaignResponsible: Boolean = false,
@@ -268,6 +271,7 @@ private fun CharacterSheetContent(
                         current = current,
                         session = session,
                         readOnly = readOnly,
+                        accessBadgeHandledByShell = accessBadgeHandledByShell,
                         editable = editable,
                         isCampaignHistorian = isCampaignHistorian,
                         canDelete = canDelete,
@@ -404,12 +408,26 @@ fun sheetAccessSubtitle(
     else -> "Ficha editável"
 }
 
+@Composable
+private fun CharacterSheetInlineAccessBanner(
+    subtitle: String,
+    restricted: Boolean,
+) {
+    Text(
+        text = subtitle,
+        color = if (restricted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+    )
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun CharacterSheetTopBar(
     current: Character,
     session: UserSession,
     readOnly: Boolean,
+    accessBadgeHandledByShell: Boolean,
     editable: Boolean,
     isCampaignHistorian: Boolean,
     canDelete: Boolean,
@@ -428,48 +446,56 @@ private fun CharacterSheetTopBar(
     onPlayerLock: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
-    TopAppBar(
-        windowInsets = WindowInsets(0),
-        title = {
-            AdaptiveSingleLineText(
-                current.name.uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                minimumSize = 9.sp,
+    Column(Modifier.fillMaxWidth()) {
+        if (!accessBadgeHandledByShell) {
+            CharacterSheetInlineAccessBanner(
+                subtitle = sheetAccessSubtitle(current, session, readOnly, isCampaignHistorian),
+                restricted = readOnly || current.isLocked,
             )
-        },
-        navigationIcon = {
-            SdoIconButton(onClick = onNavigateBack, enabled = canLeaveCreation) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar")
-            }
-        },
-        actions = {
-            CharacterSheetTopBarActions(
-                current = current,
-                session = session,
-                readOnly = readOnly,
-                editable = editable,
-                isCampaignHistorian = isCampaignHistorian,
-                canDelete = canDelete,
-                canChangePlayerLock = canChangePlayerLock,
-                undoCount = undoCount,
-                redoCount = redoCount,
-                onOpenSession = onOpenSession,
-                onOpenJournal = onOpenJournal,
-                onUndo = onUndo,
-                onRedo = onRedo,
-                onSave = onSave,
-                onReopenHeritage = onReopenHeritage,
-                onHistorianLock = onHistorianLock,
-                onPlayerLock = onPlayerLock,
-                onRequestDelete = onRequestDelete,
-            )
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            titleContentColor = MaterialTheme.colorScheme.onBackground,
-            navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-        ),
-    )
+        }
+        TopAppBar(
+            windowInsets = WindowInsets(0),
+            title = {
+                AdaptiveSingleLineText(
+                    current.name.uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    minimumSize = 9.sp,
+                )
+            },
+            navigationIcon = {
+                SdoIconButton(onClick = onNavigateBack, enabled = canLeaveCreation) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar")
+                }
+            },
+            actions = {
+                CharacterSheetTopBarActions(
+                    current = current,
+                    session = session,
+                    readOnly = readOnly,
+                    editable = editable,
+                    isCampaignHistorian = isCampaignHistorian,
+                    canDelete = canDelete,
+                    canChangePlayerLock = canChangePlayerLock,
+                    undoCount = undoCount,
+                    redoCount = redoCount,
+                    onOpenSession = onOpenSession,
+                    onOpenJournal = onOpenJournal,
+                    onUndo = onUndo,
+                    onRedo = onRedo,
+                    onSave = onSave,
+                    onReopenHeritage = onReopenHeritage,
+                    onHistorianLock = onHistorianLock,
+                    onPlayerLock = onPlayerLock,
+                    onRequestDelete = onRequestDelete,
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+            ),
+        )
+    }
 }
 
 @Composable
