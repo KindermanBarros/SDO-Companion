@@ -10,7 +10,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,13 +19,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.kinderman.sdo.domain.creation.AptitudeEditLimits
 import com.kinderman.sdo.domain.model.AttributeValue
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.agilityLimitBreakdown
 import com.kinderman.sdo.ui.SdoInsetCard
-import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
+import com.kinderman.sdo.feature.character.R
 import com.kinderman.sdo.ui.sdoClickable
 
 @Composable
@@ -39,11 +41,12 @@ fun AttributeSection(
 ) {
     val limits = AptitudeEditLimits(character)
     TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.outlineVariant) {
-        SectionHeader("04", "Atributos e conhecimentos")
-        if (character.isInCreation && showAttributes) Text(
-            "Distribua exatamente 10 pontos-base. O bônus de Humanos ou Sangue-Vis é aplicado depois e não consome pontos.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
+        SdoSectionHeaderWithInfo(
+            index = "04",
+            title = "Atributos e conhecimentos",
+            infoTitle = stringResource(R.string.aptitudes_attribute_help_title),
+            infoItems = emptyList(),
+            infoSummary = stringResource(R.string.aptitudes_attribute_help),
         )
         character.attributes.forEachIndexed { attributeIndex, attribute ->
             AttributeEditor(
@@ -85,7 +88,6 @@ private fun AttributeEditor(
             if (showAttributes) {
                 AttributeBaseValueField(
                     attribute = attribute,
-                    calculation = calculation,
                     limits = limits,
                     enabled = enabled,
                     onValue = onValue,
@@ -126,8 +128,8 @@ private fun AttributeEditorHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("${attribute.acronym} // ${attribute.name.uppercase()}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-            Text("VALOR TOTAL // $total", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            AdaptiveSingleLineText("${attribute.acronym} // ${attribute.name.uppercase()}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+            AdaptiveSingleLineText("VALOR TOTAL // $total", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         Icon(
             if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -138,7 +140,7 @@ private fun AttributeEditorHeader(
 
 @Composable
 private fun AttributeBonusSummary(bonuses: List<String>) {
-    Text(
+    AdaptiveSingleLineText(
         text = if (bonuses.isNotEmpty()) "BÔNUS APLICADOS: ${bonuses.joinToString(" // ")}" else "BÔNUS APLICADOS: NENHUM",
         color = if (bonuses.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelSmall,
@@ -155,13 +157,13 @@ private fun AgilityLimitDetails(
         prefix = if (limit.contributions.isEmpty()) "" else " // ",
     ) { "${it.label}: ${it.value}" }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
+        AdaptiveSingleLineText(
             "LA // ${limit.total ?: "SEM LIMITE"}$contributions",
             color = if (limit.total != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
         )
         calculation.modifiers.firstOrNull { it.label.startsWith("LA —") }?.let { penalty ->
-            Text(
+            AdaptiveSingleLineText(
                 "PENALIDADE APLICADA // ${penalty.label} ${penalty.value.signed()}",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.labelSmall,
@@ -173,14 +175,13 @@ private fun AgilityLimitDetails(
 @Composable
 private fun AttributeBaseValueField(
     attribute: AttributeValue,
-    calculation: com.kinderman.sdo.domain.model.CalculatedValue,
     limits: AptitudeEditLimits,
     enabled: Boolean,
     onValue: (AttributeValue) -> Unit,
 ) {
-    val maximum = limits.attributeBaseMaximum(attribute, calculation.total)
-    ChoiceField("Valor-base", attribute.value.coerceIn(0, maximum), (0..maximum).toList(), enabled) {
-        onValue(attribute.copy(value = it))
+    val values = limits.attributeValues(attribute)
+    ChoiceField("Valor", (attribute.value + values.first).coerceIn(values), values.toList(), enabled) {
+        onValue(attribute.copy(value = it - values.first))
     }
 }
 
@@ -224,15 +225,17 @@ private fun AttributeBasicKnowledgeRow(
     }
     val maximum = limits.knowledgeBaseMaximum(skill.value)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1.35f)) {
-                Text(skill.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
-                Text("TOTAL ${skillCalculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
-            ChoiceField("Base", skill.value.coerceIn(0, maximum), (0..maximum).toList(), enabled, Modifier.weight(1f), onValue = onSkillValue)
-        }
+        TwoFields(
+            first = { modifier -> Column(modifier) {
+                AdaptiveSingleLineText(skill.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+                AdaptiveSingleLineText("TOTAL ${skillCalculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            } },
+            second = { modifier ->
+                ChoiceField("Base", skill.value.coerceIn(0, maximum), (0..maximum).toList(), enabled, modifier, onValue = onSkillValue)
+            },
+        )
         if (skillBonuses.isNotEmpty()) {
-            Text(
+            AdaptiveSingleLineText(
                 "Bônus aplicados: ${skillBonuses.joinToString(" // ")}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +21,7 @@ import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.CatalogKind
 import com.kinderman.sdo.domain.model.SpecialKnowledge
 import com.kinderman.sdo.ui.SdoInsetCard
+import com.kinderman.sdo.ui.SdoInfoButton
 import com.kinderman.sdo.ui.SdoTextButton
 
 internal data class KnowledgeEditorOptions(
@@ -49,7 +50,7 @@ internal fun SpecialKnowledgeList(
     val catalogOptions = remember(catalog, kind) { catalog.filter { it.kind == kind } }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        AdaptiveSingleLineText(title.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         values.forEachIndexed { index, knowledge ->
             SpecialKnowledgeCard(
                 index = index,
@@ -104,16 +105,20 @@ private fun SpecialKnowledgeCard(
     val toggleLabel = if (expanded) "FECHAR" else "EDITAR"
 
     SdoInsetCard(contentPadding = 6.dp, verticalSpacing = 4.dp) {
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = MaterialTheme.colorScheme.onSurface)
-                Text(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
-            SdoTextButton(onClick = onToggleExpand) { Text(toggleLabel) }
-            if (options.allowEntryChanges) {
-                RemoveButton(options.enabled, "Remover conhecimento", onClick = onRemove)
-            }
-        }
+        TwoFields(
+            first = { modifier -> Column(modifier) {
+                AdaptiveSingleLineText(title, color = MaterialTheme.colorScheme.onSurface)
+                AdaptiveSingleLineText(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            } },
+            second = { modifier -> Row(modifier, horizontalArrangement = Arrangement.End) {
+                val description = knowledge.mechanicalEffect.ifBlank { knowledge.description }
+                if (description.isNotBlank()) SdoInfoButton(title = title, message = description)
+                SdoTextButton(onClick = onToggleExpand) { AdaptiveSingleLineText(toggleLabel) }
+                if (options.allowEntryChanges) {
+                    RemoveButton(options.enabled, "Remover conhecimento", onClick = onRemove)
+                }
+            } },
+        )
         if (expanded) {
             SpecialKnowledgeFields(
                 knowledge = knowledge,
@@ -151,7 +156,7 @@ private fun SpecialKnowledgeFields(
     val published = knowledge.catalogEntryId.isNotBlank()
     val selectedAttribute = knowledge.attribute.takeIf { current -> attributeOptions.any { it.first == current } }
         ?: attributeOptions.firstOrNull()?.first.orEmpty()
-    val maxLevel = options.limits.knowledgeBaseMaximum(knowledge.value)
+    val maxLevel = options.limits.knowledgeBaseMaximum(knowledge)
     val levelEnabled = options.enabled && options.initialLevel == null
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,7 +174,7 @@ private fun SpecialKnowledgeFields(
         ) { value -> onUpdate(knowledge.copy(attribute = value)) }
         ChoiceField(
             "Valor-base",
-            knowledge.value.coerceIn(0, 5),
+            knowledge.value.coerceIn(0, maxLevel),
             (0..maxLevel).toList(),
             levelEnabled,
             onValue = onLevelChange,
@@ -187,22 +192,18 @@ private fun SpecialKnowledgeNotes(
     adjustedLevel: Int,
     creationMode: Boolean,
 ) {
-    val usefulDescription = knowledge.mechanicalEffect.ifBlank { knowledge.description }
     val showCreationTotal = creationMode && adjustedLevel != knowledge.value
     val showEquippedTotal = !creationMode && knowledge.name.isNotBlank() && adjustedLevel != knowledge.value + knowledge.adjustment
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (knowledge.category.isNotBlank()) {
-            Text("CATEGORIA // ${knowledge.category}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            AdaptiveSingleLineText("CATEGORIA // ${knowledge.category}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
         }
         if (showCreationTotal) {
-            Text("TOTAL COM FONTES // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        }
-        if (usefulDescription.isNotBlank()) {
-            Text(usefulDescription, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+            AdaptiveSingleLineText("TOTAL COM FONTES // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
         }
         if (showEquippedTotal) {
-            Text("TOTAL EQUIPADO // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            AdaptiveSingleLineText("TOTAL EQUIPADO // $adjustedLevel", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

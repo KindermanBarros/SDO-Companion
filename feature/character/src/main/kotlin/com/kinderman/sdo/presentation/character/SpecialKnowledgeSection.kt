@@ -1,11 +1,7 @@
 package com.kinderman.sdo.presentation.character
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import com.kinderman.sdo.domain.catalog.requestKnowledgeLevel
 import com.kinderman.sdo.domain.creation.AptitudeEditLimits
 import com.kinderman.sdo.domain.creation.CharacterCreation
@@ -29,8 +25,6 @@ internal fun SpecialKnowledgeSection(
     lockLevels: Boolean = false,
     allowEntryChanges: Boolean = true,
 ) {
-    var specializationName by rememberSaveable(character.id) { mutableStateOf("") }
-    var creatingSpecialization by rememberSaveable(character.id) { mutableStateOf(false) }
     val allKnowledges = CharacterCreation.specialKnowledges(character)
     val limits = AptitudeEditLimits(character)
     val pendingKnowledge = allKnowledges.firstOrNull { it.pendingMilestoneLevels.isNotEmpty() }
@@ -65,21 +59,10 @@ internal fun SpecialKnowledgeSection(
             }
         }
     }
-    pendingKnowledge?.let { knowledge ->
-        PendingKnowledgeMilestoneDialogs(
-            character = character,
-            knowledge = knowledge,
-            catalog = catalog,
-            creatingSpecialization = creatingSpecialization,
-            specializationName = specializationName,
-            onSpecializationNameChange = { specializationName = it },
-            onStartSpecialization = { creatingSpecialization = true },
-            onCancelSpecialization = {
-                creatingSpecialization = false
-                specializationName = ""
-            },
-            onChange = onChange,
-        )
+    pendingKnowledge?.takeIf { enabled }?.let { knowledge ->
+        key(character.id, knowledge.id, knowledge.pendingMilestoneLevels.firstOrNull()) {
+            PendingKnowledgeMilestoneDialogs(character, knowledge, catalog, onChange)
+        }
     }
 }
 

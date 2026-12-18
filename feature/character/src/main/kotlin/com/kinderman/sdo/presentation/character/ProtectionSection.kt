@@ -11,7 +11,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +31,8 @@ internal fun ProtectionSection(character: Character, enabled: Boolean, onChange:
     TechPanel(accent = MaterialTheme.colorScheme.secondary) {
         SectionHeader("06", "Proteções")
         when (character.loadCondition) {
-            com.kinderman.sdo.domain.model.LoadCondition.OVERLOADED -> Text("SOBRECARREGADO // −2 aplicado à Esquiva", color = MaterialTheme.colorScheme.error)
-            com.kinderman.sdo.domain.model.LoadCondition.IMMOBILE -> Text("IMÓVEL // não pode usar Esquiva", color = MaterialTheme.colorScheme.error)
+            com.kinderman.sdo.domain.model.LoadCondition.OVERLOADED -> AdaptiveSingleLineText("SOBRECARREGADO // −2 aplicado à Esquiva", color = MaterialTheme.colorScheme.error)
+            com.kinderman.sdo.domain.model.LoadCondition.IMMOBILE -> AdaptiveSingleLineText("IMÓVEL // não pode usar Esquiva", color = MaterialTheme.colorScheme.error)
             else -> Unit
         }
         val formulas = linkedMapOf(
@@ -75,13 +75,13 @@ private fun ProtectionEditor(
     SdoInsetCard(accent = MaterialTheme.colorScheme.secondary) {
         Row(Modifier.fillMaxWidth().sdoClickable { expanded = !expanded }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text(name.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                Text("TOTAL $total", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleLarge)
+                AdaptiveSingleLineText(name.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                AdaptiveSingleLineText("TOTAL $total", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleLarge)
             }
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Recolher $name" else "Expandir $name", tint = MaterialTheme.colorScheme.secondary)
         }
         if (expanded) {
-            Text("CÁLCULO // $formula = $base", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            AdaptiveSingleLineText("CÁLCULO // $formula = $base", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SdoIconButton(
                     enabled = enabled && adjustment > -base,
@@ -89,7 +89,7 @@ private fun ProtectionEditor(
                 ) {
                     Icon(Icons.Default.Remove, "Diminuir ajuste de $name", tint = MaterialTheme.colorScheme.secondary)
                 }
-                Text("AJUSTE ${adjustment.signed()}", color = MaterialTheme.colorScheme.secondary)
+                AdaptiveSingleLineText("AJUSTE ${adjustment.signed()}", color = MaterialTheme.colorScheme.secondary)
                 SdoIconButton(
                     enabled = enabled,
                     onClick = { onAdjustment(adjustment + 1) },
@@ -98,7 +98,7 @@ private fun ProtectionEditor(
                 }
             }
             val adjustmentLabel = adjustment.signed()
-            Text(
+            AdaptiveSingleLineText(
                 "BASE $base // AJUSTE $adjustmentLabel // TOTAL $total",
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.labelSmall,

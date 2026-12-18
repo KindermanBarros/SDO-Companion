@@ -4,6 +4,14 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Aptitudes attribute limits, milestone dialogs and compact layout (`InDevReview`)
+Updated: 2026-12-18 10:20 America/La_Paz on `lab/canonical-ability-edits`.
+- Owner defined permanent attribute ceilings as 5 for Avatars and 10 for all other categories, including mortals. Selectors include racial bonuses (e.g. 1..5 with +1 for an Avatar) while storing only the allocated base. Creation validation shares the limits and retains its 10-point base budget. Equipment/temporary effects are separate from permanent selection limits.
+- Milestone dialogs now own their form/error state, reset picker selection per character/knowledge/milestone, prevent repeated reward application before recomposition, and retain pending choices on validation errors. Read-only sheets do not open mutation dialogs. Knowledge level requests now respect their governing permanent attribute before creating milestone prompts.
+- Added shared `SdoAdaptiveDialog` with bounded content, keyboard/safe insets, reflowing actions and measured whole-word titles. Catalog filters/results share one scroll container; descriptions use the existing reusable `SdoInfoButton`. Aptitude card text reuses `AdaptiveSingleLineText`; paired controls reuse responsive `TwoFields`.
+- Dev Debug Kotlin compilation and domain/designsystem/character Detekt passed. Tests, fresh screenshots and runtime crash reproduction remain deferred by owner preference. The existing emulator crash buffer had no milestone-specific trace, so the source-level repairs still require device acceptance.
+- Applied skills: Android Implementation and Android UI Layer.
+
 ### Aptitudes tab responsibility and duplication review (`InDevReview`)
 Updated: 2026-12-18 10:07 America/La_Paz on `lab/canonical-ability-edits`.
 - Reviewed attributes, special knowledge, protections, and creation-wizard callers. Extracted focused attribute/protection editors, the knowledge list, and milestone dialogs from the mixed core/phase files. Removed the unused legacy knowledge editor.

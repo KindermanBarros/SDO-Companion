@@ -23,10 +23,12 @@ data class InitialKnowledgeAllocation(
     }
 }
 
+fun Character.maximumKnowledgeLevel(knowledge: SpecialKnowledge): Int =
+    minOf(5, permanentAttributeValue(knowledge.attribute)).coerceAtLeast(0)
+
 fun Character.withKnowledgeLevel(knowledgeId: String, requestedLevel: Int, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId } ?: return this
-    val attributeLimit = permanentAttributeValue(current.attribute)
-    val level = requestedLevel.coerceIn(0, minOf(5, attributeLimit))
+    val level = requestedLevel.coerceIn(0, maximumKnowledgeLevel(current))
     val reached = current.reachedMilestones(level)
     val updatedKnowledge = current.copy(value = level, milestoneLevels = reached.sorted())
     val updated = replaceKnowledge(updatedKnowledge)
@@ -84,7 +86,7 @@ private fun runicSourceLevelForMilestone(milestone: Int): Int = when (milestone)
 fun Character.requestKnowledgeLevel(knowledgeId: String, requestedLevel: Int, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId } ?: return this
     require(current.pendingMilestoneLevels.isEmpty()) { "Resolva a recompensa pendente antes de alterar novamente o nível." }
-    val target = requestedLevel.coerceIn(0, 5)
+    val target = requestedLevel.coerceIn(0, maximumKnowledgeLevel(current))
     val pending = listOf(3, 5).filter { it > current.value && it <= target && current.milestoneRewards.none { reward -> reward.level == it } }
     if (pending.isEmpty()) return withKnowledgeLevel(knowledgeId, target, catalog)
     return replaceKnowledge(current.copy(pendingMilestoneLevels = pending, pendingTargetLevel = target))
