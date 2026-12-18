@@ -43,7 +43,7 @@ object DivinePassiveCatalog {
             category = DivinePassiveCategory.CONCEPTUAL_IMMUNITY,
             scope = DivinePassiveScope.VESSEL_ACTIVE,
             trigger = "Enquanto o Receptáculo existir",
-            description = "Seu Receptáculo recusa a decadência mortal: não envelhece, ignora fome, sono, asfixia e venenos comuns, e não morre por sangramento mundano. Mesmo se cair em combate, sua consciência permanece intacta até o fim da cena.",
+            description = "Seu Receptáculo recusa a decadência biológica: não envelhece, ignora fome, sono, fadiga climática, asfixia, doenças e venenos comuns, e não morre por sangramento mundano.",
             limitation = "Dano sobrenatural e Corrupção Divina ainda podem derrubar o Receptáculo em combate tático.",
         ),
         DivinePassivePreset(
@@ -130,13 +130,13 @@ object DivinePassiveCatalog {
         ),
         DivinePassivePreset(
             id = "preset.dominio.toque_soberano",
-            name = "Milagre Fantasma",
+            name = "Afinidade de Ofício",
             pillar = DivinePillarKind.DOMINIO,
             category = DivinePassiveCategory.DOMAIN_AUTHORITY,
             scope = DivinePassiveScope.ALWAYS_ACTIVE,
-            trigger = "Ao expressar livremente seu Domínio na cena",
-            description = "Realiza maravilhas livres do seu Domínio à vontade (0 PD) sem rolagem — faz chamas dançarem sem queimar, sombras sussurrarem, aço cantar ou o ambiente dobrar-se ao seu humor conceitual.",
-            limitation = "Efeitos que causem dano direto ou forcem PJs contra a vontade exigem um Ato de Domínio.",
+            trigger = "Ao empunhar, usar ou operar elementos ligados ao seu Domínio",
+            description = "Qualquer ferramenta, arma, instrumento ou matéria ligada ao seu Domínio opera com perfeição impecável em suas mãos: nunca falha por defeito comum, não emperra nem se desgasta enquanto você a utilizar.",
+            limitation = "Não transforma objetos mundanos em relíquias nem substitui Atos de Domínio ofensivos.",
         ),
         DivinePassivePreset(
             id = "preset.dominio.imunidade_conceitual",
@@ -150,12 +150,12 @@ object DivinePassiveCatalog {
         ),
         DivinePassivePreset(
             id = "preset.dominio.selo_de_origem",
-            name = "Coroa de Maestria",
+            name = "Selo de Consagração",
             pillar = DivinePillarKind.DOMINIO,
             category = DivinePassiveCategory.DOMAIN_AUTHORITY,
             scope = DivinePassiveScope.ON_TRIGGER,
-            trigger = "Quando obras, pactos ou fenômenos são consagrados ao Domínio",
-            description = "Seu Domínio obedece à sua presença como servo vivo: objetos ou acordos consagrados ao seu conceito atendem comandos simples sem gastar PD, resistem ao desgaste do tempo e jamais se voltam contra você.",
+            trigger = "Quando objetos ou obras são formalmente consagrados ao seu Domínio",
+            description = "Objetos e obras consagrados ao seu conceito recusam deterioração comum, conservam o selo da sua autoridade e jamais podem ser usados contra você por mortais comuns.",
             limitation = "A bênção se extingue na hora se o portador violar o Tabu da deidade.",
         ),
         DivinePassivePreset(
@@ -279,7 +279,7 @@ object DivinePassiveCatalog {
             category = DivinePassiveCategory.PRESENCE_SOVEREIGNTY,
             scope = DivinePassiveScope.NEAR_ANCHOR,
             trigger = "Sempre que desejar perceber através de uma Âncora ou Arauto",
-            description = "Você vê, ouve e sussurra através de qualquer Âncora ou Arauto vinculado, acompanhando múltiplas cenas simultaneamente e respondendo com presságios ou conselhos diretos sem gastar PD.",
+            description = "Você enxerga e ouve continuamente através de qualquer Âncora ou Arauto ativo, acompanhando múltiplas cenas simultaneamente sem precisar se concentrar nem gastar PD.",
             limitation = "Intervir fisicamente ou impor efeitos mecânicos na cena exige um Ato de Domínio.",
         ),
         DivinePassivePreset(

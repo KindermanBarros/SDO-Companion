@@ -64,13 +64,13 @@ object DivineDomainActCatalog {
         // --- ASPECTO (7) ---
         DivineDomainActPreset(
             id = "act.aspecto.sinal_corporal",
-            name = "Aura da Forma Soberana",
+            name = "Sinal Corporal",
             pillar = DivinePillarKind.ASPECTO,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Scene,
-            description = "Milagre Fantasma: deixa transparecer sua natureza mítica (olhos de brasa, sombra colossal ou voz que ressoa no peito), silenciando mortais comuns e impondo respeito imediato.",
+            description = "Altera deliberadamente um traço físico menor do Receptáculo na cena (olhos em brasa, voz ressoante, vestes impecáveis sem sangue ou poeira, postura impossivelmente leve) sem causar dano.",
         ),
         DivineDomainActPreset(
             id = "act.aspecto.feito_sobrehumano",
@@ -136,13 +136,13 @@ object DivineDomainActCatalog {
         // --- DOMINIO (9) ---
         DivineDomainActPreset(
             id = "act.dominio.sinal_conceitual",
-            name = "Milagre Fantasma do Conceito",
+            name = "Milagre Fantasma",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Short,
             durationKind = DurationKind.Scene,
-            description = "Manifesta ecos livres e dramáticos do seu Domínio na cena (chamas que não queimam, sombras vivas, bruma súbita ou silêncio absoluto) sem causar dano direto.",
+            description = "Manifesta ativamente um floreio livre do seu Domínio na cena (chamas que dançam sem queimar, sombras vivas, bruma súbita ou silêncio teatral) sem causar dano direto.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.adivinhacao",
@@ -186,7 +186,7 @@ object DivineDomainActCatalog {
         ),
         DivineDomainActPreset(
             id = "act.dominio.decreto_conceitual",
-            name = "Coroa de Maestria",
+            name = "Decreto de Maestria",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 3,
             executionKind = ExecutionKind.Action,
@@ -228,13 +228,13 @@ object DivineDomainActCatalog {
         // --- SANTUARIO (7) ---
         DivineDomainActPreset(
             id = "act.santuario.sinal_limiar",
-            name = "Voz do Limiar",
+            name = "Convite de Limiar",
             pillar = DivinePillarKind.SANTUARIO,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Instant,
-            description = "Sente instantaneamente qualquer passo sobre as fronteiras do Santuário e faz sua voz ou presságio ecoar em qualquer câmara ou estrada do território consagrado.",
+            description = "Concede ou revoga na hora o direito de passagem de um alvo no seu Santuário, ou acende um guia luminoso/sonoro conduzindo convidados pelo caminho seguro até sua presença.",
         ),
         DivineDomainActPreset(
             id = "act.santuario.remodelar_chancel",
@@ -300,13 +300,13 @@ object DivineDomainActCatalog {
         // --- PRESENCA (7) ---
         DivineDomainActPreset(
             id = "act.presenca.sussurro_ancora",
-            name = "Sussurro pela Âncora",
+            name = "Sinal de Presságio",
             pillar = DivinePillarKind.PRESENCA,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Instant,
-            description = "Projeta sua voz, um presságio nítido ou uma visão curta através de qualquer Âncora ou Arauto, independentemente da distância entre reinos.",
+            description = "Envia deliberadamente uma frase curta, presságio simbólico ou calafrio de aviso diretamente à mente de um Arauto ou fiel vinculado, a qualquer distância.",
         ),
         DivineDomainActPreset(
             id = "act.presenca.bencao_vinculo",

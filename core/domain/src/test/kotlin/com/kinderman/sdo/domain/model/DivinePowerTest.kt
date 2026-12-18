@@ -224,6 +224,11 @@ class DivinePowerTest {
         assertEquals(30, presets.map { it.id }.distinct().size)
         assertEquals(30, acts.size)
         assertEquals(30, acts.map { it.id }.distinct().size)
+        val passiveNames = presets.map { it.name.trim().lowercase() }.toSet()
+        val actNames = acts.map { it.name.trim().lowercase() }.toSet()
+        assertEquals(30, passiveNames.size)
+        assertEquals(30, actNames.size)
+        assertTrue(passiveNames.intersect(actNames).isEmpty())
         DivinePillarKind.entries.forEach { pillar ->
             assertTrue(com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.byPillar(pillar).size >= 7)
         }
