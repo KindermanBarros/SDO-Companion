@@ -235,6 +235,7 @@ class DivinePowerTest {
         val base = deity()
         val added = base.withAddedDivinePassive(presets.first().toCapability())
         assertEquals(1, added.divineAscension.passiveCapabilities.size)
+        assertTrue(added.domainActAbilities().isEmpty())
         val first = added.divineAscension.passiveCapabilities.single()
         val updated = added.withUpdatedDivinePassive(first.copy(name = "Carne Renovada"))
         assertEquals("Carne Renovada", updated.divineAscension.passiveCapabilities.single().name)

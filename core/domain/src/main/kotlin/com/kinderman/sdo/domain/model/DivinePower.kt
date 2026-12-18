@@ -123,6 +123,9 @@ fun Character.canCastDomainAct(pdCost: Int): Boolean {
 }
 
 fun Character.domainActAbilities(): List<Ability> = allCanonicalAbilitiesSafely().filter { ability ->
+    if (ability.id.startsWith("divine-passive:") || ability.execution.kind == ExecutionKind.Passive) {
+        return@filter false
+    }
     val cost = ability.cost as? AbilityCost.PowerCost
     cost != null && (cost.resource == SpendableResource.PD || cost.isDivineOrLuckBased)
 }
