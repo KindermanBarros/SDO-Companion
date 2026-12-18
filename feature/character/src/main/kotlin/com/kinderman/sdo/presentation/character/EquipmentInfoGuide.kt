@@ -66,7 +66,7 @@ internal object EquipmentInfoGuide {
         SdoInfoItem(
             badge = "FORJA SDO",
             title = "Base · Material/Liga · Qualidade",
-            body = "Calcula automaticamente PH, preço, carga, durabilidade, PG, PL, LA e espaços de aprimoramento segundo o Livro do Jogador.",
+            body = "Calcula automaticamente PH, carga, durabilidade, PG, PL, LA e espaços de aprimoramento segundo o Livro do Jogador.",
         ),
         SdoInfoItem(
             badge = "DO ZERO",
