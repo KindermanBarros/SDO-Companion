@@ -15,6 +15,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 
 | ID | Item | Requirements | Status |
 |---|---|---|---|
+| Owner knowledge reward follow-up (2026-12-18) | Match milestone rewards to the governing attribute and require an attribute before increasing knowledge levels | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner Aptitudes bug report (2026-12-18) | Correct divine attribute ceilings, milestone reward crashes and compact phone layouts using shared info controls | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview; build/static checks passed, runtime acceptance pending |
 | Owner Aptitudes review (2026-12-18) | Refactor Aptitudes editors and shared creation behaviors around focused responsibilities and reusable rules | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner ability-edit patch (2026-12-18) | Centralize canonical ability edits and skip Session favorite autosaves when the ability is absent | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |

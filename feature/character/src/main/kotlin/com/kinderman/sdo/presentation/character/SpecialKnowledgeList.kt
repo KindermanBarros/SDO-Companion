@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.kinderman.sdo.feature.character.R
 import com.kinderman.sdo.domain.catalog.canAddCatalogEntry
 import com.kinderman.sdo.domain.catalog.toSpecialKnowledge
 import com.kinderman.sdo.domain.creation.AptitudeEditLimits
@@ -67,7 +69,7 @@ internal fun SpecialKnowledgeList(
         }
         AddButton("Selecionar do catálogo", options.enabled && canAddEntry && catalogOptions.isNotEmpty()) { selecting = true }
         AddButton("Adicionar manualmente", options.enabled && canAddEntry) {
-            val knowledge = SpecialKnowledge(attribute = attributeOptions.firstOrNull()?.first.orEmpty(), value = options.initialLevel ?: 0, category = kind.name)
+            val knowledge = SpecialKnowledge(value = options.initialLevel ?: 0, category = kind.name)
             expandedKnowledgeId = knowledge.id
             onValues(values + knowledge)
         }
@@ -154,10 +156,13 @@ private fun SpecialKnowledgeFields(
     onLevelChange: (Int) -> Unit,
 ) {
     val published = knowledge.catalogEntryId.isNotBlank()
-    val selectedAttribute = knowledge.attribute.takeIf { current -> attributeOptions.any { it.first == current } }
-        ?: attributeOptions.firstOrNull()?.first.orEmpty()
+    val selectedAttribute = attributeOptions.firstOrNull {
+        it.first.equals(knowledge.attribute.trim(), ignoreCase = true)
+    }?.first.orEmpty()
+    val hasAttribute = selectedAttribute.isNotBlank()
     val maxLevel = options.limits.knowledgeBaseMaximum(knowledge)
-    val levelEnabled = options.enabled && options.initialLevel == null
+    val levelEnabled = options.enabled && options.initialLevel == null && hasAttribute && maxLevel > 0
+    val selectAttributeLabel = stringResource(R.string.knowledge_select_attribute)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!published) {
@@ -168,9 +173,9 @@ private fun SpecialKnowledgeFields(
         ChoiceField(
             "Atributo",
             selectedAttribute,
-            attributeOptions.map { it.first },
-            options.enabled && !published,
-            display = { acronym -> formatAttributeOption(attributeOptions, acronym) },
+            listOf("") + attributeOptions.map { it.first },
+            options.enabled && (!published || !hasAttribute),
+            display = { acronym -> formatAttributeOption(attributeOptions, acronym).ifBlank { selectAttributeLabel } },
         ) { value -> onUpdate(knowledge.copy(attribute = value)) }
         ChoiceField(
             "Valor-base",

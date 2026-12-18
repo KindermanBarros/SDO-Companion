@@ -3,7 +3,8 @@
     <string name="aptitudes_attribute_help_title">Valores dos atributos</string>
     <string name="aptitudes_attribute_help">O seletor inclui o bônus racial. Na criação, distribua 10 pontos de base; o bônus racial não consome esses pontos. Avatares têm teto permanente 5 e as demais categorias, 10. Equipamentos e efeitos aparecem no total calculado.</string>
     <string name="knowledge_milestone_title">Recompensa · nível %1$d</string>
-    <string name="knowledge_milestone_help">Escolha uma recompensa do catálogo ou crie uma especialização. O nível só é confirmado após resolver todos os marcos pendentes.</string>
+    <string name="knowledge_milestone_help">As recompensas disponíveis correspondem ao Atributo principal %1$s. Escolha no catálogo ou crie uma especialização. O nível só é confirmado após resolver todos os marcos pendentes.</string>
+    <string name="knowledge_select_attribute">Selecione o atributo principal</string>
     <string name="knowledge_specialization_title">Especialização · nível %1$d</string>
     <string name="knowledge_specialization_name">Nome da especialização</string>
     <string name="knowledge_specialization_action">Especialização</string>

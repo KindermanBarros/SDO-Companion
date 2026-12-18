@@ -56,7 +56,7 @@ internal fun PendingKnowledgeMilestoneDialogs(
     if (!creatingSpecialization) {
         CatalogPickerDialog(
             title = stringResource(R.string.knowledge_milestone_title, level),
-            entries = eligibleMilestoneRewards(knowledge, catalog),
+            entries = character.eligibleMilestoneRewards(knowledge, catalog),
             onDismiss = { onChange(character.cancelKnowledgeLevelRequest(knowledge.id)) },
             extraActionLabel = stringResource(R.string.knowledge_specialization_action),
             onExtraAction = {
@@ -64,7 +64,7 @@ internal fun PendingKnowledgeMilestoneDialogs(
                 error = null
             },
             errorMessage = error,
-            helpMessage = stringResource(R.string.knowledge_milestone_help),
+            helpMessage = stringResource(R.string.knowledge_milestone_help, knowledge.attribute),
             onSelect = { reward ->
                 applyReward { character.resolveKnowledgeMilestone(knowledge.id, reward, catalog) }
             },

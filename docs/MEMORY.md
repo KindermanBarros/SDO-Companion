@@ -4,6 +4,12 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Attribute-based knowledge rewards and required governing attribute (`InDevReview`)
+Updated: 2026-12-18 10:31 America/La_Paz on `lab/canonical-ability-edits`.
+- Milestone rewards now match the governing attribute directly or through the reward's source knowledge, including custom knowledge names. Category-specific reward kinds still apply. Sheet collection membership resolves legacy/manual category metadata. Entries without an identifiable attribute are excluded instead of receiving an inferred category by guesswork.
+- New manual knowledge starts without an attribute; the editor displays an explicit selection prompt and disables level changes until an attribute with an available level is selected. Missing attributes on older catalog entries can be repaired. Direct level changes, milestone requests/resolution, and special-knowledge level-up rewards enforce the governing attribute and permanent level ceiling.
+- Existing category-filter test fixtures now declare their governing attribute. Dev Debug Kotlin compilation and domain/character Detekt passed. Test execution and emulator verification remain deferred by owner preference. Applied skills: Android Implementation and Android UI Layer.
+
 ### Aptitudes attribute limits, milestone dialogs and compact layout (`InDevReview`)
 Updated: 2026-12-18 10:20 America/La_Paz on `lab/canonical-ability-edits`.
 - Owner defined permanent attribute ceilings as 5 for Avatars and 10 for all other categories, including mortals. Selectors include racial bonuses (e.g. 1..5 with +1 for an Avatar) while storing only the allocated base. Creation validation shares the limits and retains its 10-point base budget. Equipment/temporary effects are separate from permanent selection limits.
