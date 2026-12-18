@@ -46,6 +46,7 @@ import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoFilterChip
+import com.kinderman.sdo.ui.SdoInfoButton
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
@@ -354,7 +355,7 @@ private fun DivineCompanionPicker(
 ) {
     if (companions.isEmpty()) {
         Text(
-            "Nenhum outro personagem encontrado nesta campanha. Use \"NPC / Criatura\" para cadastrar manualmente.",
+            "Sem companheiros nesta campanha. Use \"NPC / Criatura\".",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -426,12 +427,22 @@ private fun DivineGrantedAbilitiesEditor(
     onRemoveAbility: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SdoMetadataText("DÁDIVAS ENTREGUES (PODERES E MAGIAS)", color = DivineGoldAccent)
-        Text(
-            "Crie ou importe os Poderes e Magias que ${deityName.ifBlank { "a deidade" }} concede por meio deste vínculo.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoMetadataText(
+                "DÁDIVAS (PODERES E MAGIAS)",
+                color = DivineGoldAccent,
+                modifier = Modifier.weight(1f),
+            )
+            SdoInfoButton(
+                title = "Dádivas do Vínculo",
+                message = "Poderes e Magias concedidos por ${deityName.ifBlank { "esta deidade" }} ao alvo vinculado, criados ou importados no molde oficial de habilidades.",
+                accent = DivineGoldAccent,
+            )
+        }
         DivineGrantedAbilityAddRow(
             hasCatalogEntries = hasCatalogEntries,
             onAddPower = { onAddManual(AbilityKind.POWER) },
@@ -440,7 +451,7 @@ private fun DivineGrantedAbilitiesEditor(
         )
         if (grantedAbilities.isEmpty()) {
             Text(
-                "Nenhum poder ou magia concedido ainda.",
+                "Nenhuma dádiva adicionada.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

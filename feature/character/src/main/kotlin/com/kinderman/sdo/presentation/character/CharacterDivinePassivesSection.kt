@@ -37,10 +37,11 @@ import com.kinderman.sdo.domain.model.withUpdatedDivinePassive
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoField
 import com.kinderman.sdo.ui.SdoFilterChip
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
-import com.kinderman.sdo.ui.SectionHeader
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 
@@ -64,11 +65,18 @@ internal fun CharacterDivinePassivesSection(
         modifier = Modifier.fillMaxWidth().testTag("character_divine_passives_section"),
         accent = DivineGoldAccent,
     ) {
-        SectionHeader("03", "Passivas Divinas")
-        SdoMetadataText(
-            text = "0 PD — EFEITOS SEMPRE ATIVOS OU POR GATILHO DA NATUREZA DIVINA (${passives.size})",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
+        SdoSectionHeaderWithInfo(
+            index = "03",
+            title = "Passivas (${passives.size})",
+            infoTitle = "Passivas Divinas (0 PD)",
+            infoItems = listOf(
+                SdoInfoItem(
+                    title = "Custo Zero",
+                    body = "Efeitos sempre ativos ou por gatilho ligados à natureza divina; não consomem Pontos de Destino.",
+                    badge = "0 PD",
+                ),
+            ),
+            accent = DivineGoldAccent,
         )
         SheetTextField(
             label = "Buscar passivas divinas",

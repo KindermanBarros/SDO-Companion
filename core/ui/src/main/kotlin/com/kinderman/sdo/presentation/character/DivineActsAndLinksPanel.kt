@@ -53,6 +53,8 @@ import com.kinderman.sdo.domain.model.withVesselActive
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoCardTitle
+import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
@@ -63,18 +65,67 @@ import com.kinderman.sdo.ui.TelemetryTag
 
 private const val ACTIVE_SCENE_ID = "cena-atual"
 
-private fun vesselActivationDescription(
+private fun vesselActivationStatus(
     character: Character,
     runtime: CharacterDivineRuntime,
     vesselAlive: Boolean,
 ): String = when {
-    !vesselAlive ->
-        "Corpo físico indisponível (PV ${character.life.current}/${character.lifeMaximum}, destino ${runtime.divineFate.name}). O Receptáculo só é válido enquanto estiver vivo."
-    runtime.vesselActive ->
-        "Receptáculo ativo (PV ${character.life.current}/${character.lifeMaximum}). Abas táticas habilitadas."
-    else ->
-        "Receptáculo desativado. Ative para encarnar no corpo físico e usar as abas táticas."
+    !vesselAlive -> "Indisponível · PV ${character.life.current}/${character.lifeMaximum}"
+    runtime.vesselActive -> "Ativo · PV ${character.life.current}/${character.lifeMaximum}"
+    else -> "Desativado"
 }
+
+private val vesselInfoItems = listOf(
+    SdoInfoItem(
+        title = "Custo em Presença",
+        body = "Ativar o Receptáculo consome 2 pontos de Presença (como um Avatar).",
+        badge = "2 PRESENÇA",
+    ),
+    SdoInfoItem(
+        title = "Condição do Corpo",
+        body = "Só pode permanecer ativo enquanto o corpo físico estiver vivo (PV > 0) e a deidade estiver ativa.",
+        badge = "PV > 0",
+    ),
+    SdoInfoItem(
+        title = "Combate & Magias",
+        body = "Habilita combate tático, equipamento e abas de ficha mortal enquanto encarnado.",
+    ),
+)
+
+private fun domainActsInfoItems(dominio: Int, baseDc: Int) = listOf(
+    SdoInfoItem(
+        title = "CD contra PJs: $baseDc",
+        body = "Fórmula: 15 + Domínio ($dominio) + PD extras investidos. Contra o mundo comum, Atos de Domínio não exigem rolagem.",
+        badge = "RESISTÊNCIA",
+    ),
+    SdoInfoItem(
+        title = "Violação de Tabu",
+        body = "Quebrar o Tabu custa ${DivineRules.TABU_VIOLATION_PD_COST} PD imediatamente e bloqueia Atos de Domínio até o fim da cena.",
+        badge = "TABU",
+    ),
+    SdoInfoItem(
+        title = "Recuperação & Cena",
+        body = "Recupere PD convertendo Vitalidade/Âncora ou reinicie os gastos e bloqueios ao trocar de cena.",
+    ),
+)
+
+private val divineLinksInfoItems = listOf(
+    SdoInfoItem(
+        title = "Custo de Presença",
+        body = "Âncora / Arauto consome 1 Presença; Avatar consome 2 Presença. Capacidade total = 2 × Presença atual.",
+        badge = "CAPACIDADE",
+    ),
+    SdoInfoItem(
+        title = "Sobrecarga",
+        body = "Até +2 acima da capacidade ao custo de 1 PD por ponto excedente por cena; vínculos sem suporte ficam suspensos.",
+        badge = "LIMITE +2",
+    ),
+    SdoInfoItem(
+        title = "Dádivas Concedidas",
+        body = "Vincule companheiros da campanha ou NPCs manuais e associe Poderes ou Magias criados no molde oficial.",
+        badge = "PODERES & MAGIAS",
+    ),
+)
 
 @Composable
 fun DivineVesselActivationCard(
@@ -91,21 +142,27 @@ fun DivineVesselActivationCard(
         modifier = modifier,
         accent = if (vesselOperational) DivineGoldAccent else MaterialTheme.colorScheme.outlineVariant,
         contentPadding = 12.dp,
-        verticalSpacing = 8.dp,
+        verticalSpacing = 4.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TelemetryTag("RECEPTÁCULO // CORPO FÍSICO (2 PRESENÇA)", DivineGoldAccent)
+                TelemetryTag("RECEPTÁCULO · 2 PRESENÇA", DivineGoldAccent)
                 Text(
-                    vesselActivationDescription(character, runtime, vesselAlive),
+                    vesselActivationStatus(character, runtime, vesselAlive),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SdoInfoButton(
+                title = "Receptáculo Físico",
+                items = vesselInfoItems,
+                accent = DivineGoldAccent,
+                modifier = Modifier.testTag("divine_vessel_info_btn"),
+            )
             Box(Modifier.testTag("divine_vessel_active_switch")) {
                 SdoSwitch(
                     checked = vesselOperational,
@@ -123,6 +180,7 @@ fun DivineVesselActivationCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DivineDomainActsCard(
     character: Character,
@@ -146,12 +204,26 @@ fun DivineDomainActsCard(
         contentPadding = 12.dp,
         verticalSpacing = 10.dp,
     ) {
-        TelemetryTag("ATOS DE DOMÍNIO · PD ${character.destiny.current}/${character.destinyMaximum}", DivinePinkAccent)
-        SdoMetadataText(
-            "CD BASE CONTRA PJs: $baseDc (15 + Domínio ${currentPillars.dominio} + PD extras)",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.labelSmall,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TelemetryTag("ATOS · PD ${character.destiny.current}/${character.destinyMaximum}", DivinePinkAccent)
+                TelemetryTag("CD $baseDc", MaterialTheme.colorScheme.secondary)
+            }
+            SdoInfoButton(
+                title = "Atos de Domínio",
+                items = domainActsInfoItems(currentPillars.dominio, baseDc),
+                accent = DivinePinkAccent,
+                modifier = Modifier.testTag("divine_acts_info_btn"),
+            )
+        }
         if (editable && onOpenCatalog != null && onCreateManual != null) {
             DivineDomainActsActionRow(onOpenCatalog = onOpenCatalog, onCreateManual = onCreateManual)
         }
@@ -231,7 +303,7 @@ private fun DivineDomainActsList(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (domainAbilities.isEmpty()) {
             Text(
-                "Nenhum Ato de Domínio com custo em PD cadastrado ainda.",
+                "Nenhum Ato de Domínio cadastrado.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -342,7 +414,7 @@ fun DivineLinksSection(
         }
         if (links.isEmpty()) {
             Text(
-                "Nenhum vínculo cadastrado. Vincule companheiros de mesa ou NPCs para conceder Poderes e Magias divinas.",
+                "Nenhum vínculo cadastrado.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -402,19 +474,28 @@ private fun applyDivineLinkUpdate(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineLinksHeader(load: Int, capacity: Int, overload: Int) {
-    FlowRow(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TelemetryTag("VÍNCULOS · PRESENÇA $load/$capacity", DivineGoldAccent)
-        if (overload > 0) {
-            TelemetryTag("SOBRECARGA +$overload PD/CENA", MaterialTheme.colorScheme.error)
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TelemetryTag("VÍNCULOS · $load/$capacity", DivineGoldAccent)
+            if (overload > 0) {
+                TelemetryTag("+$overload PD/CENA", MaterialTheme.colorScheme.error)
+            }
         }
+        SdoInfoButton(
+            title = "Vínculos & Presença",
+            items = divineLinksInfoItems,
+            accent = DivineGoldAccent,
+            modifier = Modifier.testTag("divine_links_info_btn"),
+        )
     }
-    SdoMetadataText(
-        "ÂNCORA / ARAUTO = 1 PRESENÇA · AVATAR = 2 PRESENÇA",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -470,13 +551,7 @@ private fun DivineLinkCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineLinkGrantedSummary(abilities: List<Ability>) {
-    if (abilities.isEmpty()) {
-        SdoMetadataText(
-            "SEM PODERES OU MAGIAS CONCEDIDOS",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
+    if (abilities.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SdoMetadataText("CONCEDIDOS (${abilities.size})", color = DivineGoldAccent)
         abilities.forEachIndexed { index, ability ->

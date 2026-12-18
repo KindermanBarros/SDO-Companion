@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -32,10 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.catalog.DivineAscensionTemplate
 import com.kinderman.sdo.domain.catalog.DivineAscensionTemplates
 import com.kinderman.sdo.domain.catalog.DivinePillarGuide
@@ -60,17 +56,18 @@ import com.kinderman.sdo.ui.SdoCharacterAvatar
 import com.kinderman.sdo.ui.SdoDataModules
 import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoIconButton
+import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
 import com.kinderman.sdo.ui.SdoResponsiveGrid
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
 import com.kinderman.sdo.ui.SdoSwitch
 import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SdoTheme
-import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
-import com.kinderman.sdo.ui.sdoClickable
 
 private val ascensionSteps = listOf(
     "Conceito Divino & Tabu",
@@ -434,13 +431,23 @@ private fun AscensionConceptIntroPanel(
     onModeChange: (AscensionIdentityMode) -> Unit,
 ) {
     val introCopy = if (targetTier == DivineTier.LESSER_GOD) {
-        "Escolha um template pronto de arquétipo divino para começar rápido ou personalize cada campo manualmente."
+        "Escolha um template de arquétipo divino para preencher tudo de uma vez ou personalize cada campo manualmente."
     } else {
         "Revise o conceito, o Santuário e a Restrição Material do Deus Maior antes de distribuir +4 Pilares."
     }
     TechPanel(accent = DivineGoldAccent) {
-        SectionHeader("01", "Conceito Divino, Postura & Tabu")
-        Text(introCopy, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SdoSectionHeaderWithInfo(
+            index = "01",
+            title = "Conceito & Tabu",
+            infoTitle = "Conceito Divino & Tabu",
+            infoSummary = introCopy,
+            infoItems = listOf(
+                SdoInfoItem("Domínio & Santuário", "O conceito governado pela deidade e seu território ou âncora planar."),
+                SdoInfoItem("Postura & Filosofia", "Como a deidade age diante do próprio Domínio e julga mortais."),
+                SdoInfoItem("Tabu Mecânico", "Regra inviolável: quebrá-lo custa 2 PD e bloqueia Atos na cena.", badge = "−2 PD"),
+            ),
+            accent = DivineGoldAccent,
+        )
         SdoResponsiveGrid(
             items = listOf(AscensionIdentityMode.TEMPLATE, AscensionIdentityMode.MANUAL),
             minItemWidth = 136.dp,
@@ -478,19 +485,14 @@ private fun AscensionAppliedTemplateBanner(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SdoMetadataText(
-                "TEMPLATE ATIVO // ${template.title.uppercase()}",
+                "TEMPLATE // ${template.title.uppercase()}",
                 color = DivineGoldAccent,
                 modifier = Modifier.weight(1f),
             )
             if (showEditAction) {
-                SdoTextButton(onClick = onEditFields) { Text("EDITAR CAMPOS") }
+                SdoTextButton(onClick = onEditFields) { Text("EDITAR") }
             }
         }
-        Text(
-            "Você já pode avançar ou personalizar qualquer campo, Pilar, Passiva ou Ato nas etapas seguintes.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -707,19 +709,22 @@ private fun AscensionPillarsStep(
     val expectedTotal = DivineAscensionCreation.requiredTotalPillars(character, targetTier)
     val baseDc = DivineRules.calculateDirectResistanceDc(draft.pillars.dominio)
     val linkCapacity = 2 * draft.pillars.presenca
-    var showScaleGuide by rememberSaveable { mutableStateOf(false) }
+    val budgetSummary = if (targetTier == DivineTier.LESSER_GOD) {
+        "Os 4 Pilares substituem a escala mortal nos atos divinos. Distribua exatamente 8 pontos (0 a 4 por Pilar)."
+    } else {
+        "Distribua exatamente +4 pontos adicionais (máx. 5 por Pilar) sem reduzir os Pilares já consolidados."
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TechPanel(accent = DivineGoldAccent) {
-            SectionHeader("02", "Pilares Divinos")
-            Text(
-                if (targetTier == DivineTier.LESSER_GOD) {
-                    "Os 4 Pilares substituem a escala mortal nos atos divinos. Distribua exatamente 8 pontos (0 a 4 por Pilar)."
-                } else {
-                    "Distribua exatamente +4 pontos adicionais (máx. 5 por Pilar) sem reduzir os Pilares já consolidados."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SdoSectionHeaderWithInfo(
+                index = "02",
+                title = "Pilares Divinos",
+                infoTitle = "Escala dos Pilares (0 a 5)",
+                infoSummary = budgetSummary,
+                infoItems = DivinePillarGuide.scaleLegend.map { (rank, meaning) -> SdoInfoItem(rank, meaning) },
+                accent = DivineGoldAccent,
+                infoButtonModifier = Modifier.testTag("ascension-pillars-guide-toggle"),
             )
             SdoDataModules(
                 listOf(
@@ -727,7 +732,6 @@ private fun AscensionPillarsStep(
                     "Vínculos" to "$linkCapacity pts (2 × Presença)",
                 ),
             )
-            PillarScaleGuideCard(expanded = showScaleGuide, onToggle = { showScaleGuide = !showScaleGuide })
             if (targetTier == DivineTier.LESSER_GOD && enabled) {
                 AscensionPillarQuickActions(
                     draft = draft,
@@ -750,44 +754,6 @@ private fun AscensionPillarsStep(
                     onSave(draft.copy(pillars = draft.pillars.with(pillar, nextVal)))
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun PillarScaleGuideCard(expanded: Boolean, onToggle: () -> Unit) {
-    SdoInsetCard(
-        accent = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = 10.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("ascension-pillars-guide-toggle")
-                .sdoClickable(onClick = onToggle),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SdoMetadataText(
-                text = "ENTENDA A ESCALA DOS PILARES (0 A 5)",
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Recolher guia dos Pilares" else "Expandir guia dos Pilares",
-                tint = MaterialTheme.colorScheme.secondary,
-            )
-        }
-        if (expanded) {
-            DivinePillarGuide.scaleLegend.forEach { (rank, meaning) ->
-                Text(
-                    "$rank — $meaning",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -836,8 +802,8 @@ private fun AscensionPillarEditorCard(
     enabled: Boolean,
     onChangeValue: (Int) -> Unit,
 ) {
-    var expanded by rememberSaveable(pillar) { mutableStateOf(false) }
     val rankLabel = DivinePillarGuide.rankLabel(currentVal)
+    val info = DivinePillarGuide.info(pillar)
     val canAdd = enabled && currentVal < maxCap && totalPoints < expectedTotal
     val canRemove = enabled && currentVal > minVal
 
@@ -846,7 +812,30 @@ private fun AscensionPillarEditorCard(
         contentPadding = 12.dp,
         verticalSpacing = 8.dp,
     ) {
-        AscensionPillarHeader(pillar, expanded, onToggle = { expanded = !expanded })
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoCardTitle(
+                pillar.label.uppercase(),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            SdoInfoButton(
+                title = "${pillar.label} — ${info.shortTitle}",
+                summary = info.summary,
+                items = listOf(
+                    SdoInfoItem("Impacto Mecânico", info.mechanicalImpact),
+                    SdoInfoItem(
+                        "Nível $currentVal · $rankLabel",
+                        DivinePillarGuide.rankDescription(pillar, currentVal),
+                        badge = "ATUAL",
+                    ),
+                ),
+                accent = DivineGoldAccent,
+                modifier = Modifier.testTag("ascension-pillar-toggle-${pillar.name}"),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -875,51 +864,6 @@ private fun AscensionPillarEditorCard(
             }
         }
         DivinePillarBarSegments(base = currentVal, current = currentVal, maxCap = maxCap)
-        if (expanded) {
-            AscensionPillarExplanation(pillar, currentVal, rankLabel)
-        }
-    }
-}
-
-@Composable
-private fun AscensionPillarHeader(pillar: DivinePillarKind, expanded: Boolean, onToggle: () -> Unit) {
-    val description = if (expanded) R.string.ascension_pillar_collapse else R.string.ascension_pillar_expand
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SdoCardTitle(
-            pillar.label.uppercase(),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        SdoIconButton(
-            onClick = onToggle,
-            modifier = Modifier.testTag("ascension-pillar-toggle-${pillar.name}"),
-        ) {
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = stringResource(description, pillar.label),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AscensionPillarExplanation(pillar: DivinePillarKind, currentVal: Int, rankLabel: String) {
-    val info = DivinePillarGuide.info(pillar)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(info.shortTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(info.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-        Text(
-            info.mechanicalImpact,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-        SdoMetadataText(
-            "NÍVEL ATUAL ($currentVal · ${rankLabel.uppercase()}): ${DivinePillarGuide.rankDescription(pillar, currentVal)}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -1008,15 +952,19 @@ private fun AscensionPassivesPanel(
     val requiredRange = if (targetTier == DivineTier.LESSER_GOD) "2 a 3" else "mín. 2"
 
     TechPanel(accent = DivineGoldAccent) {
-        SectionHeader("03A", "Capacidades Passivas (0 PD)")
-        SdoMetadataText(
-            "DEFINIDAS // $filledCount ($requiredRange OBRIGATÓRIAS)",
-            color = if (filledCount >= 2) DivineGoldAccent else MaterialTheme.colorScheme.primary,
+        SdoSectionHeaderWithInfo(
+            index = "03A",
+            title = "Passivas (0 PD)",
+            infoTitle = "Capacidades Passivas (0 PD)",
+            infoItems = listOf(
+                SdoInfoItem("Obrigatórias", "Defina $requiredRange Passivas permanentes ligadas aos seus Pilares."),
+                SdoInfoItem("Personalização", "Use o catálogo ou crie manualmente; toque em EDITAR em qualquer card para ajustar."),
+            ),
+            accent = DivineGoldAccent,
         )
-        Text(
-            "Escolha modelos prontos do catálogo ou crie manualmente. Toque em EDITAR em qualquer item para personalizar.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SdoMetadataText(
+            "$filledCount DEFINIDAS · $requiredRange OBRIGATÓRIAS",
+            color = if (filledCount >= 2) DivineGoldAccent else MaterialTheme.colorScheme.primary,
         )
         if (canAddNewSlot) {
             AscensionCatalogOrManualButtons(
@@ -1065,7 +1013,7 @@ private fun AscensionPassivesList(
     if (visiblePassives.isEmpty()) {
         SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant, contentPadding = 10.dp) {
             Text(
-                "Nenhuma Passiva Divina definida ainda. Use \"Escolher do catálogo\" para modelos prontos ou \"Criar manualmente\" para escrever a sua.",
+                "Nenhuma Passiva definida.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1231,15 +1179,17 @@ private fun AscensionDomainActsPanel(
     val visibleActs = visibleActEntries(draft.domainActs, expandedActId)
 
     TechPanel(accent = MaterialTheme.colorScheme.primary) {
-        SectionHeader("03B", "Atos de Domínio Ativos (PD)")
-        SdoMetadataText(
-            "DEFINIDOS // $filledCount (MÍN. 1 OBRIGATÓRIO)",
-            color = if (filledCount >= 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        SdoSectionHeaderWithInfo(
+            index = "03B",
+            title = "Atos de Domínio (PD)",
+            infoTitle = "Escala de Custo em PD",
+            infoSummary = "0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico$erasureHint. Todos serão registrados na ficha em PD.",
+            infoItems = emptyList(),
+            accent = MaterialTheme.colorScheme.primary,
         )
-        Text(
-            "0 PD Sinais · 1–2 PD Menor · 3–4 PD Maior · 5 PD Mítico$erasureHint. Todos serão registrados na ficha em PD.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SdoMetadataText(
+            "$filledCount DEFINIDOS · MÍN. 1 OBRIGATÓRIO",
+            color = if (filledCount >= 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (enabled) {
             AscensionCatalogOrManualButtons(
@@ -1291,7 +1241,7 @@ private fun AscensionDomainActsList(
     if (visibleActs.isEmpty()) {
         SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant, contentPadding = 10.dp) {
             Text(
-                "Nenhum Ato de Domínio definido ainda. Selecione um milagre do catálogo ou crie manualmente.",
+                "Nenhum Ato de Domínio definido.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1432,17 +1382,19 @@ private fun AscensionHeraldGiftPanel(
     TechPanel(accent = MaterialTheme.colorScheme.secondary) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SdoMetadataText("03C // DÁDIVA DE ARAUTO (OPCIONAL)", color = MaterialTheme.colorScheme.secondary)
-                Text(
-                    "Conceda um benefício e contrapartida para mortais marcados como Arautos.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SdoMetadataText(
+                "03C // DÁDIVA DE ARAUTO (OPCIONAL)",
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.weight(1f),
+            )
+            SdoInfoButton(
+                title = "Dádiva de Arauto",
+                message = "Benefício especial e contrapartida obrigatória concedidos a mortais marcados como Arautos desta deidade.",
+                accent = MaterialTheme.colorScheme.secondary,
+            )
             SdoSwitch(
                 checked = expanded,
                 onCheckedChange = { checked ->
@@ -1497,7 +1449,14 @@ private fun AscensionReviewStep(
     val baseCeiling = if (targetTier == DivineTier.GREATER_GOD) 10 else 5
     val maxCap = DivineAscensionCreation.maxPerPillar(targetTier)
     TechPanel(accent = DivineGoldAccent) {
-        SectionHeader("04", "Revisão & Despertar")
+        SdoSectionHeaderWithInfo(
+            index = "04",
+            title = "Revisão & Despertar",
+            infoTitle = "Ao Confirmar o Despertar",
+            infoSummary = "A ficha será convertida para ${targetTier.label}, os Pilares permanentes serão fixados e suas capacidades serão integradas à ficha divina.",
+            infoItems = emptyList(),
+            accent = DivineGoldAccent,
+        )
         SdoInsetCard(accent = DivineGoldAccent, contentPadding = 12.dp, verticalSpacing = 8.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1572,11 +1531,6 @@ private fun AscensionReviewStep(
                 )
             }
         }
-        Text(
-            "Ao confirmar, a ficha será convertida para ${targetTier.label}, os Pilares permanentes serão fixados e suas capacidades serão integradas à ficha divina.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

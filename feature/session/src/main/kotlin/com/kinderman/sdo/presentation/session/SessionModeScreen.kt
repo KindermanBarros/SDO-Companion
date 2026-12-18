@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,9 +103,12 @@ import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 import com.kinderman.sdo.ui.SectionHeader
+import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoScreenMasthead
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
 import com.kinderman.sdo.presentation.character.CharacterActionButton
 import com.kinderman.sdo.presentation.character.CharacterActionStyle
 import com.kinderman.sdo.presentation.character.ChoiceField
@@ -469,7 +474,17 @@ private fun SessionDivineActsLinksPanel(
         modifier = Modifier.fillMaxWidth().testTag("session_divine_acts_links_panel"),
         accent = DivinePinkAccent,
     ) {
-        SectionHeader("00", stringResource(R.string.session_divine_acts_links))
+        SdoSectionHeaderWithInfo(
+            index = "00",
+            title = stringResource(R.string.session_divine_acts_links),
+            infoTitle = stringResource(R.string.session_divine_acts_links),
+            infoItems = listOf(
+                SdoInfoItem("Receptáculo", "Ative o corpo físico (2 Presença) para usar combate tático, cura e dano."),
+                SdoInfoItem("Atos de Domínio", "Gaste PD diretamente na cena; CD contra PJs = 15 + Domínio + PD extras."),
+                SdoInfoItem("Vínculos", "Adicione companheiros da campanha ou NPCs com Poderes e Magias concedidos."),
+            ),
+            accent = DivinePinkAccent,
+        )
         error?.let {
             SdoInsetCard(accent = MaterialTheme.colorScheme.error) {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -638,30 +653,58 @@ private fun SessionQuickActionsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionDeitySummaryBanner(character: Character, vesselOperational: Boolean) {
     val pillars = character.currentDivinePillars()
     val effects = character.derivedDivineEffects()
     SdoInsetCard(accent = DivineGoldAccent, contentPadding = 10.dp, verticalSpacing = 4.dp) {
-        TelemetryTag(
-            "${character.divineAscension.tier.label.uppercase()} · PD ${character.destiny.current}/${character.destinyMaximum} · CORRUPÇÃO ${character.corruption.current}%",
-            DivineGoldAccent,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TelemetryTag(
+                    "${character.divineAscension.tier.label.uppercase()} · PD ${character.destiny.current}/${character.destinyMaximum}",
+                    DivineGoldAccent,
+                )
+                TelemetryTag("CORRUPÇÃO ${character.corruption.current}%", DivinePinkAccent)
+                if (effects.domainActsBlockedByTabu) {
+                    TelemetryTag("TABU VIOLADO", MaterialTheme.colorScheme.error)
+                }
+                if (!vesselOperational) {
+                    TelemetryTag("RECEPTÁCULO OFF", MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SdoInfoButton(
+                title = "Status Divino na Sessão",
+                items = listOf(
+                    SdoInfoItem(
+                        "Pilares & Presença",
+                        "ASP ${pillars.aspecto} · DOM ${pillars.dominio} · SAN ${pillars.santuario} · PRE ${pillars.presenca}. Vínculos: ${character.divineLinkLoad()}/${character.divineLinkCapacity()}.",
+                    ),
+                    SdoInfoItem(
+                        "Receptáculo",
+                        if (vesselOperational) {
+                            "Corpo físico ativo — dano, cura e combate tático disponíveis."
+                        } else {
+                            "Corpo físico inativo — ative em Atos e Vínculos logo abaixo para combate tático."
+                        },
+                    ),
+                ),
+                accent = DivineGoldAccent,
+            )
+        }
         SdoMetadataText(
-            text = "PILARES: ASP ${pillars.aspecto} · DOM ${pillars.dominio} · SAN ${pillars.santuario} · PRE ${pillars.presenca} · PRESENÇA ${character.divineLinkLoad()}/${character.divineLinkCapacity()}",
+            text = "ASP ${pillars.aspecto} · DOM ${pillars.dominio} · SAN ${pillars.santuario} · PRE ${pillars.presenca} · VÍNCULOS ${character.divineLinkLoad()}/${character.divineLinkCapacity()}",
             color = DivinePinkAccent,
             style = MaterialTheme.typography.labelSmall,
         )
-        if (effects.domainActsBlockedByTabu) {
-            Text("Tabu violado na cena — Atos de Domínio bloqueados.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-        }
-        if (!vesselOperational) {
-            Text(
-                "Receptáculo inativo — combate tático indisponível (ative o corpo físico em Atos e Vínculos logo abaixo).",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
     }
 }
 

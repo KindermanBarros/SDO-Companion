@@ -58,6 +58,8 @@ import com.kinderman.sdo.domain.model.withUpdatedDivineMark
 import com.kinderman.sdo.presentation.library.DeityDetailDialog
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoCardTitle
+import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
@@ -338,10 +340,22 @@ private fun DivinePillarsSummary(
     divineFate: DivineFate,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SdoMetadataText(
-            stringResource(R.string.character_divine_pillars).uppercase(),
-            color = DivinePinkAccent,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoMetadataText(
+                stringResource(R.string.character_divine_pillars).uppercase(),
+                color = DivinePinkAccent,
+                modifier = Modifier.weight(1f),
+            )
+            SdoInfoButton(
+                title = "Presença & Pilares",
+                message = effects.presencaQualitativeSummary,
+                accent = DivinePinkAccent,
+            )
+        }
         SdoResponsiveGrid(DivinePillarKind.entries, minItemWidth = 132.dp, maxColumns = 2) { pillar, modifier ->
             SdoInsetCard(
                 modifier = modifier.testTag("character_divine_pillar_${pillar.name}"),
@@ -351,17 +365,12 @@ private fun DivinePillarsSummary(
             ) {
                 SdoMetadataText(pillar.label.uppercase(), color = DivinePinkAccent)
                 Text(
-                    "${currentPillars.get(pillar)} ATUAL // ${ascension.pillars.get(pillar)} PERM.",
+                    "${currentPillars.get(pillar)} / ${ascension.pillars.get(pillar)}",
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
-        Text(
-            effects.presencaQualitativeSummary,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
         if (divineFate == DivineFate.DEFEATED) {
             Text(stringResource(R.string.character_divine_defeated), color = DivinePinkAccent)
         }
@@ -456,15 +465,25 @@ private fun DivineRuntimeStatusCard(
     onOpenDialog: (DivineDialog) -> Unit,
 ) {
     SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.45f), contentPadding = 10.dp, verticalSpacing = 6.dp) {
-        SdoMetadataText(
-            "${stringResource(R.string.character_divine_scene_pd, runtime.pdSpentInCurrentScene)} // ${stringResource(R.string.character_divine_corruption_value, character.corruption.current, effects.corruptionStage.label)}",
-            color = DivinePinkAccent,
-        )
-        Text(
-            stringResource(R.string.character_divine_powers_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SdoMetadataText(
+                "${stringResource(R.string.character_divine_scene_pd, runtime.pdSpentInCurrentScene)} // ${stringResource(R.string.character_divine_corruption_value, character.corruption.current, effects.corruptionStage.label)}",
+                color = DivinePinkAccent,
+                modifier = Modifier.weight(1f),
+            )
+            SdoInfoButton(
+                title = "Poderes & Cena Divina",
+                items = listOf(
+                    SdoInfoItem("Poderes Divinos", stringResource(R.string.character_divine_powers_hint)),
+                    SdoInfoItem("Corrupção · ${effects.corruptionStage.label}", effects.corruptionStage.summary),
+                ),
+                accent = DivinePinkAccent,
+            )
+        }
         if (shouldWarnUnknownAvatarAutonomy(effects.tier, patronPresenca, runtime)) {
             Text(stringResource(R.string.character_divine_autonomy_unknown), color = DivinePinkAccent)
         }

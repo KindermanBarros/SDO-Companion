@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -221,21 +222,25 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
         compose.onNodeWithTag("ascension-suggest-dominio").performScrollTo().assertIsDisplayed()
         captureReviewScreenshot("$prefix-wizard-step1-manual")
 
-        // Step 2: Pillar explanations & expandable 0-5 scale guide.
+        // Step 2: Pillar explanations & 0-5 scale guide via reusable (i) info modal.
         compose.onNodeWithTag("divine-ascension-forward").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("ascension-pillars-guide-toggle").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("0 · Latente", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Fechar").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("CD DOS ATOS", ignoreCase = true).performScrollTo().assertIsDisplayed()
-        val aspectToggle = compose.onNodeWithTag("ascension-pillar-toggle-ASPECTO")
-        val aspectRank = compose.onNodeWithText("NÍVEL ATUAL", substring = true)
-        aspectToggle.performScrollTo()
-        aspectRank.assertDoesNotExist()
-        aspectToggle.performClick()
-        aspectRank.performScrollTo().assertIsDisplayed()
-        aspectToggle.performScrollTo().performClick()
-        aspectRank.assertDoesNotExist()
+        val aspectInfoBtn = compose.onNodeWithTag("ascension-pillar-toggle-ASPECTO")
+        val aspectImpact = compose.onNodeWithText("Impacto Mecânico", substring = true)
+        aspectInfoBtn.performScrollTo()
+        aspectImpact.assertDoesNotExist()
+        aspectInfoBtn.performClick()
+        compose.waitForIdle()
+        aspectImpact.assertIsDisplayed()
+        compose.onNodeWithText("Fechar").performClick()
+        compose.waitForIdle()
+        aspectImpact.assertDoesNotExist()
         compose.onNodeWithTag("ascension-pillar-inc-ASPECTO").performScrollTo().assertIsDisplayed()
         captureReviewScreenshot("$prefix-wizard-step2-pillars")
 
@@ -256,11 +261,18 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
         compose.waitForIdle()
         assertEquals(DivineTier.LESSER_GOD, current.divineAscension.tier)
         assertFalse(current.divineAscension.pendingPromotionTier != null)
-        // Verify Divine Sheet Hub renders cleanly right after awakening.
+        // Verify Divine Sheet Hub renders cleanly right after awakening and opens reusable (i) info modal.
         compose.onNodeWithTag("divine_essence_tab").assertIsDisplayed()
         compose.onNodeWithTag("divine_essence_edit_ascension").assertDoesNotExist()
         compose.onNodeWithTag("divine_essence_rollback_ascension").assertDoesNotExist()
         captureReviewScreenshot("$prefix-deity-sheet-hub")
+        compose.onNodeWithTag("divine_essence_info_btn").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("3 Camadas de Ação Divina").assertIsDisplayed()
+        compose.onNodeWithText("0 PD · À vontade").assertIsDisplayed()
+        captureReviewScreenshot("$prefix-deity-info-modal")
+        compose.onNodeWithText("Fechar").performClick()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Aumentar Corrupção Divina").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, current.corruption.current) }
 
@@ -270,10 +282,17 @@ class DivineCardsAndWizardInstrumentedTest(private val mode: SdoVisualMode) {
 
         compose.onNodeWithTag("sheet_page_next").performClick()
         compose.onNodeWithTag("character_divine_passives_section").assertIsDisplayed()
-        compose.onNodeWithTag("divine_passives_presets_btn").assertDoesNotExist()
-        compose.onNodeWithTag("divine_passives_create_btn").assertDoesNotExist()
-        compose.onNodeWithText("EDITAR", ignoreCase = true).assertDoesNotExist()
-        compose.onNodeWithText("REMOVER", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithTag("divine_passives_presets_btn").assertIsEnabled()
+        compose.onNodeWithTag("divine_passives_create_btn").assertIsEnabled()
+        val passive = current.divineAscension.passiveCapabilities.first()
+        val passiveCard = hasAnyAncestor(hasTestTag("divine_passive_${passive.id}"))
+        compose.onNode(hasText("EDITAR", ignoreCase = true) and passiveCard).performScrollTo().assertIsEnabled()
+        captureReviewScreenshot("$prefix-player-divine-passives")
+        compose.onNode(hasText("REMOVER", ignoreCase = true) and passiveCard).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertFalse(current.divineAscension.passiveCapabilities.any { it.id == passive.id })
+            assertFalse(current.abilities.any { it.id == "divine-passive:${passive.id}" })
+        }
     }
 
     @Test

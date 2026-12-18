@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.core.ui.R
+import com.kinderman.sdo.domain.catalog.DivinePillarGuide
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation
 import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.CatalogEntry
@@ -52,11 +53,13 @@ import com.kinderman.sdo.domain.model.withDivineCorruption
 import com.kinderman.sdo.domain.model.withHideVesselTabs
 import com.kinderman.sdo.domain.model.withTrackedDestiny
 import com.kinderman.sdo.ui.SdoCardTitle
+import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
 import com.kinderman.sdo.ui.SdoSwitch
-import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 
@@ -85,7 +88,14 @@ internal fun CharacterDivineEssenceTab(
         modifier = Modifier.fillMaxWidth().testTag("divine_essence_tab"),
         accent = DivineGoldAccent,
     ) {
-        SectionHeader("01", "Essência Divina")
+        SdoSectionHeaderWithInfo(
+            index = "01",
+            title = "Essência Divina",
+            infoTitle = "3 Camadas de Ação Divina",
+            infoItems = divineActionLayersInfoItems,
+            accent = DivineGoldAccent,
+            infoButtonModifier = Modifier.testTag("divine_essence_info_btn"),
+        )
         DivineEssenceIdentityCard(character, ascension, runtime)
         if (ascension.tabu.isNotBlank()) {
             DivineEssenceTabuCard(ascension.tabu, effects.domainActsBlockedByTabu)
@@ -93,7 +103,6 @@ internal fun CharacterDivineEssenceTab(
         DivineEssencePillarsCard(ascension, currentPillars, maxCap)
         DivineEssenceResourcesCard(character, runtime, effects, editable, onChange)
         DivineVesselVisibilityCard(character, runtime, vesselAlive, vesselOperational, editable, onChange)
-        DivineActionLayersReminderCard()
         if (canChangeAscension && editable) {
             DivineEssenceMasterActions(
                 canRollback = rollbackTargets.isNotEmpty(),
@@ -253,7 +262,22 @@ private fun DivineEssencePillarsCard(
     maxCap: Int,
 ) {
     SdoInsetCard(accent = DivineGoldAccent, contentPadding = 12.dp, verticalSpacing = 8.dp) {
-        TelemetryTag("PILARES DIVINOS // BASE × ATUAL", DivineGoldAccent)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TelemetryTag(
+                "PILARES · BASE × ATUAL",
+                DivineGoldAccent,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            SdoInfoButton(
+                title = "Escala dos Pilares (0 a 5)",
+                items = DivinePillarGuide.scaleLegend.map { (rank, meaning) -> SdoInfoItem(rank, meaning) },
+                accent = DivineGoldAccent,
+            )
+        }
         DivinePillarKind.entries.forEach { pillar ->
             DivinePillarBarRow(
                 pillar = pillar,
@@ -287,14 +311,42 @@ private fun DivineEssenceResourcesCard(
         else -> 0f
     }
     val corruptionAccent = if (character.corruption.current >= 75) MaterialTheme.colorScheme.error else DivinePinkAccent
+    val resourceInfo = listOf(
+        SdoInfoItem(
+            title = "Pontos de Destino (PD)",
+            body = "+${effects.pdPerSession} PD por sessão · Gasto na cena: ${runtime.pdSpentInCurrentScene} PD.",
+            badge = "${character.destiny.current}/${character.destinyMaximum}",
+        ),
+        SdoInfoItem(
+            title = "Corrupção: ${effects.corruptionStage.label}",
+            body = effects.corruptionStage.summary,
+            badge = "${character.corruption.current}%",
+        ),
+        SdoInfoItem(
+            title = "Presença",
+            body = effects.presencaQualitativeSummary,
+            badge = "$load/$capacity",
+        ),
+    )
     SdoInsetCard(accent = DivinePinkAccent, contentPadding = 12.dp, verticalSpacing = 10.dp) {
-        TelemetryTag("RECURSOS DIVINOS", DivinePinkAccent)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TelemetryTag("RECURSOS DIVINOS", DivinePinkAccent, modifier = Modifier.weight(1f, fill = false))
+            SdoInfoButton(
+                title = "Recursos Divinos",
+                items = resourceInfo,
+                accent = DivinePinkAccent,
+            )
+        }
         DivineMetricBar(
-            label = "PONTOS DE DESTINO (PD)",
+            label = "DESTINO (PD)",
             valueText = "${character.destiny.current} / ${character.destinyMaximum}",
             fraction = pdFraction,
             accent = DivineGoldAccent,
-            subtitle = "+${effects.pdPerSession} PD por sessão · Gasto na cena: ${runtime.pdSpentInCurrentScene} PD",
+            subtitle = "+${effects.pdPerSession}/sessão · Cena: ${runtime.pdSpentInCurrentScene} PD",
         )
         if (editable) {
             ResourceCurrentControls(
@@ -306,11 +358,10 @@ private fun DivineEssenceResourcesCard(
             ) { onChange(character.withTrackedDestiny(character.destiny.copy(current = it))) }
         }
         DivineMetricBar(
-            label = "CORRUPÇÃO DIVINA",
+            label = "CORRUPÇÃO",
             valueText = "${character.corruption.current}% · ${effects.corruptionStage.label}",
             fraction = (character.corruption.current / 100f).coerceIn(0f, 1f),
             accent = corruptionAccent,
-            subtitle = effects.corruptionStage.summary,
         )
         if (editable) {
             ResourceCurrentControls(
@@ -322,11 +373,10 @@ private fun DivineEssenceResourcesCard(
             ) { onChange(character.withDivineCorruption(character.corruption.copy(current = it))) }
         }
         DivineMetricBar(
-            label = "CAPACIDADE DE PRESENÇA",
-            valueText = "$load / $capacity" + if (overload > 0) " (Sobrecarga +$overload)" else "",
+            label = "PRESENÇA",
+            valueText = "$load / $capacity" + if (overload > 0) " (+$overload)" else "",
             fraction = presenceFraction,
             accent = if (overload > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-            subtitle = effects.presencaQualitativeSummary,
         )
     }
 }
@@ -336,10 +386,10 @@ private fun vesselVisibilityTag(
     runtime: CharacterDivineRuntime,
     vesselAlive: Boolean,
 ): String = when {
-    !vesselAlive -> "RECEPTÁCULO // INDISPONÍVEL (CORPO CAÍDO)"
-    !runtime.vesselActive -> "RECEPTÁCULO // DESATIVADO"
-    runtime.hideVesselTabs -> "RECEPTÁCULO // ABAS OCULTAS"
-    else -> "RECEPTÁCULO // ATIVO · PV ${character.life.current}/${character.lifeMaximum}"
+    !vesselAlive -> "RECEPTÁCULO · INDISPONÍVEL"
+    !runtime.vesselActive -> "RECEPTÁCULO · DESATIVADO"
+    runtime.hideVesselTabs -> "RECEPTÁCULO · OCULTO"
+    else -> "RECEPTÁCULO · PV ${character.life.current}/${character.lifeMaximum}"
 }
 
 @Composable
@@ -354,11 +404,11 @@ private fun DivineVesselVisibilityCard(
     SdoInsetCard(
         accent = if (vesselOperational) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
         contentPadding = 12.dp,
-        verticalSpacing = 6.dp,
+        verticalSpacing = 4.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -367,11 +417,16 @@ private fun DivineVesselVisibilityCard(
                     if (vesselOperational) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Ocultar abas do Receptáculo no navegador da ficha (ative ou desative o corpo físico em Atos e Vínculos).",
+                    "Exibir abas do Receptáculo",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SdoInfoButton(
+                title = "Abas do Receptáculo",
+                message = "Mostra ou oculta as abas táticas do corpo físico no navegador da ficha. Ative ou desative o Receptáculo em Atos e Vínculos.",
+                accent = MaterialTheme.colorScheme.secondary,
+            )
             Box(Modifier.testTag("divine_toggle_vessel_tabs")) {
                 SdoSwitch(
                     checked = !runtime.hideVesselTabs,
@@ -383,19 +438,38 @@ private fun DivineVesselVisibilityCard(
     }
 }
 
-@Composable
-private fun DivineActionLayersReminderCard() {
-    SdoInsetCard(accent = MaterialTheme.colorScheme.outlineVariant, contentPadding = 10.dp, verticalSpacing = 4.dp) {
-        TelemetryTag("REGRAS // 3 CAMADAS DE AÇÃO DIVINA")
-        Text(
-            "• 0 PD (à vontade): Manifestações menores do Domínio e Passivas Divinas.\n" +
-                "• PD (Atos de Domínio): Sem rolagem contra o mundo comum; resistência de PJ = CD 15 + Pilar + PD extras.\n" +
-                "• Receptáculo: Magias e combate tático apenas enquanto o corpo físico estiver ativo e vivo (PV > 0).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
+private val divineActionLayersInfoItems = listOf(
+    SdoInfoItem(
+        title = "0 PD · À vontade",
+        body = "Manifestações menores do Domínio e Passivas Divinas sempre disponíveis.",
+        badge = "CAMADA 1",
+    ),
+    SdoInfoItem(
+        title = "PD · Atos de Domínio",
+        body = "Sem rolagem contra o mundo comum; resistência de PJ = CD 15 + Pilar + PD extras.",
+        badge = "CAMADA 2",
+    ),
+    SdoInfoItem(
+        title = "Receptáculo Físico",
+        body = "Magias e combate tático apenas enquanto o corpo físico estiver ativo e vivo (PV > 0).",
+        badge = "CAMADA 3",
+    ),
+)
+
+private val divineActsLinksOverviewInfo = listOf(
+    SdoInfoItem(
+        title = "Receptáculo & Abas Táticas",
+        body = "Ativar o corpo físico consome 2 Presença e habilita combate e magias da ficha mortal.",
+    ),
+    SdoInfoItem(
+        title = "Atos de Domínio",
+        body = "Cadastre milagres em PD pelo catálogo ou manualmente e use-os durante a sessão.",
+    ),
+    SdoInfoItem(
+        title = "Vínculos & Marcas",
+        body = "Vincule companheiros de mesa ou NPCs para conceder Poderes e Magias, e gerencie Marcas Divinas.",
+    ),
+)
 
 @Composable
 internal fun CharacterDivineActsLinksTab(
@@ -418,7 +492,14 @@ internal fun CharacterDivineActsLinksTab(
         modifier = Modifier.fillMaxWidth().testTag("divine_acts_links_tab"),
         accent = DivinePinkAccent,
     ) {
-        SectionHeader("02", "Atos e Vínculos")
+        SdoSectionHeaderWithInfo(
+            index = "02",
+            title = "Atos e Vínculos",
+            infoTitle = "Atos e Vínculos",
+            infoItems = divineActsLinksOverviewInfo,
+            accent = DivinePinkAccent,
+            infoButtonModifier = Modifier.testTag("divine_acts_links_info_btn"),
+        )
         error?.let {
             SdoInsetCard(accent = MaterialTheme.colorScheme.error) {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

@@ -4,6 +4,16 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Reusable info modal & low-verbosity deity UI redesign (`InDevReview`)
+Updated: 2026-12-17 22:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
+- Added reusable `SdoInfoDialog.kt` (`SdoInfoItem`, `SdoInfoButton`, `SdoInfoDialog`, `SdoSectionHeaderWithInfo`) in `:core:designsystem` with `Icons.Outlined.Info`, >= 48dp touch targets, and Standard + Cybergrunge styling so any screen can move rules/explanations into a 1-tap modal.
+- Redesigned deity UI surfaces to remove inline walls of text and surface rules via `(i)` triggers: `DivineActsAndLinksPanel`, `DivineLinkEditorDialog`, `CharacterDivineHubTabs`, `CharacterDivinePassivesSection`, `CharacterDivineSection`, `DivineAscensionWizard` (Steps 1–4 + 0–5 pillar scale & per-pillar modals), and `SessionModeScreen` (`SessionDeitySummaryBanner` + `SessionDivineActsLinksPanel`).
+- **Validation**: `detekt` across all 13 modules (0 issues, 0 baselines), `:core:domain:test`, `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, `:app:testDevDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 warnings), `:app:assembleDevDebug`, `:app:assembleDevDebugAndroidTest`, `:app:assembleProdDebugAndroidTest`, partial `DivineCardsAndWizardInstrumentedTest` (5/8 incl. Standard + Cybergrunge `(i)` modals before owner requested stopping emulator run to build CI-signed APK), and `.agents/gates/validate-harness.ps1`.
+
+### Editable player divine passives (`InDevReview`)
+Updated: 2026-12-17 13:07 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025).
+- Owner clarified that players configure passives and ordinary adjustments on their own sheets. Split the editable passives list from the protected promotion profile at the Spark wire boundary, preserve legacy reads and the existing Room representation, and restore the player editors.
+
 ### Player sheet editors and GM controls (`InDevReview`)
 Updated: 2026-12-17 13:00 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025).
 - Owner follow-up: players should be able to edit their own player-managed sheet fields and should not see GM/admin-only controls.
