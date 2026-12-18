@@ -819,7 +819,7 @@ private fun SdoShellTopStatusRow(
             .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = if (sheetAccess != null) Arrangement.SpaceBetween else Arrangement.Center,
+        horizontalArrangement = if (sheetAccess != null) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (sheetAccess != null) {
