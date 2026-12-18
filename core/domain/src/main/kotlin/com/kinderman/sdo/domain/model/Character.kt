@@ -165,6 +165,10 @@ data class InventoryItem(
     val enhancementChargesCurrent: Int = 0,
     val enhancementChargesMax: Int = 0,
     val mechanicalEffects: List<ItemEffect> = emptyList(),
+    val targetRegions: List<BodyRegionSlot> = emptyList(),
+    val wieldedHands: List<BodyRegionSlot> = emptyList(),
+    val handsRequiredOverride: Int? = null,
+    val range: Int = 0,
     val dataVersion: Int = CURRENT_ITEM_DATA_VERSION,
 )
 
@@ -571,39 +575,8 @@ data class Character(
                 it.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED)
         }
 
-    fun equipItems(regionIndex: Int, itemIds: Set<String>): Character {
-        val canonicalBody = runCatching { canonicalBodyState() }.getOrNull() ?: return this
-        if (regionIndex !in canonicalBody.regions.indices || regionIndex !in bodyRegions.indices) return this
-        val typedRegion = canonicalBody.regions[regionIndex]
-        val regionName = typedRegion.name
-        val candidates = inventory.filter { it.id in itemIds && !it.isBroken && it.matchesRegion(regionName) }
-        val armor = candidates.filter { it.isArmorPieceItem() }.takeLast(1)
-        val accessories = candidates.filter { it.isAccessoryItem() }.takeLast(1)
-        val other = candidates.filterNot {
-            it.isArmorPieceItem() || it.isAccessoryItem()
-        }
-        val selectedIds = (other + armor + accessories).mapTo(linkedSetOf()) { it.id }
-        val updatedRegions = bodyRegions.mapIndexed { index, region ->
-            if (index == regionIndex) region.copy(equippedItemIds = selectedIds.toList()) else region
-        }
-        val allEquippedIds = updatedRegions.flatMap { it.equippedItemIds }.toSet()
-        val previouslyAssignedIds = bodyRegions.flatMap { it.equippedItemIds }.toSet()
-        val affectedIds = previouslyAssignedIds + selectedIds
-        val updatedInventory = inventory.map { item ->
-            when {
-                item.id in allEquippedIds -> item.withInventoryState(
-                    if (item.inventoryState == InventoryState.WIELDED) InventoryState.WIELDED else InventoryState.EQUIPPED,
-                )
-                item.id in affectedIds && item.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED) ->
-                    item.withInventoryState(InventoryState.BACKPACK)
-                else -> item
-            }
-        }
-        val updatedBody = canonicalBody.withUpdatedRegion(typedRegion.region) { current ->
-            current.copy(equippedItemIds = selectedIds.map(::ItemInstanceId))
-        }
-        return copy(bodyRegions = updatedRegions, bodyState = updatedBody, inventory = updatedInventory).synchronizeItemPowers()
-    }
+    fun equipItems(regionIndex: Int, itemIds: Set<String>): Character =
+        EquipmentOperations.setRegionWornEquipment(this, regionIndex, itemIds)
 
     fun removeInventoryItem(itemId: String): Character {
         val currentBody = runCatching { canonicalBodyState() }.getOrNull()
@@ -814,25 +787,6 @@ fun basicKnowledgeId(attributeAcronym: String, skillName: String): String =
     "basic:${attributeAcronym.uppercase()}:${skillName.lowercase()}"
 
 private fun Int?.orZero() = this ?: 0
-
-fun InventoryItem.matchesRegion(bodyRegionName: String): Boolean {
-    if (region.isBlank()) return false
-    val itemRegion = region.normalizedEquipmentRegion()
-    val bodyRegion = bodyRegionName.normalizedEquipmentRegion()
-    return when {
-        bodyRegion.startsWith("pe ") || bodyRegion == "pe" -> "pe" in itemRegion
-        bodyRegion.startsWith("mao ") || bodyRegion == "mao" -> "mao" in itemRegion
-        bodyRegion.startsWith("braco ") || bodyRegion == "braco" -> "braco" in itemRegion
-        bodyRegion.startsWith("perna ") || bodyRegion == "perna" -> "perna" in itemRegion
-        else -> bodyRegion in itemRegion || itemRegion in bodyRegion
-    }
-}
-
-private fun String.normalizedEquipmentRegion(): String = lowercase()
-    .replace('á', 'a').replace('à', 'a').replace('â', 'a').replace('ã', 'a')
-    .replace('é', 'e').replace('ê', 'e').replace('í', 'i')
-    .replace('ó', 'o').replace('ô', 'o').replace('õ', 'o').replace('ú', 'u').replace('ç', 'c')
-    .replace(Regex("\\b(pes|maos|bracos|pernas)\\b")) { it.value.dropLast(1) }
 
 fun nextPersonalNoteTitle(notes: List<PersonalNote>): String {
     val prefix = "Registro Pessoal "

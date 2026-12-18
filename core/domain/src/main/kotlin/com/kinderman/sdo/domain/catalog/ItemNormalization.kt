@@ -10,6 +10,8 @@ import com.kinderman.sdo.domain.model.ItemEffectType
 import com.kinderman.sdo.domain.model.ItemPart
 import com.kinderman.sdo.domain.model.inventoryState
 import com.kinderman.sdo.domain.model.resolvedCategory
+import com.kinderman.sdo.domain.model.resolvedTargetRegions
+import com.kinderman.sdo.domain.model.resolvedWieldedHands
 import com.kinderman.sdo.domain.model.withValidInventoryStates
 
 fun Character.withNormalizedInventory(): Character {
@@ -53,6 +55,10 @@ private fun InventoryItem.normalizeBaseFields(durabilityWasNotDefined: Boolean):
         installedEnhancements = cleanedEnhancements,
         enhancementSlots = enhancementSlots.coerceAtLeast(cleanedEnhancements.size),
         mechanicalEffects = (cleanedEffects + ItemCreationRules.enhancementEffects(cleanedEnhancements)).distinctBy(ItemEffect::id),
+        targetRegions = resolvedTargetRegions(),
+        wieldedHands = resolvedWieldedHands(),
+        handsRequiredOverride = handsRequiredOverride?.coerceIn(1, 2),
+        range = range.coerceAtLeast(0),
     )
 }
 
