@@ -2,12 +2,17 @@ package com.kinderman.sdo.presentation
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
@@ -763,6 +768,8 @@ private fun SdoAuthenticatedShell(
         callbacks.onNavigate(target, charId, null)
     }
 
+    val showBottomBar = !wide && nav.surface != AppSurface.SHEET
+
     Row(modifier.fillMaxSize()) {
         if (wide) SdoNavigationRail(navItems)
         Column(Modifier.weight(1f).fillMaxSize()) {
@@ -773,7 +780,11 @@ private fun SdoAuthenticatedShell(
                     if (data.hasAccessDeniedDraft) callbacks.onReviewDeniedDraft() else callbacks.onSync()
                 },
             )
-            SdoContentFrame(Modifier.weight(1f)) {
+            SdoContentFrame(
+                Modifier
+                    .weight(1f)
+                    .consumeShellChromeInsets(showBottomBar),
+            ) {
                 screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}") {
                     SdoSurfaceContent(
                         nav = nav,
@@ -784,9 +795,15 @@ private fun SdoAuthenticatedShell(
                     )
                 }
             }
-            if (!wide && nav.surface != AppSurface.SHEET) SdoNavigationBar(navItems)
+            if (showBottomBar) SdoNavigationBar(navItems)
         }
     }
+}
+
+@Composable
+private fun Modifier.consumeShellChromeInsets(consumeBottomBar: Boolean): Modifier {
+    val consumed = consumeWindowInsets(WindowInsets.statusBars)
+    return if (consumeBottomBar) consumed.consumeWindowInsets(WindowInsets.navigationBars) else consumed
 }
 
 @Composable
@@ -799,8 +816,9 @@ private fun SdoShellTopStatusRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = if (sheetAccess != null) Arrangement.SpaceBetween else Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
