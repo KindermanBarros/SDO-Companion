@@ -17,9 +17,10 @@ import com.kinderman.sdo.domain.model.SpendableResource
 import java.util.UUID
 
 /**
- * Curated SDO Domain Act presets inspired by Nobilis's seven Miracle classes
- * (Ghost Miracle, Divination, Preservation, Creation, Destruction of Property,
- * Mastery/Change, Gating & Word of Command) aligned with SDO's PD scale (0..7 PD).
+ * Curated SDO Domain Act presets (30 total: 7 Aspecto, 9 Domínio, 7 Santuário, 7 Presença)
+ * rewritten around Nobilis's Miracle taxonomy (Ghost Miracle, Divination, Preservation,
+ * Creation, Destruction of Property, Mastery/Change, Gating, Word of Command & Erasure)
+ * and calibrated to SDO's PD economy (0..7 PD) and DC = 15 + Pillar + extra PD.
  */
 data class DivineDomainActPreset(
     val id: String,
@@ -60,36 +61,46 @@ data class DivineDomainActPreset(
 
 object DivineDomainActCatalog {
     val presets: List<DivineDomainActPreset> = listOf(
-        // --- ASPECTO (5) ---
+        // --- ASPECTO (7) ---
         DivineDomainActPreset(
             id = "act.aspecto.sinal_corporal",
-            name = "Sinal da Forma Soberana",
+            name = "Aura da Forma Soberana",
             pillar = DivinePillarKind.ASPECTO,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Scene,
-            description = "Milagre Fantasma de Aspecto: manifesta sua aura mítica (olhos de brasa, voz que faz vidros vibrarem ou silhueta impossível), impondo reverência imediata sobre mortais.",
+            description = "Milagre Fantasma: deixa transparecer sua natureza mítica (olhos de brasa, sombra colossal ou voz que ressoa no peito), silenciando mortais comuns e impondo respeito imediato.",
         ),
         DivineDomainActPreset(
             id = "act.aspecto.feito_sobrehumano",
-            name = "Feito Sobre-Humano",
+            name = "Feito Além da Carne",
             pillar = DivinePillarKind.ASPECTO,
             costPd = 1,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Instant,
-            description = "Realiza uma façanha física, sensorial ou mental acima dos limites mortais: partir aço com as mãos nuas, correr sobre a água, saltar um abismo ou decifrar uma batalha inteira em um segundo.",
+            description = "Executa um ato físico ou sensorial impossível para mortais: partir aço com as mãos nuas, saltar um abismo, correr sobre a água ou memorizar uma biblioteca em segundos.",
+        ),
+        DivineDomainActPreset(
+            id = "act.aspecto.reacao_impossivel",
+            name = "Desvio do Destino",
+            pillar = DivinePillarKind.ASPECTO,
+            costPd = 1,
+            executionKind = ExecutionKind.Reaction,
+            rangeBand = RangeBand.Personal,
+            durationKind = DurationKind.Instant,
+            description = "Em um lampejo fora do tempo mortal, apara um projétil no ar, escapa de uma explosão à queima-roupa ou intercepta um golpe fatal destinado a um aliado próximo.",
         ),
         DivineDomainActPreset(
             id = "act.aspecto.perfeicao_absoluta",
-            name = "Perfeição Impossível",
+            name = "Obra de Perfeição",
             pillar = DivinePillarKind.ASPECTO,
             costPd = 2,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Scene,
-            description = "Executa uma arte, combate, estratégia ou argumento com maestria divina incontestável — nenhum mortal comum consegue superar ou igualar o resultado durante a cena.",
+            description = "Atua com maestria divina absoluta em combate, arte, retórica ou estratégia durante a cena: nenhum mortal comum consegue superar ou igualar sua execução.",
         ),
         DivineDomainActPreset(
             id = "act.aspecto.forma_mitica",
@@ -99,7 +110,17 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Scene,
-            description = "Assume plenamente sua silhueta divina na cena: ignora barreiras mundanas, age em escala lendária e conquista autoridade direta para feitos colossais de Aspecto.",
+            description = "Revela sua silhueta divina em plena glória na cena: ignora terreno e barreiras mundanas, move-se em escala lendária e conquista autoridade direta para feitos colossais.",
+        ),
+        DivineDomainActPreset(
+            id = "act.aspecto.recusar_morte",
+            name = "Recusar o Fim",
+            pillar = DivinePillarKind.ASPECTO,
+            costPd = 4,
+            executionKind = ExecutionKind.Reaction,
+            rangeBand = RangeBand.Personal,
+            durationKind = DurationKind.Scene,
+            description = "Quando o Receptáculo sofreria queda, mutilação ou banimento imediato, sua vontade se recusa a ceder: você permanece de pé e operacional até o encerramento da cena.",
         ),
         DivineDomainActPreset(
             id = "act.aspecto.golpe_incontornavel",
@@ -109,19 +130,19 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Short,
             durationKind = DurationKind.Instant,
-            description = "Desfere uma intervenção física mítica que parte muralhas, derruba hostes mortais inteiras ou impõe um golpe inevitável; alvos relevantes resistem com CD 15 + Aspecto.",
+            description = "Desfere uma intervenção física mítica capaz de fender muralhas, varrer batalhões mortais inteiros ou impor um golpe inevitável; alvos relevantes resistem com CD 15 + Aspecto.",
         ),
 
-        // --- DOMINIO (8 — Milagre Fantasma, Adivinhação, Preservação, Criação, Destruição de Propriedade, Maestria, Milagre Mítico, Apagamento) ---
+        // --- DOMINIO (9) ---
         DivineDomainActPreset(
             id = "act.dominio.sinal_conceitual",
-            name = "Milagre Fantasma do Domínio",
+            name = "Milagre Fantasma do Conceito",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 0,
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Short,
             durationKind = DurationKind.Scene,
-            description = "Evoca ecos e maravilhas livres do próprio conceito ao redor (nevoeiro vivo, faíscas obedientes, silêncio súbito ou aroma inconfundível) sem alterar dano ou proteções.",
+            description = "Manifesta ecos livres e dramáticos do seu Domínio na cena (chamas que não queimam, sombras vivas, bruma súbita ou silêncio absoluto) sem causar dano direto.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.adivinhacao",
@@ -131,57 +152,67 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Instant,
-            description = "Consulta diretamente o próprio conceito para saber a localização, estado, passado recente ou fraqueza de qualquer instância ligada ao seu Domínio na região.",
+            description = "Interroga diretamente seu conceito para descobrir a localização, origem, fraqueza ou passado recente de qualquer instância ligada ao seu Domínio na região.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.preservacao",
-            name = "Preservação Maior",
+            name = "Preservação Soberana",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 2,
             executionKind = ExecutionKind.Reaction,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Scene,
-            description = "Recusa que algo ligado ao seu Domínio se quebre, acabe ou morra: prolonga a noite, mantém uma relíquia indestrutível ou sustenta um aliado vivo além de ferimentos fatais até o fim da cena.",
+            description = "Impede que algo ligado ao seu Domínio acabe, quebre ou morra: prolonga a noite, torna uma relíquia indestrutível ou mantém um aliado vivo além de ferimentos fatais na cena.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.moldar_menor",
-            name = "Criação Menor do Domínio",
+            name = "Criação do Domínio",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 2,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Scene,
-            description = "Traz seu Domínio à existência do nada em escala de cena: conjura chamas, tempestade local, lâmina conceitual, ponte de sombras ou selo vivo sob seu controle.",
+            description = "Cria seu Domínio a partir do nada em escala de cena: ergue muralhas de bruma, forja uma arma conceitual, convoca uma tempestade local ou preenche o campo com seu elemento.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.destruicao_propriedade",
-            name = "Destruição de Propriedade",
+            name = "Roubar Propriedade",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 3,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Scene,
-            description = "Arranca uma propriedade inteira de um alvo ou cena sem destruí-lo fisicamente (tirar da lâmina o corte, dos olhos a visão, da tropa a coragem ou do fogo o calor); resistência CD 15 + Domínio.",
+            description = "Arranca uma única propriedade de um alvo ou cena sem destruí-lo fisicamente (tirar da espada o corte, dos olhos a visão, do fogo o calor ou do exército a coragem); CD 15 + Domínio.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.decreto_conceitual",
-            name = "Maestria & Decreto do Domínio",
+            name = "Coroa de Maestria",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 3,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Long,
             durationKind = DurationKind.Scene,
-            description = "Impõe sua Coroa de Maestria sobre o conceito em toda a cena — abre as águas, inverte uma lei natural do Domínio ou submete fenômenos e criaturas ligadas a ele; resistência CD 15 + Domínio.",
+            description = "Assume comando absoluto sobre como seu Domínio se comporta na cena: abre as águas, dobra o metal inimigo, inverte uma lei natural ou subjuga fenômenos ligados ao conceito (CD 15 + Domínio).",
+        ),
+        DivineDomainActPreset(
+            id = "act.dominio.transmutacao_conceitual",
+            name = "Transmutação de Essência",
+            pillar = DivinePillarKind.DOMINIO,
+            costPd = 4,
+            executionKind = ExecutionKind.Action,
+            rangeBand = RangeBand.Medium,
+            durationKind = DurationKind.Session,
+            description = "Transforma profundamente um objeto, criatura mortal ou terreno em outra expressão do seu Domínio (aço em vidro, chuva em cinzas, memória em pedra); alvos relevantes testam CD 15 + Domínio.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.milagre_mitico",
-            name = "Criação ou Transmutação Mítica",
+            name = "Milagre Mítico Regional",
             pillar = DivinePillarKind.DOMINIO,
             costPd = 5,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Session,
-            description = "Reescreve profundamente o estado do seu Domínio em escala regional: fazer o sol nascer à meia-noite, erguer uma fortaleza viva, extinguir uma praga ou transformar um vale inteiro.",
+            description = "Reescreve o Domínio em escala de cidade ou província: faz o sol nascer à meia-noite, ergue uma cidadela viva, extingue uma praga inteira ou transforma o destino de um vale.",
         ),
         DivineDomainActPreset(
             id = "act.dominio.apagamento",
@@ -191,10 +222,10 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Session,
-            description = "Ato supremo exclusivo de Deus Maior: suprime ou apaga permanentemente da existência um alvo, memória coletiva, linhagem ou Deus Menor derrotado sob o peso absoluto do seu Domínio.",
+            description = "Ato supremo exclusivo de Deus Maior: apaga permanentemente da existência um alvo vulnerável, memória coletiva, linhagem ou Deus Menor derrotado sob o peso absoluto do Domínio.",
         ),
 
-        // --- SANTUARIO (5) ---
+        // --- SANTUARIO (7) ---
         DivineDomainActPreset(
             id = "act.santuario.sinal_limiar",
             name = "Voz do Limiar",
@@ -203,17 +234,17 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Personal,
             durationKind = DurationKind.Instant,
-            description = "Percebe instantaneamente quem cruza os limites do seu Santuário e projeta sua voz ou sinal por toda a extensão do território consagrado.",
+            description = "Sente instantaneamente qualquer passo sobre as fronteiras do Santuário e faz sua voz ou presságio ecoar em qualquer câmara ou estrada do território consagrado.",
         ),
         DivineDomainActPreset(
             id = "act.santuario.remodelar_chancel",
-            name = "Moldar o Santuário",
+            name = "Arquitetura Viva",
             pillar = DivinePillarKind.SANTUARIO,
             costPd = 1,
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Session,
-            description = "Reorganiza arquitetura, clima, luz, corredores ou distâncias dentro do próprio Santuário à vontade, criando salões, labirintos ou abrindo passagens imediatas.",
+            description = "Remodela salões, clima, luz, distâncias ou labirintos dentro do próprio Santuário em um gesto, isolando invasores ou aproximando aliados em segundos.",
         ),
         DivineDomainActPreset(
             id = "act.santuario.abrigo_consagrado",
@@ -223,7 +254,17 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Scene,
-            description = "Estende temporariamente as leis conceituais do seu Santuário sobre o local atual em Nulvara, impondo sua regra de abrigo, verdade ou proteção sobre a cena.",
+            description = "Impõe temporariamente uma lei do seu Santuário sobre a cena atual em Nulvara (paz forçada, verdade obrigatória, abrigo climático ou imunidade contra emboscadas mortais).",
+        ),
+        DivineDomainActPreset(
+            id = "act.santuario.prisao_labirinto",
+            name = "Fronteira Inescapável",
+            pillar = DivinePillarKind.SANTUARIO,
+            costPd = 2,
+            executionKind = ExecutionKind.Action,
+            rangeBand = RangeBand.Medium,
+            durationKind = DurationKind.Scene,
+            description = "Dobra o espaço ao redor de um invasor dentro do Santuário ou de um limiar consagrado, fazendo toda saída levá-lo de volta ao centro até que você libere (CD 15 + Santuário).",
         ),
         DivineDomainActPreset(
             id = "act.santuario.banimento_limiar",
@@ -233,7 +274,7 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Reaction,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Instant,
-            description = "Quando alguém viola seu Santuário ou agride um protegido, arranca o invasor para fora das fronteiras consagradas (resistência CD 15 + Santuário).",
+            description = "Quando alguém viola seu Santuário ou agride um protegido, arranca o invasor para fora das fronteiras consagradas ou para um ponto distante seguro (CD 15 + Santuário).",
         ),
         DivineDomainActPreset(
             id = "act.santuario.portal_sagrado",
@@ -243,10 +284,20 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Short,
             durationKind = DurationKind.Scene,
-            description = "Milagre de Gating: rasga uma passagem direta entre o local atual, o coração do seu Santuário ou outro limiar ligado ao seu Domínio para você e aliados voluntários.",
+            description = "Milagre de Gating: rasga uma passagem estável entre o local atual, o coração do seu Santuário ou outro limiar ligado ao seu Domínio para você e aliados voluntários.",
+        ),
+        DivineDomainActPreset(
+            id = "act.santuario.santuario_movel",
+            name = "Coroação do Terreno",
+            pillar = DivinePillarKind.SANTUARIO,
+            costPd = 5,
+            executionKind = ExecutionKind.Action,
+            rangeBand = RangeBand.Long,
+            durationKind = DurationKind.Session,
+            description = "Consagra um distrito, fortaleza ou campo de batalha inteiro como extensão temporária do seu Santuário, concedendo supremacia defensiva e todas as suas leis locais.",
         ),
 
-        // --- PRESENCA (6) ---
+        // --- PRESENCA (7) ---
         DivineDomainActPreset(
             id = "act.presenca.sussurro_ancora",
             name = "Sussurro pela Âncora",
@@ -255,7 +306,7 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Free,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Instant,
-            description = "Envia uma mensagem clara, visão breve ou presságio diretamente a qualquer Arauto ou Âncora, independentemente da distância entre mundos.",
+            description = "Projeta sua voz, um presságio nítido ou uma visão curta através de qualquer Âncora ou Arauto, independentemente da distância entre reinos.",
         ),
         DivineDomainActPreset(
             id = "act.presenca.bencao_vinculo",
@@ -265,7 +316,7 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Reaction,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Instant,
-            description = "Derrama seu poder através de um Arauto ou Âncora para conceder proteção decisiva, inspiração milagrosa ou estabilidade espiritual em um momento crítico.",
+            description = "Canaliza sua essência através de um Arauto ou Âncora para conceder proteção decisiva, coragem inabalável ou sucesso milagroso em um teste crítico.",
         ),
         DivineDomainActPreset(
             id = "act.presenca.chamado_do_conceito",
@@ -275,7 +326,17 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Undefined,
             durationKind = DurationKind.Instant,
-            description = "Puxa instantaneamente uma Âncora, relíquia vinculada ou Arauto voluntário até a sua presença através do fio espiritual, ignorando distâncias mundanas.",
+            description = "Puxa instantaneamente uma Âncora, relíquia consagrada ou Arauto voluntário até a sua presença pelo fio espiritual, ignorando qualquer distância mundana.",
+        ),
+        DivineDomainActPreset(
+            id = "act.presenca.pacto_vinculante",
+            name = "Selar Juramento Vivo",
+            pillar = DivinePillarKind.PRESENCA,
+            costPd = 2,
+            executionKind = ExecutionKind.Action,
+            rangeBand = RangeBand.Short,
+            durationKind = DurationKind.Session,
+            description = "Consagra um acordo voluntário entre presentes: quem cumprir o pacto recebe favor do seu Domínio; quem traí-lo sofre marca conceitual e peso espiritual imediato (CD 15 + Presença).",
         ),
         DivineDomainActPreset(
             id = "act.presenca.epifania_avassaladora",
@@ -285,7 +346,7 @@ object DivineDomainActCatalog {
             executionKind = ExecutionKind.Action,
             rangeBand = RangeBand.Medium,
             durationKind = DurationKind.Scene,
-            description = "Revela sua verdadeira grandeza conceitual na cena, dobrando joelhos, quebrando formações inimigas ou silenciando conflitos sob sua autoridade (CD 15 + Presença).",
+            description = "Revela sua grandeza divina sem filtros: dobra joelhos, quebra formações inimigas ou silencia um conflito inteiro sob o peso da sua autoridade (CD 15 + Presença).",
         ),
         DivineDomainActPreset(
             id = "act.presenca.palavra_de_comando",

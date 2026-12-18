@@ -219,10 +219,13 @@ class DivinePowerTest {
     @Test
     fun structuredDivinePassiveCatalogAndCrudWork() {
         val presets = com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.presets
-        assertEquals(24, presets.size)
-        assertEquals(24, presets.map { it.id }.distinct().size)
+        val acts = com.kinderman.sdo.domain.catalog.DivineDomainActCatalog.presets
+        assertEquals(30, presets.size)
+        assertEquals(30, presets.map { it.id }.distinct().size)
+        assertEquals(30, acts.size)
+        assertEquals(30, acts.map { it.id }.distinct().size)
         DivinePillarKind.entries.forEach { pillar ->
-            assertEquals(6, com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.byPillar(pillar).size)
+            assertTrue(com.kinderman.sdo.domain.catalog.DivinePassiveCatalog.byPillar(pillar).size >= 7)
         }
         val base = deity()
         val added = base.withAddedDivinePassive(presets.first().toCapability())

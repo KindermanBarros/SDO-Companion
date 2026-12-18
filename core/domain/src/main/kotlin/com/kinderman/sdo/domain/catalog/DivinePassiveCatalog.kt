@@ -7,9 +7,8 @@ import com.kinderman.sdo.domain.model.DivinePillarKind
 import java.util.UUID
 
 /**
- * Curated SDO Divine Passive presets inspired by Nobilis sovereign Gifts
- * (Immortal, Durant, Unbounded, Glorious Mantle, Ghostly Sight, Sovereign's Gift,
- * Elemental Form, Worldwalker, Aegis, Thousand Eyes) adapted to Nulvara's four Pillars (6 per Pillar).
+ * Curated SDO Divine Passive presets (30 total: 8 Aspecto, 8 Domínio, 7 Santuário, 7 Presença)
+ * inspired by Nobilis sovereign Gifts and adapted to Nulvara's four Pillars.
  */
 data class DivinePassivePreset(
     val id: String,
@@ -36,7 +35,7 @@ data class DivinePassivePreset(
 
 object DivinePassiveCatalog {
     val presets: List<DivinePassivePreset> = listOf(
-        // --- ASPECTO (6 — Gifts of Aspect: Immortal, Ghostly Sight, Unbounded, Glorious Mantle, Durant, Inexhaustible Mind) ---
+        // --- ASPECTO (8) ---
         DivinePassivePreset(
             id = "preset.aspecto.carne_imortal",
             name = "Imortalidade Soberana",
@@ -44,7 +43,7 @@ object DivinePassiveCatalog {
             category = DivinePassiveCategory.CONCEPTUAL_IMMUNITY,
             scope = DivinePassiveScope.VESSEL_ACTIVE,
             trigger = "Enquanto o Receptáculo existir",
-            description = "Seu Receptáculo recusa a decadência mortal: não envelhece, ignora fome, sono, asfixia e venenos comuns, e não morre por sangramento ou desgaste mundano. Mesmo derrotado fisicamente, sua consciência permanece íntegra até o fim da cena.",
+            description = "Seu Receptáculo recusa a decadência mortal: não envelhece, ignora fome, sono, asfixia e venenos comuns, e não morre por sangramento mundano. Mesmo se cair em combate, sua consciência permanece intacta até o fim da cena.",
             limitation = "Dano sobrenatural e Corrupção Divina ainda podem derrubar o Receptáculo em combate tático.",
         ),
         DivinePassivePreset(
@@ -54,7 +53,7 @@ object DivinePassiveCatalog {
             category = DivinePassiveCategory.DIVINE_SENSE,
             scope = DivinePassiveScope.ALWAYS_ACTIVE,
             trigger = "Ao observar criaturas, cenas ou relíquias",
-            description = "Enxerga a verdade mítica sob a matéria: atravessa escuridão e ilusões mortais, vê mentiras como fumaça, percebe o eco de mortes recentes no ar e reconhece de imediato a natureza conceitual de poderes e relíquias.",
+            description = "Enxerga a forma espiritual sob a matéria: atravessa escuridão e ilusões mortais, vê mentiras como fumaça, lê o eco de mortes recentes no ar e reconhece de imediato a natureza conceitual de poderes e relíquias.",
             limitation = "Segredos ocultados por outra Deidade exigem disputa de Pilar + PD.",
         ),
         DivinePassivePreset(
@@ -63,9 +62,9 @@ object DivinePassiveCatalog {
             pillar = DivinePillarKind.ASPECTO,
             category = DivinePassiveCategory.CONCEPTUAL_IMMUNITY,
             scope = DivinePassiveScope.VESSEL_ACTIVE,
-            trigger = "Ao se mover ou tentar escapar de contenções",
+            trigger = "Ao se mover ou escapar de contenções físicas",
             description = "Nenhuma corrente mundana, cela, muralha comum, terreno difícil ou queda trivial consegue deter seu passo. Você atravessa obstáculos físicos como se a distância obedecesse à sua intenção.",
-            limitation = "Selos rúnicos de alto poder, prisões consagradas ou Santuários rivais ainda podem barrar a travessia.",
+            limitation = "Selos rúnicos de alto poder, prisões consagradas ou Santuários rivais ainda barram a travessia.",
         ),
         DivinePassivePreset(
             id = "preset.aspecto.voz_de_gravidade",
@@ -97,8 +96,28 @@ object DivinePassiveCatalog {
             description = "Absorve e recorda com precisão absoluta cada rosto, promessa, idioma mortal ouvido ou detalhe presenciado, percebendo imediatamente alterações mágicas em memórias alheias.",
             limitation = "Não restaura memórias apagadas diretamente por um Deus Maior.",
         ),
+        DivinePassivePreset(
+            id = "preset.aspecto.passo_relampago",
+            name = "Instante Soberano",
+            pillar = DivinePillarKind.ASPECTO,
+            category = DivinePassiveCategory.CONCEPTUAL_IMMUNITY,
+            scope = DivinePassiveScope.VESSEL_ACTIVE,
+            trigger = "Quando emboscado ou ao agir sob pressão extrema",
+            description = "Seus reflexos operam fora do tempo mortal: você nunca é pego desprevenido por ataques mundanos, lê a trajetória de flechas e golpes no ar e sempre age com plena compostura no primeiro instante da cena.",
+            limitation = "Ataques conduzidos por outra Deidade ou Semideus seguem iniciativa e disputa normal.",
+        ),
+        DivinePassivePreset(
+            id = "preset.aspecto.mascara_inescrutavel",
+            name = "Face Inescrutável",
+            pillar = DivinePillarKind.ASPECTO,
+            category = DivinePassiveCategory.CONCEPTUAL_IMMUNITY,
+            scope = DivinePassiveScope.ALWAYS_ACTIVE,
+            trigger = "Quando mortais tentam ler suas emoções, intenções ou mente",
+            description = "Nenhuma leitura fria, telepatia mortal ou adivinhação comum penetra seus pensamentos: os outros enxergam apenas a postura, emoção ou aparência humana que você escolher projetar.",
+            limitation = "Não oculta violações evidentes do seu Tabu nem resiste sem disputa a um Deus Maior.",
+        ),
 
-        // --- DOMÍNIO (6 — Gifts of Domain: Estate Omniscience, Ghost Miracle, Conceptual Immunity, Sovereign's Gift, Elemental Form, Impossible) ---
+        // --- DOMÍNIO (8) ---
         DivinePassivePreset(
             id = "preset.dominio.pulso_do_conceito",
             name = "Olhos do Domínio",
@@ -159,8 +178,28 @@ object DivinePassiveCatalog {
             description = "A realidade recusa contradições triviais ao seu conceito perto de você ou de suas Âncoras: magias e rituais mortais que neguem seu Domínio sofrem atrito severo automático e exigem esforço extra.",
             limitation = "Não cancela automaticamente atos de Semideuses ou de outras Deidades.",
         ),
+        DivinePassivePreset(
+            id = "preset.dominio.eco_das_eras",
+            name = "Obra Inapagável",
+            pillar = DivinePillarKind.DOMINIO,
+            category = DivinePassiveCategory.DOMAIN_AUTHORITY,
+            scope = DivinePassiveScope.ALWAYS_ACTIVE,
+            trigger = "Quando você cria, nomeia ou consagra algo ligado ao seu Domínio",
+            description = "Aquilo que você molda recusa a erosão do tempo: construções não ruem por abandono, inscrições não se apagam e lendas sobre seus feitos sobrevivem intactas mesmo após séculos.",
+            limitation = "Destruição intencional por armas místicas ou por outra Deidade ainda afeta a obra.",
+        ),
+        DivinePassivePreset(
+            id = "preset.dominio.coracao_do_conceito",
+            name = "Simpatia do Conceito",
+            pillar = DivinePillarKind.DOMINIO,
+            category = DivinePassiveCategory.PRESENCE_SOVEREIGNTY,
+            scope = DivinePassiveScope.ON_TRIGGER,
+            trigger = "Quando o seu Domínio floresce em abundância na cena",
+            description = "A proximidade intensa do seu Domínio revitaliza sua essência: você recupera clareza mental instantânea, ignora penalidades de cansaço mundano e sente intuitivamente o melhor curso de ação ligado ao conceito.",
+            limitation = "Não restaura PD nem remove supressão de Pilar automaticamente.",
+        ),
 
-        // --- SANTUÁRIO (6 — Gifts of Realm/Chancel: Living Law, Hidden Chancel, Aegis, Chancel Sight, Eternal Chancel, Worldwalker) ---
+        // --- SANTUÁRIO (7) ---
         DivinePassivePreset(
             id = "preset.santuario.lei_da_casa",
             name = "Lei Viva do Santuário",
@@ -221,8 +260,18 @@ object DivinePassiveCatalog {
             description = "Portas, arcos, espelhos ou encruzilhadas ligadas ao seu Domínio ecoam o Santuário: seus Arautos sempre enxergam uma rota segura de fuga ou passagem oculta quando invocam seu nome em perigo.",
             limitation = "Uma vez por cena por Arauto; abrir um portal físico completo exige um Ato de Domínio.",
         ),
+        DivinePassivePreset(
+            id = "preset.santuario.guardioes_morada",
+            name = "Habitantes da Morada",
+            pillar = DivinePillarKind.SANTUARIO,
+            category = DivinePassiveCategory.SANCTUARY_LAW,
+            scope = DivinePassiveScope.IN_SANCTUARY,
+            trigger = "Enquanto o Santuário estiver ativo",
+            description = "A fauna, ecos espirituais e a própria arquitetura do Santuário reconhecem você como soberano: guiam convidados, entregam mensagens, fecham passagens contra invasores e mantêm a ordem local sem precisar de ordens diretas.",
+            limitation = "Habitantes comuns não substituem exércitos nem derrotam ameaças divinas sozinhos.",
+        ),
 
-        // --- PRESENÇA (6 — Gifts of Spirit/Anchors: Thousand Eyes, Incandescent Spirit, Blood & Tear Investment, Binding Word, Dreamwalker, Unyielding Spirit) ---
+        // --- PRESENÇA (7) ---
         DivinePassivePreset(
             id = "preset.presenca.sussurro_das_ancoras",
             name = "Olhos das Âncoras",
@@ -282,6 +331,16 @@ object DivinePassiveCatalog {
             trigger = "Quando o Receptáculo cai ou forças tentam selar sua essência",
             description = "Mesmo se o Receptáculo for destruído ou banido, seu espírito permanece lúcido e soberano: dispara instantaneamente um último decreto ou visão a todas as Âncoras e resiste a selamentos mortais.",
             limitation = "Não evita a desativação do Receptáculo quando os PV chegam a zero.",
+        ),
+        DivinePassivePreset(
+            id = "preset.presenca.caminho_reliquias",
+            name = "Fio das Relíquias",
+            pillar = DivinePillarKind.PRESENCA,
+            category = DivinePassiveCategory.MARK_ECHO,
+            scope = DivinePassiveScope.ALWAYS_ACTIVE,
+            trigger = "Quando um objeto consagrado ou Âncora é perdido ou roubado",
+            description = "Nenhuma posse consagrada ao seu nome se perde para sempre: você conhece sempre sua localização aproximada e coincidências improváveis empurram a relíquia de volta às suas mãos ou às de um Arauto.",
+            limitation = "Objetos trancados dentro de um Santuário rival têm seu rastro obscurecido.",
         ),
     )
 
