@@ -1,0 +1,39 @@
+# Jetpack Compose ruleset (io.nlopez.compose.rules:detekt) applied to :app only.
+
+Compose:
+  ComposableAnnotationNaming:
+    active: true
+  ComposableNaming:
+    active: true
+  ComposableParamOrder:
+    active: true
+  CompositionLocalAllowlist:
+    active: true
+    allowedCompositionLocals: 'LocalCollapsibleSectionTitle,LocalIoDispatcher,LocalCyberGrungeIntensity,LocalFlattenCollapsiblePanel,LocalSdoUseNavigationRail,LocalSdoWindowClass,LocalSheetFieldCollaboration,LocalAcquiredKnowledgeTargets'
+  ContentEmitterReturningValues:
+    active: true
+  # Field DSL helpers (HudTextField, IntegerField, ChoiceField, SheetTextField) intentionally use trailing onValue lambdas.
+  LambdaParameterEventTrailing:
+    active: false
+  ModifierComposable:
+    active: true
+  ModifierMissing:
+    active: true
+  ModifierReused:
+    active: true
+  ModifierWithoutDefault:
+    active: true
+  MultipleEmitters:
+    active: true
+  MutableParams:
+    active: true
+  RememberMissing:
+    active: true
+  RememberContentMissing:
+    active: true
+  UnstableCollections:
+    active: false
+  ViewModelForwarding:
+    active: true
+  ViewModelInjection:
+    active: true

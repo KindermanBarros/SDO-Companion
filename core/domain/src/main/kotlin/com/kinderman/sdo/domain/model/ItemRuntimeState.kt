@@ -41,6 +41,13 @@ fun Character.consumptionEffects(item: InventoryItem): List<EffectOperation> {
     return itemEffects + item.mechanicalEffects.mapNotNull { it.onConsume } + ash?.mechanicalEffect?.operations.orEmpty()
 }
 
+private data class ConsumptionAudit(
+    val actorId: String,
+    val idempotencyKey: String,
+    val reason: String,
+    val stack: Set<String>,
+)
+
 /** Counter update and all declared effects are one mutation; failure leaves the original intact. */
 internal fun Character.consumeRuntimeItem(
     operation: EffectOperation.ConsumeItemState,
@@ -49,48 +56,106 @@ internal fun Character.consumeRuntimeItem(
     reason: String,
     stack: Set<String>,
 ): Character {
-    val item = inventory.firstOrNull { it.id == operation.itemInstanceId.value }
-        ?: throw DomainError.InvalidReference("Item não encontrado no inventário.")
-    val key = "${item.id}:${operation.state}"
-    if (operation.applyEffects && (key in stack || stack.size >= 32)) throw DomainError.ValidationError("Ciclo nos efeitos de consumo do item.")
+    val item = resolveConsumableTarget(operation, stack)
     val canonical = itemStates.firstOrNull { it.id == operation.itemInstanceId }
-    val available = itemRuntimeStates(item).firstOrNull { it.kind == operation.state }
-        ?: if (operation.state == ConsumableStateKind.Ash && canonical?.consumable != null) {
-            ItemRuntimeState(ConsumableStateKind.Ash, canonical.consumable.doses)
-        } else throw DomainError.InvalidReference("O item não possui este estado de consumo.")
-    if (available.remaining < operation.amount) throw DomainError.InsufficientResource("Quantidade insuficiente do item.")
+    val available = resolveAvailableConsumable(item, canonical, operation)
     val remaining = available.remaining - operation.amount
-    val changedItem = when (operation.state) {
-        ConsumableStateKind.Dose, ConsumableStateKind.Ash -> item.copy(quantity = remaining)
-        ConsumableStateKind.Ammo -> if (canonical?.ammo == null) item.copy(quantity = remaining) else item
-        ConsumableStateKind.Charge -> if (item.enhancementChargesMax > 0) item.copy(enhancementChargesCurrent = remaining) else item
-    }
-    val changedState = canonical?.let {
-        when (operation.state) {
-            ConsumableStateKind.Dose, ConsumableStateKind.Ash -> it.copy(
-                stack = it.stack.copy(quantity = remaining),
-                consumable = (it.consumable ?: ConsumableState()).copy(doses = remaining),
-            )
-            ConsumableStateKind.Ammo -> if (it.ammo != null) it.copy(
-                ammo = it.ammo.copy(loaded = remaining),
-                reload = if (remaining == 0) ReloadState(ReloadPhase.Empty) else it.reload,
-            ) else it.copy(stack = it.stack.copy(quantity = remaining))
-            ConsumableStateKind.Charge -> it.copy(consumable = (it.consumable ?: ConsumableState()).copy(charges = remaining))
-        }
-    }
-    var result = copy(
+    val changedItem = item.withConsumedCounter(
+        state = operation.state,
+        remaining = remaining,
+        hasCanonicalAmmo = canonical?.ammo != null,
+    )
+    val changedState = canonical?.withConsumedCounter(operation.state, remaining)
+    val updated = copy(
         inventory = inventory.map { if (it.id == item.id) changedItem else it },
         itemStates = itemStates.map { if (it.id == canonical?.id) changedState!! else it },
     )
-    if (operation.applyEffects) {
-        val effects = consumptionEffects(item)
-        repeat(operation.amount) { dose ->
-            effects.forEachIndexed { index, effect ->
-                result = result.applyEffectOperation(
-                    effect, actorId, "$idempotencyKey:consume:$dose:$index", reason,
-                    consumptionStack = stack + key,
-                ).character
-            }
+    if (!operation.applyEffects) return updated
+    val key = "${item.id}:${operation.state}"
+    return updated.applyConsumptionEffects(
+        item = item,
+        amount = operation.amount,
+        audit = ConsumptionAudit(actorId, idempotencyKey, reason, stack + key),
+    )
+}
+
+private fun Character.resolveConsumableTarget(
+    operation: EffectOperation.ConsumeItemState,
+    stack: Set<String>,
+): InventoryItem {
+    val item = inventory.firstOrNull { it.id == operation.itemInstanceId.value }
+        ?: throw DomainError.InvalidReference("Item não encontrado no inventário.")
+    val key = "${item.id}:${operation.state}"
+    if (operation.applyEffects && (key in stack || stack.size >= 32)) {
+        throw DomainError.ValidationError("Ciclo nos efeitos de consumo do item.")
+    }
+    return item
+}
+
+private fun Character.resolveAvailableConsumable(
+    item: InventoryItem,
+    canonical: ItemState?,
+    operation: EffectOperation.ConsumeItemState,
+): ItemRuntimeState {
+    val available = itemRuntimeStates(item).firstOrNull { it.kind == operation.state }
+        ?: if (operation.state == ConsumableStateKind.Ash && canonical?.consumable != null) {
+            ItemRuntimeState(ConsumableStateKind.Ash, canonical.consumable.doses)
+        } else {
+            throw DomainError.InvalidReference("O item não possui este estado de consumo.")
+        }
+    if (available.remaining < operation.amount) {
+        throw DomainError.InsufficientResource("Quantidade insuficiente do item.")
+    }
+    return available
+}
+
+private fun InventoryItem.withConsumedCounter(
+    state: ConsumableStateKind,
+    remaining: Int,
+    hasCanonicalAmmo: Boolean,
+): InventoryItem = when (state) {
+    ConsumableStateKind.Dose, ConsumableStateKind.Ash -> copy(quantity = remaining)
+    ConsumableStateKind.Ammo -> if (!hasCanonicalAmmo) copy(quantity = remaining) else this
+    ConsumableStateKind.Charge -> if (enhancementChargesMax > 0) copy(enhancementChargesCurrent = remaining) else this
+}
+
+private fun ItemState.withConsumedCounter(
+    state: ConsumableStateKind,
+    remaining: Int,
+): ItemState = when (state) {
+    ConsumableStateKind.Dose, ConsumableStateKind.Ash -> copy(
+        stack = stack.copy(quantity = remaining),
+        consumable = (consumable ?: ConsumableState()).copy(doses = remaining),
+    )
+    ConsumableStateKind.Ammo -> if (ammo != null) {
+        copy(
+            ammo = ammo.copy(loaded = remaining),
+            reload = if (remaining == 0) ReloadState(ReloadPhase.Empty) else reload,
+        )
+    } else {
+        copy(stack = stack.copy(quantity = remaining))
+    }
+    ConsumableStateKind.Charge -> copy(
+        consumable = (consumable ?: ConsumableState()).copy(charges = remaining),
+    )
+}
+
+private fun Character.applyConsumptionEffects(
+    item: InventoryItem,
+    amount: Int,
+    audit: ConsumptionAudit,
+): Character {
+    val effects = consumptionEffects(item)
+    var result = this
+    repeat(amount) { dose ->
+        effects.forEachIndexed { index, effect ->
+            result = result.applyEffectOperation(
+                effect,
+                audit.actorId,
+                "${audit.idempotencyKey}:consume:$dose:$index",
+                audit.reason,
+                consumptionStack = audit.stack,
+            ).character
         }
     }
     return result

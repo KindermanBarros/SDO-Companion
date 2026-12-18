@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/**'
       - 'core/**'
+      - 'feature/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - '.github/workflows/adaptive-ui.yml'
@@ -39,7 +40,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Verify adaptive policy tests
-        run: ./gradlew :app:testDevDebugUnitTest --tests com.kinderman.sdo.ui.AdaptiveLayoutPolicyTest --stacktrace
+        run: ./gradlew :core:designsystem:testDebugUnitTest --tests com.kinderman.sdo.ui.AdaptiveLayoutPolicyTest --stacktrace
       - name: Run adaptive component tests and capture layouts
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -58,6 +59,6 @@ jobs:
           name: adaptive-ui-results
           path: |
             app/build/reports/adaptive-ui/
-            app/build/test-results/testDevDebugUnitTest/
+            core/designsystem/build/test-results/testDebugUnitTest/
           if-no-files-found: error
           retention-days: 14

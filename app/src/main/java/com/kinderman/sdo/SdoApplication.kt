@@ -7,6 +7,7 @@ import com.kinderman.sdo.data.di.ApplicationScope
 import com.kinderman.sdo.data.local.AppDatabase
 import com.kinderman.sdo.data.local.CharacterMigrationManager
 import com.kinderman.sdo.data.sync.SparkFirestoreSyncEngine
+import com.kinderman.sdo.data.sync.SparkSyncEngineProvider
 import com.kinderman.sdo.domain.repository.AuthRepository
 import com.kinderman.sdo.domain.repository.CampaignJournalRepository
 import com.kinderman.sdo.domain.repository.CampaignRepository
@@ -21,11 +22,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class SdoApplication : Application() {
+class SdoApplication : Application(), SparkSyncEngineProvider {
     @Inject @ApplicationScope lateinit var applicationScope: CoroutineScope
     @Inject lateinit var db: AppDatabase
     @Inject lateinit var characterMigrationManager: CharacterMigrationManager
-    @Inject lateinit var sparkSyncEngine: SparkFirestoreSyncEngine
+    @Inject override lateinit var sparkSyncEngine: SparkFirestoreSyncEngine
     @Inject lateinit var characterRepository: CharacterRepository
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var ownerRepository: OwnerRepository

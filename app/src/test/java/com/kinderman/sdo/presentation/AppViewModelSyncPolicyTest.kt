@@ -31,6 +31,7 @@ import com.kinderman.sdo.domain.repository.OperationsRepository
 import com.kinderman.sdo.domain.repository.OwnerRepository
 import com.kinderman.sdo.domain.repository.RemoteSyncEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -65,7 +66,11 @@ class AppViewModelSyncPolicyTest {
         characterRepo = FakeCharacterRepository()
         campaignRepo = FakeCampaignRepository()
         operationsRepo = FakeOperationsRepository()
-        viewModel = AppViewModel(
+        viewModel = createViewModel()
+    }
+
+    private fun createViewModel(editingIdleSyncDelayMs: Long = 1_200L): AppViewModel =
+        AppViewModel(
             repository = characterRepo,
             ownerRepository = FakeOwnerRepository(),
             catalogRepository = FakeCatalogRepository(),
@@ -73,8 +78,8 @@ class AppViewModelSyncPolicyTest {
             operationsRepository = operationsRepo,
             connectivityMonitor = connectivity,
             externalScope = testScope,
+            editingIdleSyncDelayMs = editingIdleSyncDelayMs,
         )
-    }
 
     @After
     fun tearDown() {
@@ -523,6 +528,146 @@ class AppViewModelSyncPolicyTest {
         assertEquals(listOf("char-close"), characterRepo.syncedCharacterIds)
     }
 
+    @Test
+    fun closingOfflineRetainsOnlineDraftWhenLocalSaveFails() = runBlocking {
+        viewModel.setSession(session)
+        val draft = Character(id = "char-offline-close", ownerId = session.uid, name = "Aria")
+        characterRepo.beforeSave = { error("Local write failed") }
+        viewModel.autosave(draft)
+
+        connectivity.onlineState.value = false
+        viewModel.closeCharacter(draft)
+        assertTrue(draft.id in viewModel.saveErrors.value)
+
+        characterRepo.beforeSave = null
+        connectivity.onlineState.value = true
+        viewModel.sync()
+
+        assertEquals(draft, characterRepo.lastSavedCharacter)
+        assertFalse(draft.id in viewModel.saveErrors.value)
+    }
+
+    @Test
+    fun manualSyncWaitsForReplacementDraftQueuedDuringFlush() = runBlocking {
+        viewModel.setSession(session)
+        val syncsBefore = characterRepo.syncCount
+        val initial = Character(id = "char-sync-overlap", ownerId = session.uid, name = "Aria")
+        val firstWriteStarted = CompletableDeferred<Unit>()
+        val finishFirst = CompletableDeferred<Unit>()
+        val finishLatest = CompletableDeferred<Unit>()
+        characterRepo.beforeSave = { draft ->
+            if (draft == initial) {
+                firstWriteStarted.complete(Unit)
+                finishFirst.await()
+            } else {
+                finishLatest.await()
+            }
+        }
+
+        viewModel.autosave(initial)
+        firstWriteStarted.await()
+        viewModel.sync()
+        viewModel.setSheetPresenceActive(true, initial.id)
+        viewModel.setFieldPresence(initial.id, "name", true)
+        val latest = initial.copy(name = "Aria Vespera")
+        viewModel.autosave(latest)
+        finishFirst.complete(Unit)
+
+        assertEquals(syncsBefore, characterRepo.syncCount)
+        finishLatest.complete(Unit)
+
+        assertEquals(latest, characterRepo.lastSavedCharacter)
+        assertEquals(syncsBefore + 1, characterRepo.syncCount)
+    }
+
+    @Test
+    fun manualSyncRetriesDraftAfterLocalSaveFails() = runBlocking {
+        viewModel.setSession(session)
+        val draft = Character(id = "char-retry", ownerId = session.uid, name = "Aria")
+        characterRepo.beforeSave = { error("Local write failed") }
+
+        viewModel.autosave(draft)
+        assertTrue(draft.id in viewModel.saveErrors.value)
+        assertEquals(0, characterRepo.saveCount)
+        assertTrue(characterRepo.syncedCharacterIds.isEmpty())
+
+        characterRepo.beforeSave = null
+        viewModel.sync()
+
+        assertEquals(draft, characterRepo.lastSavedCharacter)
+        assertFalse(draft.id in viewModel.saveErrors.value)
+    }
+
+    @Test
+    fun olderSaveCannotSyncWhileNewerDraftWaitsToBeStored() = runBlocking {
+        viewModel = createViewModel(editingIdleSyncDelayMs = 0L)
+        viewModel.setSession(session)
+        val draft = Character(id = "char-overlap", ownerId = session.uid, name = "Aria")
+        val finishFirst = CompletableDeferred<Unit>()
+        val finishSecond = CompletableDeferred<Unit>()
+        characterRepo.beforeSave = { character ->
+            if (character.name == draft.name) finishFirst.await() else finishSecond.await()
+        }
+
+        viewModel.autosave(draft)
+        val latest = draft.copy(name = "Aria Vespera")
+        viewModel.autosave(latest)
+        finishFirst.complete(Unit)
+
+        assertEquals(draft, characterRepo.lastSavedCharacter)
+        assertTrue(characterRepo.syncedCharacterIds.isEmpty())
+
+        finishSecond.complete(Unit)
+
+        assertEquals(latest, characterRepo.lastSavedCharacter)
+        assertEquals(listOf(draft.id), characterRepo.syncedCharacterIds)
+    }
+
+    @Test
+    fun closingDuringAnInFlightSaveFlushesTheNewerFocusedDraft() = runBlocking {
+        viewModel.setSession(session)
+        val initial = Character(id = "char-close-overlap", ownerId = session.uid, name = "Aria")
+        val release = CompletableDeferred<Unit>()
+        characterRepo.beforeSave = { if (it == initial) release.await() }
+
+        viewModel.autosave(initial)
+        viewModel.setSheetPresenceActive(true, initial.id)
+        viewModel.setFieldPresence(initial.id, "name", true)
+        val latest = initial.copy(name = "Aria Vespera")
+        viewModel.autosave(latest)
+        viewModel.closeCharacter(initial)
+        assertTrue(characterRepo.syncedCharacterIds.isEmpty())
+
+        release.complete(Unit)
+
+        assertEquals(latest, characterRepo.lastSavedCharacter)
+        assertEquals(2, characterRepo.saveCount)
+        assertEquals(listOf(initial.id), characterRepo.syncedCharacterIds)
+    }
+
+    @Test
+    fun switchingAccountsDiscardsQueuedOldDraftAndIgnoresItsInFlightFailure() = runBlocking {
+        viewModel.setSession(session)
+        val initial = Character(id = "char-old-account", ownerId = session.uid, name = "Aria")
+        val release = CompletableDeferred<Unit>()
+        characterRepo.beforeSave = {
+            if (it == initial) {
+                release.await()
+                error("Old account write failed")
+            }
+        }
+
+        viewModel.autosave(initial)
+        viewModel.autosave(initial.copy(name = "Old account queued edit"))
+        val nextAccount = session.copy(uid = "user-2")
+        viewModel.setSession(nextAccount)
+        release.complete(Unit)
+
+        assertEquals(0, characterRepo.saveCount)
+        assertTrue(viewModel.saveErrors.value.isEmpty())
+        assertTrue(characterRepo.syncedCharacterIds.isEmpty())
+    }
+
     private class FakeConnectivityMonitor(initialOnline: Boolean) : ConnectivityMonitor {
         val onlineState = MutableStateFlow(initialOnline)
         override val isOnline = onlineState
@@ -604,6 +749,7 @@ class AppViewModelSyncPolicyTest {
         val remoteChanges = MutableSharedFlow<RemoteSyncEvent>(extraBufferCapacity = 4)
         var saveCount = 0
         var lastSavedCharacter: Character? = null
+        var beforeSave: (suspend (Character) -> Unit)? = null
         var deleteCount = 0
         var syncCount = 0
         val syncedCharacterIds = mutableListOf<String>()
@@ -616,6 +762,7 @@ class AppViewModelSyncPolicyTest {
             Character(ownerId = ownerId, campaignId = campaignId)
 
         override suspend fun save(session: UserSession, character: Character) {
+            beforeSave?.invoke(character)
             saveCount++
             lastSavedCharacter = character
         }

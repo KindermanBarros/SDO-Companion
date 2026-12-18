@@ -202,7 +202,6 @@ class S24UltraFlowCaptureTest {
                                     campaignMembers = listOf(membership),
                                     owners = listOf(UserProfile(session.uid, session.email, session.displayName)),
                                     session = session,
-                                    syncing = false,
                                     compactCards = false,
                                     collapseCampaignCards = false,
                                     showArchivedCampaigns = true,
@@ -221,9 +220,6 @@ class S24UltraFlowCaptureTest {
                                     onPreviewInvite = {},
                                     onAcceptInvite = { _, _, _ -> },
                                     onDismissInvitePreview = {},
-                                    onSync = {},
-                                    onOpenSession = {},
-                                    onOpenHistorian = {},
                                     onOpenSettings = {},
                                     deliveries = emptyList(),
                                     onRespondDelivery = { _, _ -> },
@@ -316,7 +312,7 @@ class S24UltraFlowCaptureTest {
                         if (showFooter) {
                             SdoNavigationBar(
                                 listOf(
-                                    SdoNavigationItem("Painel", currentStep == FlowStep.DASHBOARD, Icons.Default.Home) {},
+                                    SdoNavigationItem("Fichas", currentStep == FlowStep.DASHBOARD, Icons.Default.Home) {},
                                     SdoNavigationItem("Sessão", currentStep == FlowStep.SESSION, Icons.Default.PlayCircle) {},
                                     SdoNavigationItem("Mestre", currentStep == FlowStep.HISTORIAN, Icons.Default.Visibility) {},
                                     SdoNavigationItem("Biblioteca", currentStep == FlowStep.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) {},

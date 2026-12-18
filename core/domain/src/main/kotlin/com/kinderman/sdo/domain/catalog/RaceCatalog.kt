@@ -67,28 +67,38 @@ object RaceCatalog {
         limit = limit,
         activationCondition = activationCondition,
         deactivationCondition = deactivationCondition,
-        costType = if (costValue > 0) com.kinderman.sdo.domain.model.AbilityCostType.ENERGY else com.kinderman.sdo.domain.model.AbilityCostType.NONE,
+        costType = if (costValue > 0) {
+            com.kinderman.sdo.domain.model.AbilityCostType.ENERGY
+        } else {
+            com.kinderman.sdo.domain.model.AbilityCostType.NONE
+        },
         costValue = costValue,
         destinyCostEligible = destinyCostEligible,
-        executionType = when {
-            action == "Reação" -> com.kinderman.sdo.domain.model.AbilityExecution.REACTION
-            action == "Livre" -> com.kinderman.sdo.domain.model.AbilityExecution.FREE
-            costValue == 0 && action == "Passiva" -> com.kinderman.sdo.domain.model.AbilityExecution.PASSIVE
-            else -> com.kinderman.sdo.domain.model.AbilityExecution.ACTION
-        },
-        rangeType = when {
-            range == "Indefinido" -> com.kinderman.sdo.domain.model.AbilityRange.INDEFINITE
-            range == "Pessoal" || range == "Toque" -> com.kinderman.sdo.domain.model.AbilityRange.PERSONAL
-            range.substringBefore(" ").toIntOrNull() in 1..9 -> com.kinderman.sdo.domain.model.AbilityRange.SHORT
-            range.substringBefore(" ").toIntOrNull() in 10..30 -> com.kinderman.sdo.domain.model.AbilityRange.MEDIUM
-            else -> com.kinderman.sdo.domain.model.AbilityRange.LONG
-        },
-        durationType = when {
-            duration.contains("cena", true) -> com.kinderman.sdo.domain.model.AbilityDuration.SCENE
-            duration.contains("turno", true) -> com.kinderman.sdo.domain.model.AbilityDuration.TURNS
-            else -> com.kinderman.sdo.domain.model.AbilityDuration.INSTANT
-        },
+        executionType = resolveExecutionType(action, costValue),
+        rangeType = resolveRangeType(range),
+        durationType = resolveDurationType(duration),
     )
+
+    private fun resolveExecutionType(action: String, costValue: Int) = when {
+        action == "Reação" -> com.kinderman.sdo.domain.model.AbilityExecution.REACTION
+        action == "Livre" -> com.kinderman.sdo.domain.model.AbilityExecution.FREE
+        costValue == 0 && action == "Passiva" -> com.kinderman.sdo.domain.model.AbilityExecution.PASSIVE
+        else -> com.kinderman.sdo.domain.model.AbilityExecution.ACTION
+    }
+
+    private fun resolveRangeType(range: String) = when {
+        range == "Indefinido" -> com.kinderman.sdo.domain.model.AbilityRange.INDEFINITE
+        range == "Pessoal" || range == "Toque" -> com.kinderman.sdo.domain.model.AbilityRange.PERSONAL
+        range.substringBefore(" ").toIntOrNull() in 1..9 -> com.kinderman.sdo.domain.model.AbilityRange.SHORT
+        range.substringBefore(" ").toIntOrNull() in 10..30 -> com.kinderman.sdo.domain.model.AbilityRange.MEDIUM
+        else -> com.kinderman.sdo.domain.model.AbilityRange.LONG
+    }
+
+    private fun resolveDurationType(duration: String) = when {
+        duration.contains("cena", true) -> com.kinderman.sdo.domain.model.AbilityDuration.SCENE
+        duration.contains("turno", true) -> com.kinderman.sdo.domain.model.AbilityDuration.TURNS
+        else -> com.kinderman.sdo.domain.model.AbilityDuration.INSTANT
+    }
     private fun race(name: String, attribute: String, hp: Int, sanity: Int, arcane: Int, energy: Int, organic: Boolean = true, vararg powers: RacialPower) =
         RaceDefinition(name, attribute, hp, sanity, arcane, energy, powers.toList(), organic)
 

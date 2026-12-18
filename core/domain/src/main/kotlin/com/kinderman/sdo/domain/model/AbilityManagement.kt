@@ -136,31 +136,51 @@ fun Character.withAddedAsh(ability: MysticAbility, doses: Int, initialCreation: 
     val safeDoses = doses.coerceAtLeast(1)
     val cost = safeDoses * ability.ashPurity.heritageCostPerDose
     val existing = mysticAbilities.firstOrNull { it.uniqueKey == ability.uniqueKey }
-    if (existing != null) return copy(inventory = inventory.map { item ->
-        if (item.id == existing.linkedInventoryItemId || item.linkedAshId == existing.id) item.copy(
-            quantity = item.quantity + safeDoses,
-            acquisitionSource = if (initialCreation) ItemAcquisitionSource.HERITAGE else item.acquisitionSource,
-            heritageCost = if (initialCreation) (item.heritageCost ?: 0) + cost else item.heritageCost,
-        ) else item
-    })
+    if (existing != null) {
+        return copy(inventory = inventory.incrementAshDoses(existing, safeDoses, cost, initialCreation))
+    }
 
     val canonical = ability.canonicalized()
-    val item = InventoryItem(
-        name = canonical.name,
-        category = "Cinza",
-        linkedAshId = canonical.id,
-        ashPurity = canonical.ashPurity,
-        quantity = safeDoses,
-        acquisitionSource = if (initialCreation) ItemAcquisitionSource.HERITAGE else ItemAcquisitionSource.NARRATIVE,
-        heritageCost = cost.takeIf { initialCreation },
-        catalogEntryId = canonical.catalogEntryId,
-        canonical = canonical.catalogEntryId.isNotBlank(),
-    )
+    val item = createAshInventoryItem(canonical, safeDoses, cost, initialCreation)
     return copy(
         mysticAbilities = mysticAbilities + canonical.copy(linkedInventoryItemId = item.id),
         inventory = inventory + item,
     )
 }
+
+private fun List<InventoryItem>.incrementAshDoses(
+    existing: MysticAbility,
+    safeDoses: Int,
+    cost: Int,
+    initialCreation: Boolean,
+): List<InventoryItem> = map { item ->
+    if (item.id != existing.linkedInventoryItemId && item.linkedAshId != existing.id) {
+        item
+    } else {
+        item.copy(
+            quantity = item.quantity + safeDoses,
+            acquisitionSource = if (initialCreation) ItemAcquisitionSource.HERITAGE else item.acquisitionSource,
+            heritageCost = if (initialCreation) (item.heritageCost ?: 0) + cost else item.heritageCost,
+        )
+    }
+}
+
+private fun createAshInventoryItem(
+    canonical: MysticAbility,
+    safeDoses: Int,
+    cost: Int,
+    initialCreation: Boolean,
+): InventoryItem = InventoryItem(
+    name = canonical.name,
+    category = "Cinza",
+    linkedAshId = canonical.id,
+    ashPurity = canonical.ashPurity,
+    quantity = safeDoses,
+    acquisitionSource = if (initialCreation) ItemAcquisitionSource.HERITAGE else ItemAcquisitionSource.NARRATIVE,
+    heritageCost = cost.takeIf { initialCreation },
+    catalogEntryId = canonical.catalogEntryId,
+    canonical = canonical.catalogEntryId.isNotBlank(),
+)
 
 fun Character.withAddedPower(power: Power): Character {
     require(power.name.isBlank() || powers.none { normalizeAbilityName(it.name) == normalizeAbilityName(power.name) }) {
@@ -228,30 +248,40 @@ fun Character.resolveAbilityDuplicate(group: AbilityDuplicateGroup, keepId: Stri
 fun Character.withUpdatedAbility(ability: MysticAbility): Character {
     require(canUseAbilityKey(ability, ability.id)) { "Já existe uma entrada com esse nome" }
     val old = mysticAbilities.firstOrNull { it.id == ability.id } ?: return withAddedAbility(ability)
-    var updated = copy(mysticAbilities = mysticAbilities.map { if (it.id == ability.id) ability.canonicalized() else it })
-    if (old.isAsh && !ability.isAsh) {
-        val oldItem = inventory.firstOrNull { it.id == old.linkedInventoryItemId || it.linkedAshId == old.id }
-        require(oldItem == null || oldItem.quantity <= 0) { "Ainda existem essas cinzas no inventário" }
-        return updated.copy(inventory = updated.inventory.filterNot { it.id == oldItem?.id })
+    val updated = copy(mysticAbilities = mysticAbilities.map { if (it.id == ability.id) ability.canonicalized() else it })
+    return when {
+        old.isAsh && !ability.isAsh -> updated.removeUnlinkedAshItem(old)
+        ability.isAsh -> updated.syncUpdatedAshInventory(old, ability)
+        else -> updated
     }
-    if (ability.isAsh) {
-        val itemId = old.linkedInventoryItemId.ifBlank { ability.linkedInventoryItemId }
-        val item = inventory.firstOrNull { it.id == itemId || it.linkedAshId == ability.id }
-        updated = if (item == null) {
-            val created = InventoryItem(name = ability.name, category = "Cinza", linkedAshId = ability.id, ashPurity = ability.ashPurity)
-            updated.copy(
-                mysticAbilities = updated.mysticAbilities.map { if (it.id == ability.id) it.copy(linkedInventoryItemId = created.id) else it },
-                inventory = updated.inventory + created,
-            )
-        } else updated.copy(
-            mysticAbilities = updated.mysticAbilities.map { if (it.id == ability.id) it.copy(linkedInventoryItemId = item.id) else it },
-            inventory = updated.inventory.map {
-                if (it.id == item.id) it.copy(name = ability.name, linkedAshId = ability.id, ashPurity = ability.ashPurity) else it
-            },
+}
+
+private fun Character.removeUnlinkedAshItem(old: MysticAbility): Character {
+    val oldItem = inventory.firstOrNull { it.id == old.linkedInventoryItemId || it.linkedAshId == old.id }
+    require(oldItem == null || oldItem.quantity <= 0) { "Ainda existem essas cinzas no inventário" }
+    return copy(inventory = inventory.filterNot { it.id == oldItem?.id })
+}
+
+private fun Character.syncUpdatedAshInventory(old: MysticAbility, ability: MysticAbility): Character {
+    val itemId = old.linkedInventoryItemId.ifBlank { ability.linkedInventoryItemId }
+    val item = inventory.firstOrNull { it.id == itemId || it.linkedAshId == ability.id }
+    if (item == null) {
+        val created = InventoryItem(name = ability.name, category = "Cinza", linkedAshId = ability.id, ashPurity = ability.ashPurity)
+        return copy(
+            mysticAbilities = mysticAbilities.withLinkedItemId(ability.id, created.id),
+            inventory = inventory + created,
         )
     }
-    return updated
+    return copy(
+        mysticAbilities = mysticAbilities.withLinkedItemId(ability.id, item.id),
+        inventory = inventory.map {
+            if (it.id == item.id) it.copy(name = ability.name, linkedAshId = ability.id, ashPurity = ability.ashPurity) else it
+        },
+    )
 }
+
+private fun List<MysticAbility>.withLinkedItemId(abilityId: String, itemId: String): List<MysticAbility> =
+    map { if (it.id == abilityId) it.copy(linkedInventoryItemId = itemId) else it }
 
 fun Character.withRemovedAbility(abilityId: String): Character {
     val ability = mysticAbilities.firstOrNull { it.id == abilityId } ?: return this

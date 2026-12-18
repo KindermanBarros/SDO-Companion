@@ -69,7 +69,7 @@ Affected wide/compact states follow the approved task contract; responsive layou
 | Alternative semantic colors/type/shape | `ui/cybergrunge/theme/` |
 | Code-native bounded effects | `ui/cybergrunge/effects/` |
 | Panels/actions/fields/choices/navigation | `ui/cybergrunge/components/` |
-| Graphic assets | [CybergrungeAssets.kt](../../app/src/main/java/com/kinderman/sdo/ui/cybergrunge/CybergrungeAssets.kt) |
+| Graphic assets | [CybergrungeAssets.kt](../../core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/CybergrungeAssets.kt) |
 
 The Settings laboratory demonstrates actions, fields, choices, toggles and empty/offline/error states; it is a reference, not a separate design authority.
 Use the current [validation policy](../engineering/VALIDATION.md). Existing render-budget tests and instrumented compilation are useful when affected; historical instructions to run every suite/video at every stage are superseded.

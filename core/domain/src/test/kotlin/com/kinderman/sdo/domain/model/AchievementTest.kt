@@ -42,4 +42,19 @@ class AchievementTest {
         assertThrows(IllegalArgumentException::class.java) { CharacterAchievements().create(entry.copy(description = "")) }
         assertThrows(IllegalArgumentException::class.java) { CharacterAchievements().create(entry.copy(icon = AchievementIcon(emptyList()))) }
     }
+
+    @Test fun removalClearsAwardAndAdornmentAndDeletesOnlyMatchingCustomEntry() {
+        val catalog = AchievementCatalog.entries.first()
+        val custom = catalog.copy(id = "custom-1")
+        val state = CharacterAchievements().create(custom)
+            .award(catalog.id, "owner", 1).award(custom.id, "gm", 2)
+            .feature(custom.id)
+
+        val withoutCustom = state.remove(custom.id)
+        assertTrue(withoutCustom.custom.isEmpty())
+        assertEquals(listOf(catalog.id), withoutCustom.awards.map { it.achievementId })
+        assertNull(withoutCustom.featuredId)
+        assertEquals(withoutCustom, withoutCustom.remove(custom.id))
+        assertEquals(CharacterAchievements(), withoutCustom.feature(catalog.id).remove(catalog.id))
+    }
 }

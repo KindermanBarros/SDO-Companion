@@ -27,37 +27,56 @@ fun Character.withKnowledgeLevel(knowledgeId: String, requestedLevel: Int, catal
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId } ?: return this
     val attributeLimit = permanentAttributeValue(current.attribute)
     val level = requestedLevel.coerceIn(0, minOf(5, attributeLimit))
-    val reached = buildSet {
-        addAll(current.milestoneLevels)
-        if (level >= 3) add(3)
-        if (level >= 5) add(5)
-        if (current.isRunic() && level >= 1) add(1)
-    }
+    val reached = current.reachedMilestones(level)
     val updatedKnowledge = current.copy(value = level, milestoneLevels = reached.sorted())
-    var result = copy(
-        learnedKnowledges = learnedKnowledges.replaceKnowledge(updatedKnowledge),
-        arcaneKnowledges = arcaneKnowledges.replaceKnowledge(updatedKnowledge),
-        battleTechniques = battleTechniques.replaceKnowledge(updatedKnowledge),
-    )
-    if (current.isRunic()) {
-        val newlyReached = reached - current.milestoneLevels.toSet()
-        val granted = catalog.filter { entry ->
-            entry.kind == CatalogKind.RUNE && entry.runePackage.isNotBlank() &&
-                newlyReached.any { milestone -> entry.sourceLevel == when (milestone) { 1 -> 1; 3 -> 2; 5 -> 3; else -> -1 } }
+    val updated = replaceKnowledge(updatedKnowledge)
+    if (!current.isRunic()) return updated
+    val newlyReached = reached - current.milestoneLevels.toSet()
+    return updated.grantRunicMilestoneAbilities(current, level, newlyReached, catalog)
+}
+
+private fun SpecialKnowledge.reachedMilestones(level: Int): Set<Int> = buildSet {
+    addAll(milestoneLevels)
+    if (level >= 3) add(3)
+    if (level >= 5) add(5)
+    if (isRunic() && level >= 1) add(1)
+}
+
+private fun Character.grantRunicMilestoneAbilities(
+    knowledge: SpecialKnowledge,
+    level: Int,
+    newlyReached: Set<Int>,
+    catalog: List<CatalogEntry>,
+): Character {
+    val sourceLevels = newlyReached.mapTo(hashSetOf(), ::runicSourceLevelForMilestone)
+    val granted = catalog.filter { entry ->
+        entry.kind == CatalogKind.RUNE &&
+            entry.runePackage.isNotBlank() &&
+            entry.sourceLevel in sourceLevels
+    }
+    return granted.fold(this) { acc, entry ->
+        val alreadyOwned = acc.mysticAbilities.any {
+            it.catalogEntryId == entry.id || it.name.equals(entry.name, true)
         }
-        granted.forEach { entry ->
-            if (result.mysticAbilities.none { it.catalogEntryId == entry.id || it.name.equals(entry.name, true) }) {
-                result = result.copy(
-                    mysticAbilities = result.mysticAbilities + entry.toMysticAbility().copy(
-                        canonicalSource = AbilitySource.KNOWLEDGE,
-                        knowledgeId = current.id,
-                        knowledgeLevel = level,
-                    ),
-                )
-            }
+        if (alreadyOwned) {
+            acc
+        } else {
+            acc.copy(
+                mysticAbilities = acc.mysticAbilities + entry.toMysticAbility().copy(
+                    canonicalSource = AbilitySource.KNOWLEDGE,
+                    knowledgeId = knowledge.id,
+                    knowledgeLevel = level,
+                ),
+            )
         }
     }
-    return result
+}
+
+private fun runicSourceLevelForMilestone(milestone: Int): Int = when (milestone) {
+    1 -> 1
+    3 -> 2
+    5 -> 3
+    else -> -1
 }
 
 /** Starts a level transition. Levels 3 and 5 are transactional: the value is only committed

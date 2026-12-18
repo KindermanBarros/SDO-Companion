@@ -63,6 +63,8 @@ class EquipmentGlossaryTest {
     @Test fun playerCharacterScreensDoNotExposePurchaseOrSaleFlows() {
         val workingDirectory = Path.of(System.getProperty("user.dir"))
         val sourceDirectory = sequenceOf(
+            workingDirectory.resolve("../feature/character/src/main/kotlin/com/kinderman/sdo/presentation/character"),
+            workingDirectory.resolve("feature/character/src/main/kotlin/com/kinderman/sdo/presentation/character"),
             workingDirectory.resolve("src/main/java/com/kinderman/sdo/presentation/character"),
             workingDirectory.resolve("app/src/main/java/com/kinderman/sdo/presentation/character"),
         ).first { Files.isDirectory(it) }

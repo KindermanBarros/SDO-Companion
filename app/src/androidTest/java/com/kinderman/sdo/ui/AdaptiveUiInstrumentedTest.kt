@@ -64,9 +64,11 @@ class AdaptiveUiInstrumentedTest(private val mode: SdoVisualMode, private val wi
         compose.setContent { Fixture(mode, widthDp) }
 
         val selected = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
-        compose.onNode(hasText("Painel", ignoreCase = true) and selected)
+        compose.onNode(hasText("Fichas", ignoreCase = true) and selected)
             .assertIsSelected().assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        compose.onNode(hasText("Biblioteca", ignoreCase = true) and selected)
+            .assertIsDisplayed()
         compose.onNode(hasText("Ajustes", ignoreCase = true) and selected)
             .assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("selected-page").assertTextEquals("Ajustes")
@@ -146,10 +148,10 @@ private fun Fixture(mode: SdoVisualMode, widthDp: Int, fontScale: Float = 1f) {
         SdoTheme(SdoPreferences(visualMode = mode)) {
             Box(Modifier.width(widthDp.dp).height(700.dp).testTag("viewport")) {
                 SdoResponsiveFrame {
-                    var selected by remember { mutableStateOf("Painel") }
+                    var selected by remember { mutableStateOf("Fichas") }
                     var actionResult by remember { mutableStateOf("") }
                     var name by remember { mutableStateOf("") }
-                    val destinations = listOf("Painel", "Sessão", "Mestre", "Ajustes").map { label ->
+                    val destinations = listOf("Fichas", "Sessão", "Mestre", "Ajustes", "Biblioteca").map { label ->
                         SdoNavigationItem(label, selected == label, Icons.Default.Home) { selected = label }
                     }
                     Row {
