@@ -555,7 +555,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.corePageItems(
         )
         SheetPage.APTITUDES -> {
             item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", index = "04") { AttributeSection(character, editable, onChange) } }
-            item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
+            item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { SpecialKnowledgeSection(character, catalog, editable, onChange) } }
             item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", index = "06") { ProtectionSection(character, editable, onChange) } }
         }
         SheetPage.PATH -> item("path") {

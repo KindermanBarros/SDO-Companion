@@ -4,6 +4,13 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Aptitudes tab responsibility and duplication review (`InDevReview`)
+Updated: 2026-12-18 10:07 America/La_Paz on `lab/canonical-ability-edits`.
+- Reviewed attributes, special knowledge, protections, and creation-wizard callers. Extracted focused attribute/protection editors, the knowledge list, and milestone dialogs from the mixed core/phase files. Removed the unused legacy knowledge editor.
+- All three knowledge categories now use one rendering path and the existing `KnowledgeCategory` enum. Domain helpers own category-to-collection mapping. Shared editor options replace repeated parameter forwarding. Creation and sheet editors use `AptitudeEditLimits`, computing point budgets once per section instead of per knowledge row. Knowledge totals are reused in the expanded card.
+- Preserved current UI copy, stored representations, progression rules, and save callbacks. Knowledge-category editor state is keyed by character/category; attribute expansion resets when its character changes. No subtype or persistence dependency violation was found in this boundary.
+- Validation: Dev Debug Kotlin compilation and domain/character/app Detekt passed. Tests and emulator/screenshots remain deferred by owner preference. Applied skills: Android Code Review and Android Implementation.
+
 ### Canonical ability edits and Session favorites (`InDevReview`)
 Updated: 2026-12-18 09:47 America/La_Paz on `lab/canonical-ability-edits`, based on the fetched `origin/main` (`5d6d0eb`) by owner choice.
 - Applied the owner-provided patch. The domain guards published and racial ability mechanics, preserves favorite and availability during a mechanical edit, and increments the revision only when the ability changes. Session Mode enqueues a favorite autosave only when the domain returns a changed sheet.

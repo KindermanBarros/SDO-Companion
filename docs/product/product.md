@@ -15,6 +15,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 
 | ID | Item | Requirements | Status |
 |---|---|---|---|
+| Owner Aptitudes review (2026-12-18) | Refactor Aptitudes editors and shared creation behaviors around focused responsibilities and reusable rules | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner ability-edit patch (2026-12-18) | Centralize canonical ability edits and skip Session favorite autosaves when the ability is absent | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner urgent bug request (2026-12-13) | Fix long personal note lists, add sheet redo, and repair player inventory and GM/player synchronization | [Character sheets](requirements/character-sheets.md), [Synchronization](requirements/synchronization.md), [Memory](../MEMORY.md) | Done in #169 |
 | Owner architecture request (2026-12-14) | Integrate the sheet hotfix into #164, isolate sheet editing/local persistence, fix deity card layout/wizard UX, top bar/navigator wrapping, and remodel deity Acts & Links (Session Mode + Companion/NPC + Power/Spell grants) | [Synchronization](requirements/synchronization.md), [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | Consolidated in PR #164 (`InDevReview`). Remote discovery and lifecycle ToDo. |
