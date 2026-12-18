@@ -4,6 +4,12 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Canonical ability edits and Session favorites (`InDevReview`)
+Updated: 2026-12-18 09:47 America/La_Paz on `lab/canonical-ability-edits`, based on the fetched `origin/main` (`5d6d0eb`) by owner choice.
+- Applied the owner-provided patch. The domain guards published and racial ability mechanics, preserves favorite and availability during a mechanical edit, and increments the revision only when the ability changes. Session Mode enqueues a favorite autosave only when the domain returns a changed sheet.
+- The 249 domain tests (including five patch cases), Dev Debug Kotlin compilation, and Detekt for domain, character, and app passed. The fetched base has the same tree as the initial validation base. Emulator verification and screenshots were deferred at the owner's request.
+- Applied skills: Android Implementation, Android CLI, and Testing Setup.
+
 ### Reusable info modal & low-verbosity deity UI redesign (`InDevReview`)
 Updated: 2026-12-17 22:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Added reusable `SdoInfoDialog.kt` (`SdoInfoItem`, `SdoInfoButton`, `SdoInfoDialog`, `SdoSectionHeaderWithInfo`) in `:core:designsystem` with `Icons.Outlined.Info`, >= 48dp touch targets, and Standard + Cybergrunge styling so any screen can move rules/explanations into a 1-tap modal.
