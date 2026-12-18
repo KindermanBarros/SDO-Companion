@@ -707,7 +707,7 @@ private fun sanitizeDivineAscension(next: CharacterDivineAscension): CharacterDi
     }
 }
 
-private fun syncDivinePassiveAbilities(
+internal fun syncDivinePassiveAbilities(
     existingAbilities: List<Ability>,
     sanitized: CharacterDivineAscension,
 ): List<Ability> = buildList {

@@ -175,11 +175,7 @@ fun Character.withAddedDivinePassive(passive: DivinePassiveCapability): Characte
     require(clean.name.isNotBlank() && clean.description.isNotBlank()) {
         "Informe nome e efeito da Passiva Divina."
     }
-    return copy(
-        divineAscension = divineAscension.copy(
-            passiveCapabilities = divineAscension.passiveCapabilities + clean,
-        ),
-    )
+    return withDivinePassives(divineAscension.passiveCapabilities + clean)
 }
 
 fun Character.withUpdatedDivinePassive(passive: DivinePassiveCapability): Character {
@@ -192,20 +188,25 @@ fun Character.withUpdatedDivinePassive(passive: DivinePassiveCapability): Charac
     require(clean.name.isNotBlank() && clean.description.isNotBlank()) {
         "Informe nome e efeito da Passiva Divina."
     }
-    return copy(
-        divineAscension = divineAscension.copy(
-            passiveCapabilities = divineAscension.passiveCapabilities.map {
-                if (it.id == clean.id) clean else it
-            },
-        ),
-    )
+    return withDivinePassives(divineAscension.passiveCapabilities.map {
+        if (it.id == clean.id) clean else it
+    })
 }
 
-fun Character.withRemovedDivinePassive(passiveId: String): Character = copy(
-    divineAscension = divineAscension.copy(
-        passiveCapabilities = divineAscension.passiveCapabilities.filterNot { it.id == passiveId },
-    ),
-)
+fun Character.withRemovedDivinePassive(passiveId: String): Character =
+    withDivinePassives(divineAscension.passiveCapabilities.filterNot { it.id == passiveId })
+
+private fun Character.withDivinePassives(passives: List<DivinePassiveCapability>): Character {
+    val previousById = divineAscension.passiveCapabilities.associateBy { "divine-passive:${it.id}" }
+    val nextById = passives.associateBy { "divine-passive:${it.id}" }
+    val preservedAbilities = allCanonicalAbilitiesSafely().mapNotNull { ability ->
+        val previous = previousById[ability.id] ?: return@mapNotNull ability
+        val next = nextById[ability.id] ?: return@mapNotNull null
+        if (next == previous) ability else ability.copy(name = next.name, effect = next.description)
+    }
+    val ascension = divineAscension.copy(passiveCapabilities = passives)
+    return copy(divineAscension = ascension, abilities = syncDivinePassiveAbilities(preservedAbilities, ascension))
+}
 
 /** Defeat and sealing never imply death. Vulnerability IDs attest GM-established fiction. */
 fun Character.withDivineFate(

@@ -247,7 +247,9 @@ internal class SparkSheetMutationCoordinator(
         currentProjected: Character,
         projected: Character,
     ) {
-        if (projected.divineAscension == currentProjected.divineAscension) return
+        val before = currentProjected.divineAscension.copy(passiveCapabilities = emptyList())
+        val after = projected.divineAscension.copy(passiveCapabilities = emptyList())
+        if (after == before) return
         val campaignId = normalizeCampaignId(currentProjected.campaignId)
         val campaign = campaignId.takeIf(String::isNotBlank)?.let { localStore.getCampaign(it) }
         val ownsCampaign = campaign?.state == CampaignState.ACTIVE.name && campaign.ownerId == session.uid

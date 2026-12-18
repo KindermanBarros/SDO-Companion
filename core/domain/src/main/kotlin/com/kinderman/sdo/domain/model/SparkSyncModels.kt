@@ -1150,13 +1150,19 @@ private fun applySpecialFieldTarget(character: Character, key: String, parser: F
             }.getOrDefault(emptyList()),
         )
         "divineAscensionPayload" -> character.copy(
-            divineAscension = decodeJsonPayloadOrDefault(parser.str(), CharacterDivineAscension()),
+            divineAscension = DivineSheetPayloads.applyAscension(parser.str(), character.divineAscension),
         )
+        DivineSheetPayloads.PASSIVES_FIELD -> applyDivinePassivesPayload(character, parser.str())
         "divineRuntimePayload" -> character.copy(
             divineRuntime = decodeJsonPayloadOrDefault(parser.str(), CharacterDivineRuntime()),
         )
         else -> character
     }
+
+private fun applyDivinePassivesPayload(character: Character, payload: String): Character {
+    val passives = DivineSheetPayloads.decodePassives(payload) ?: return character
+    return character.copy(divineAscension = character.divineAscension.copy(passiveCapabilities = passives))
+}
 
 private inline fun <reified T> decodeJsonPayloadOrDefault(content: String, default: T): T =
     if (content.isBlank()) {
@@ -1560,10 +1566,10 @@ private val fieldTargetJsonReaders: Map<String, (Character) -> String> = mapOf(
     "money" to { JsonPrimitive(it.money).toString() },
     "level" to { JsonPrimitive(it.level).toString() },
     "divineAscensionPayload" to { c ->
-        JsonPrimitive(
-            if (c.divineAscension == CharacterDivineAscension()) ""
-            else sparkJson.encodeToString(CharacterDivineAscension.serializer(), c.divineAscension),
-        ).toString()
+        JsonPrimitive(DivineSheetPayloads.encodeAscension(c.divineAscension)).toString()
+    },
+    DivineSheetPayloads.PASSIVES_FIELD to { c ->
+        JsonPrimitive(DivineSheetPayloads.encodePassives(c.divineAscension.passiveCapabilities)).toString()
     },
     "divineRuntimePayload" to { c ->
         JsonPrimitive(

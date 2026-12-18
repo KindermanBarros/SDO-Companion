@@ -3,6 +3,7 @@ package com.kinderman.sdo.data.sync
 import com.kinderman.sdo.data.local.CharacterRecord
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.domain.model.AshPurity
+import com.kinderman.sdo.domain.model.DivineSheetPayloads
 import com.kinderman.sdo.domain.model.ItemCondition
 import com.kinderman.sdo.domain.model.ItemQuality
 import com.kinderman.sdo.domain.model.OperationType
@@ -161,12 +162,15 @@ private fun buildSingleFieldWrite(
 ): SparkTargetWrite? {
     val oldValue = beforeDocs?.fields?.get(fieldKey)?.get("value")
     val newValue = doc["value"]
-    if (beforeDocs != null && oldValue == newValue) return null
     val expectedRev = if (beforeDocs == null) {
         0L
     } else {
         existingRevisions["field:$fieldKey"] ?: existingRevisions[fieldKey] ?: 0L
     }
+    // Copy embedded passives out before a profile update can remove their legacy representation.
+    val createsPassivesField = fieldKey == DivineSheetPayloads.PASSIVES_FIELD && expectedRev == 0L
+    val copiesLegacyPassives = createsPassivesField && newValue != "[]"
+    if (beforeDocs != null && oldValue == newValue && !copiesLegacyPassives) return null
     val nextRev = expectedRev + 1L
     return SparkTargetWrite(
         target = SparkTargetSpec(
@@ -175,7 +179,7 @@ private fun buildSingleFieldWrite(
             op = if (beforeDocs == null || expectedRev == 0L) TargetOp.CREATE else TargetOp.SET,
             expectedRevision = expectedRev,
             nextRevision = nextRev,
-            baseValueJson = if (beforeDocs == null) null else SparkWireCodec.gson.toJson(oldValue),
+            baseValueJson = if (beforeDocs == null || createsPassivesField) null else SparkWireCodec.gson.toJson(oldValue),
             valueJson = SparkWireCodec.gson.toJson(newValue),
         ),
         documentData = doc + ("revision" to nextRev),

@@ -1,10 +1,12 @@
 package com.kinderman.sdo.data.sync
 
 import com.kinderman.sdo.data.local.CharacterRecord
+import com.kinderman.sdo.data.local.CharacterPayloadCodec
 import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.AttributeValue
 import com.kinderman.sdo.domain.model.ConditionEffect
 import com.kinderman.sdo.domain.model.ConditionInstance
+import com.kinderman.sdo.domain.model.DivineSheetPayloads
 import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.MysticAbility
@@ -389,7 +391,7 @@ private fun applyContentRecordFields(
     story = fieldStr(fields, "story"),
     transports = SparkWireCodec.converters.stringToTransports(fieldStr(fields, "transports")),
     familiars = SparkWireCodec.converters.stringToFamiliars(fieldStr(fields, "familiars")),
-    divineAscensionPayload = fieldStr(fields, "divineAscensionPayload"),
+    divineAscensionPayload = decodeDivineAscensionPayload(fields),
     divineRuntimePayload = fieldStr(fields, "divineRuntimePayload"),
     personalNotes = decoded.notes,
     learnedKnowledges = SparkWireCodec.decodeTypedList(fieldVal(fields, "learnedKnowledges")),
@@ -402,3 +404,11 @@ private fun applyContentRecordFields(
     mysticAbilities = decoded.mysticAbilities,
     conditions = resolveConditions(decoded),
 )
+
+private fun decodeDivineAscensionPayload(fields: Map<String, Map<String, Any?>>): String {
+    val legacyPayload = fieldStr(fields, "divineAscensionPayload")
+    val passives = DivineSheetPayloads.decodePassives(fieldStr(fields, DivineSheetPayloads.PASSIVES_FIELD))
+        ?: return legacyPayload
+    val ascension = CharacterPayloadCodec.stringToDivineAscension(legacyPayload)
+    return CharacterPayloadCodec.divineAscensionToString(ascension.copy(passiveCapabilities = passives))
+}

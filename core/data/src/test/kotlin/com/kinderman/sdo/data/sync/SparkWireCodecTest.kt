@@ -18,6 +18,10 @@ import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.data.local.CharacterRecord
 import com.kinderman.sdo.data.local.normalizedForSparkV2
 import com.kinderman.sdo.domain.model.ConditionEffect
+import com.kinderman.sdo.domain.model.CharacterDivineAscension
+import com.kinderman.sdo.domain.model.DivinePassiveCapability
+import com.kinderman.sdo.domain.model.DivineSheetPayloads
+import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.MAX_SPARK_ITEM_FIELD_TARGETS_PER_OPERATION
 import com.kinderman.sdo.domain.model.MAX_SPARK_TARGETS_PER_OPERATION
@@ -29,6 +33,8 @@ import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.model.SpecialKnowledge
 import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
+import com.kinderman.sdo.domain.model.applyCharacterEditKeys
+import com.kinderman.sdo.domain.model.characterEditKeys
 import com.kinderman.sdo.domain.model.defaultAttributes
 import com.kinderman.sdo.domain.model.isWithinSparkTransactionBudget
 import org.junit.Assert.assertEquals
@@ -39,6 +45,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SparkWireCodecTest {
+    @Test
+    fun passiveEditsUseTheirOwnRevisionAndLegacyPassivesAreReadable() {
+        val passive = DivinePassiveCapability(id = "veil", name = "Veil", description = "Shields allies")
+        val character = Character(
+            id = "sheet",
+            ownerId = "owner",
+            divineAscension = CharacterDivineAscension(
+                tier = DivineTier.LESSER_GOD,
+                dominio = "Mist",
+                passiveCapabilities = listOf(passive),
+            ),
+        )
+        val before = character.toRecord()
+        val docs = SparkWireCodec.toSparkDocuments(before)
+        val profileKey = "divineAscensionPayload"
+        val passivesKey = DivineSheetPayloads.PASSIVES_FIELD
+        val legacyProfile = docs.fields.getValue(profileKey) + ("value" to before.divineAscensionPayload)
+        val legacyDocs = docs.copy(fields = docs.fields - passivesKey + (profileKey to legacyProfile))
+        assertEquals(character.divineAscension, SparkWireCodec.fromSparkDocuments(legacyDocs).toDomain().divineAscension)
+
+        val after = character.copy(divineAscension = character.divineAscension.copy(passiveCapabilities = emptyList()))
+        val batches = SparkWireCodec.buildOperationBatches(before, after.toRecord(), "op-passive", "owner")
+        val target = batches.flatMap { it.targets }.single()
+        assertEquals(passivesKey, target.key)
+        assertEquals(TargetOp.CREATE, target.op)
+        val editKeys = characterEditKeys(character, after)
+        assertEquals(setOf(passivesKey), editKeys)
+        val concurrentlyRenamed = character.copy(divineAscension = character.divineAscension.copy(dominio = "Rain"))
+        val profileEdits = SparkWireCodec.buildOperationBatches(before, concurrentlyRenamed.toRecord(), "op-profile", "gm")
+        assertEquals(listOf(passivesKey, profileKey), profileEdits.flatMap { it.targets }.map { it.key })
+        assertEquals(
+            after.divineAscension.copy(dominio = "Rain"),
+            applyCharacterEditKeys(concurrentlyRenamed, after, editKeys).divineAscension,
+        )
+        val clearedDocs = legacyDocs.copy(fields = legacyDocs.fields + (
+            passivesKey to (docs.fields.getValue(passivesKey) + ("value" to "[]"))
+        ))
+        assertEquals(after.divineAscension, SparkWireCodec.fromSparkDocuments(clearedDocs).toDomain().divineAscension)
+    }
 
     @Test
     fun normalizedInventoryHydratesCanonicalItemStateWithStableIdentity() {
@@ -849,7 +894,7 @@ class SparkWireCodecTest {
             "avatarPreset", "pathName", "pathMotto", "story", "agilityLimit", "creationStatus",
             "itemCreationDraft", "migrationReviewPayload", "unrecognizedFieldsPayload", "achievementsPayload", "canonicalBodyPayload",
             "activeModifiersPayload", "scopedItemCatalogPayload", "canonicalProgressionPayload",
-            "transports", "familiars", "divineAscensionPayload", "divineRuntimePayload",
+            "transports", "familiars", "divineAscensionPayload", "divinePassivesPayload", "divineRuntimePayload",
             "level", "creationStep", "creationRulesVersion", "creationCompletedAt",
             "money", "containerCapacity",
             "progressionLifeBonus", "progressionSanityBonus", "progressionArcaneBonus", "progressionEnergyBonus",

@@ -519,7 +519,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.divinePageItems(
         SheetPage.DIVINE_PASSIVES -> item("divine_passives") {
             CharacterDivinePassivesSection(
                 character = character,
-                editable = editable && canChangeAscension,
+                editable = editable,
                 onChange = onChange,
             )
         }

@@ -221,7 +221,18 @@ private fun MutableList<CharacterConflictField>.addInventoryAndRuntimeConflictFi
     addIfChanged("story", "História", local.story, remote.story, ::textSummary)
     addIfChanged("transports", "Transporte", local.transports, remote.transports) { values -> namedListSummary(values) { it.name } }
     addIfChanged("familiars", "Familiares", local.familiars, remote.familiars) { values -> namedListSummary(values) { it.name } }
-    addIfChanged("divineAscensionPayload", "Ascensão divina", local.divineAscension, remote.divineAscension) { it.tier.label }
+    addIfChanged(
+        "divineAscensionPayload",
+        "Ascensão divina",
+        local.divineAscension.copy(passiveCapabilities = emptyList()),
+        remote.divineAscension.copy(passiveCapabilities = emptyList()),
+    ) { it.tier.label }
+    addIfChanged(
+        DivineSheetPayloads.PASSIVES_FIELD,
+        "Passivas divinas",
+        local.divineAscension.passiveCapabilities,
+        remote.divineAscension.passiveCapabilities,
+    ) { passives -> passives.joinToString { it.name } }
     addIfChanged("divineRuntimePayload", "Marcas e estado divino", local.divineRuntime, remote.divineRuntime, ::divineRuntimeSummary)
     addIfChanged("personalNotes", "Anotações", local.personalNotes, remote.personalNotes) { values -> namedListSummary(values) { it.title } }
     addIfChanged("lock", "Bloqueio da ficha", local.lockSnapshot(), remote.lockSnapshot(), ::lockSummary)
@@ -243,6 +254,17 @@ fun mergeCharacterConflict(
 
 private fun <T> Set<String>.selectConflictField(id: String, localValue: T, remoteValue: T): T =
     if (id in this) remoteValue else localValue
+
+private fun Set<String>.mergeDivineAscension(
+    local: CharacterDivineAscension,
+    remote: CharacterDivineAscension,
+): CharacterDivineAscension = selectConflictField("divineAscensionPayload", local, remote).copy(
+    passiveCapabilities = selectConflictField(
+        DivineSheetPayloads.PASSIVES_FIELD,
+        local.passiveCapabilities,
+        remote.passiveCapabilities,
+    ),
+)
 
 private fun mergeIdentityAndProgressionConflict(
     local: Character,
@@ -328,7 +350,7 @@ private fun mergeCombatAndRuntimeConflict(
         notes = remote.notes,
         transports = remoteFieldIds.selectConflictField("transports", local.transports, remote.transports),
         familiars = remoteFieldIds.selectConflictField("familiars", local.familiars, remote.familiars),
-        divineAscension = remoteFieldIds.selectConflictField("divineAscensionPayload", local.divineAscension, remote.divineAscension),
+        divineAscension = remoteFieldIds.mergeDivineAscension(local.divineAscension, remote.divineAscension),
         divineRuntime = remoteFieldIds.selectConflictField("divineRuntimePayload", local.divineRuntime, remote.divineRuntime),
         personalNotes = remoteFieldIds.selectConflictField("personalNotes", local.personalNotes, remote.personalNotes),
         lockType = lock.type,

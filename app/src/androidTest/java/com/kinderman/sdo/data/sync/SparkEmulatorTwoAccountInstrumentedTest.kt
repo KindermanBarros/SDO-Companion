@@ -17,6 +17,8 @@ import com.kinderman.sdo.domain.model.AbilityKind
 import com.kinderman.sdo.domain.model.CURRENT_CHARACTER_SCHEMA_VERSION
 import com.kinderman.sdo.domain.model.CampaignJournalDraft
 import com.kinderman.sdo.domain.model.ConditionEffect
+import com.kinderman.sdo.domain.model.DivinePassiveCapability
+import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.JournalSaveResult
 import com.kinderman.sdo.domain.model.ResourceValue
@@ -26,6 +28,8 @@ import com.kinderman.sdo.domain.model.SessionResource
 import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.UserRole
 import com.kinderman.sdo.domain.model.UserSession
+import com.kinderman.sdo.domain.model.withAddedDivinePassive
+import com.kinderman.sdo.domain.model.withRemovedDivinePassive
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -218,6 +222,35 @@ class SparkEmulatorTwoAccountInstrumentedTest {
         val savedEntry = (saveResult as JournalSaveResult.Confirmed).entry
         val deleteResult = journalRepo.delete(playerSession, joinedCampaign, savedEntry, "jop-del-$suffix")
         assertTrue("Expected Confirmed on delete, got $deleteResult", deleteResult is JournalSaveResult.Confirmed)
+
+        signInExisting("gm-$suffix@sdo.local", "test-pass-1234")
+        val ascension = viewedSheet.divineAscension.copy(tier = DivineTier.LESSER_GOD, dominio = "Bruma")
+        gmEngine.save(gmSession, viewedSheet.copy(divineAscension = ascension, editingBase = viewedSheet))
+        assertTrue("GM ascension edit must sync", gmEngine.drain(gmUid))
+
+        signInExisting("player-$suffix@sdo.local", "test-pass-1234")
+        playerEngine.sync(playerSession)
+        val deity = requireNotNull(playerDb.characterDao().get(created.id)).toDomain()
+        assertEquals(ascension, deity.divineAscension)
+        val passive = DivinePassiveCapability(id = "veil-$suffix", name = "Véu", description = "Protege aliados.")
+        playerEngine.save(playerSession, deity.withAddedDivinePassive(passive).copy(editingBase = deity))
+        assertTrue("Player passive edit must sync", playerEngine.drain(playerUid))
+
+        signInExisting("gm-$suffix@sdo.local", "test-pass-1234")
+        withTimeout(15_000) { gmEngine.observeOpenSheet(created.id).first() }
+        val gmDeity = requireNotNull(gmDb.characterDao().get(created.id)).toDomain()
+        assertEquals(ascension.copy(passiveCapabilities = listOf(passive)), gmDeity.divineAscension)
+
+        signInExisting("player-$suffix@sdo.local", "test-pass-1234")
+        val playerDeity = requireNotNull(playerDb.characterDao().get(created.id)).toDomain()
+        playerEngine.save(playerSession, playerDeity.withRemovedDivinePassive(passive.id).copy(editingBase = playerDeity))
+        assertTrue("Player removal of the last passive must sync", playerEngine.drain(playerUid))
+
+        signInExisting("gm-$suffix@sdo.local", "test-pass-1234")
+        withTimeout(15_000) { gmEngine.observeOpenSheet(created.id).first() }
+        val restored = requireNotNull(gmDb.characterDao().get(created.id)).toDomain()
+        assertEquals(ascension, restored.divineAscension)
+        assertTrue(restored.abilities.none { it.id == "divine-passive:${passive.id}" })
     }
 
     private suspend fun signInOrCreate(email: String, password: String): String {

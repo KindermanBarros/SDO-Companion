@@ -5,7 +5,7 @@
 ## Delivered Scope
 
 - **Sheet editing**. Personal notes scroll as individual cards. Adding a note opens its editor. Undo and redo apply up to five local edits while incorporating other changes received during synchronization.
-- **Owner access**. On an editable sheet, players can use their own sheet editors and complete an unlocked divine ascension. GM/admin controls for promotion, cancellation, permanent passive configuration and advanced divine state appear only for authorized campaign owners or verified administrators. Players can consult the effects their characters use.
+- **Owner access**. On an editable sheet, players can configure their own divine passives, adjust gameplay resources and links, and complete an unlocked ascension. Promotion authorization, cancellation, rollback, and adjudication of divine suppression, milestones, or fate are restricted to authorized campaign owners and verified administrators.
 - **Creation & Management**: guided `CharacterCreationWizard` (Heritage Points budget, race/path presets, attributes/skills) and 16-section `CharacterSheetScreen` (`Identity`, `Attributes`, `Resources`, `Protections`, `Body/Organs`, `Inventory`, `Powers`, `Mystic`, `Conditions`, `Transport`, `Familiars`, `Notes`, `Narrative`).
 - **Unified Inventory Modal (`InventoryItemModal`)**: separate catalog and custom-item entry points shared by Creation and Sheet, with catalog multi-select and saved custom drafts.
 - **Profile Avatars (`SHEET-PLAN-001`)**: preset portraits plus local photo picker with 1:1 `AvatarCropDialog` for non-square images and optional `<= 64 KiB` / `<= 256px` `media/avatar` cloud thumbnail.

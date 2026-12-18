@@ -645,11 +645,12 @@ for (const { label, actor, allowed, archived, locked, claims } of [
   { label: 'owner with GM lock', actor: ids.player, allowed: false, locked: true },
   { label: 'archived campaign GM', actor: ids.owner, allowed: false, archived: true },
 ]) {
-  test(`achievement and divine runtime edits respect sheet access for ${label}`, async () => {
+  test(`achievement, passive, and divine runtime edits respect sheet access for ${label}`, async () => {
     await seed({ archived });
     const awards = [{ achievementId: 'nulvara-common-01', awardedBy: ids.player, awardedAt: 1 }];
     const payloads = {
       achievementsPayload: [JSON.stringify({ awards, featuredId: awards[0].achievementId }), ''],
+      divinePassivesPayload: ['[]', JSON.stringify([{ id: 'passive-1', name: 'Véu', description: 'Protege aliados' }])],
       divineRuntimePayload: ['', JSON.stringify({ pdSpentInCurrentScene: 1, channeledInCurrentScene: true })],
     };
     await env.withSecurityRulesDisabled(async (context) => {

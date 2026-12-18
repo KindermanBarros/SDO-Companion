@@ -297,7 +297,7 @@ service cloud.firestore {
           'avatarPreset', 'pathName', 'pathMotto', 'story', 'agilityLimit', 'creationStatus',
           'itemCreationDraft', 'migrationReviewPayload', 'unrecognizedFieldsPayload', 'achievementsPayload', 'canonicalBodyPayload',
           'activeModifiersPayload', 'scopedItemCatalogPayload', 'canonicalProgressionPayload',
-          'transports', 'familiars', 'divineAscensionPayload', 'divineRuntimePayload'
+          'transports', 'familiars', 'divineAscensionPayload', 'divinePassivesPayload', 'divineRuntimePayload'
         ] && val is string && val.size() <= 250000
       ) || (
         fieldKey in ['level', 'creationStep'] && val is int && val >= 1 && val <= 20

@@ -2,11 +2,13 @@ package com.kinderman.sdo.data.sync
 
 import com.google.gson.JsonParser
 import com.kinderman.sdo.data.local.CharacterRecord
+import com.kinderman.sdo.data.local.CharacterPayloadCodec
 import com.kinderman.sdo.data.local.normalizedForSparkV2
 import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.AttributeValue
 import com.kinderman.sdo.domain.model.ConditionEffect
 import com.kinderman.sdo.domain.model.ConditionInstance
+import com.kinderman.sdo.domain.model.DivineSheetPayloads
 import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.MysticAbility
@@ -120,6 +122,7 @@ private fun putStringFields(
     meta: WireEncodeMeta,
     fields: MutableMap<String, Map<String, Any?>>,
 ) {
+    val ascension = CharacterPayloadCodec.stringToDivineAscension(normalized.divineAscensionPayload)
     val pairs = listOf(
         "name" to normalized.name,
         "race" to normalized.race,
@@ -146,7 +149,8 @@ private fun putStringFields(
         "canonicalProgressionPayload" to normalized.canonicalProgressionPayload,
         "transports" to SparkWireCodec.converters.transportsToString(normalized.transports),
         "familiars" to SparkWireCodec.converters.familiarsToString(normalized.familiars),
-        "divineAscensionPayload" to normalized.divineAscensionPayload,
+        DivineSheetPayloads.PASSIVES_FIELD to DivineSheetPayloads.encodePassives(ascension.passiveCapabilities),
+        "divineAscensionPayload" to DivineSheetPayloads.encodeAscension(ascension),
         "divineRuntimePayload" to normalized.divineRuntimePayload,
     )
     pairs.forEach { (key, value) -> fields[key] = meta.fieldDoc(key, value) }
