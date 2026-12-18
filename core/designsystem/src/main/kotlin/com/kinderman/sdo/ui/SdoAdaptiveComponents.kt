@@ -120,6 +120,7 @@ fun CollapsibleSection(
     title: String,
     modifier: Modifier = Modifier,
     index: String = "",
+    headerTrailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val movableContent = remember(content) { movableContentOf(content) }
@@ -137,6 +138,7 @@ fun CollapsibleSection(
             index = index,
             expanded = expanded,
             accent = accent,
+            headerTrailing = headerTrailing,
             onToggle = { expanded = it },
         )
         AnimatedVisibility(
@@ -160,6 +162,7 @@ private fun CollapsibleSectionHeaderRow(
     index: String,
     expanded: Boolean,
     accent: Color,
+    headerTrailing: (@Composable () -> Unit)?,
     onToggle: (Boolean) -> Unit,
 ) {
     val stateLabel = if (expanded) "Expandido" else "Recolhido"
@@ -168,17 +171,28 @@ private fun CollapsibleSectionHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { stateDescription = stateLabel }
-            .toggleable(value = expanded, role = Role.Button, onValueChange = onToggle)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (index.isNotBlank()) {
-            TelemetryTag(index, accent)
-            Spacer(Modifier.width(10.dp))
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .semantics { stateDescription = stateLabel }
+                .toggleable(value = expanded, role = Role.Button, onValueChange = onToggle),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (index.isNotBlank()) {
+                TelemetryTag(index, accent)
+                Spacer(Modifier.width(10.dp))
+            }
+            AdaptiveSingleLineText(title.uppercase(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         }
-        AdaptiveSingleLineText(title.uppercase(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Icon(imageVector = expandIcon, contentDescription = expandDesc)
+        headerTrailing?.invoke()
+        Icon(
+            imageVector = expandIcon,
+            contentDescription = expandDesc,
+            modifier = Modifier.toggleable(value = expanded, role = Role.Button, onValueChange = onToggle),
+        )
     }
 }
 

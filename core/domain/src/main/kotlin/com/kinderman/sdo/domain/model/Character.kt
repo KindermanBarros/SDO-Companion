@@ -788,6 +788,28 @@ fun basicKnowledgeId(attributeAcronym: String, skillName: String): String =
 
 private fun Int?.orZero() = this ?: 0
 
+private val NOTE_TIMESTAMP_ID_PREFIX = Regex("^(\\d{13})-")
+private val NOTE_TITLE_NUMBER = Regex("(\\d+)")
+
+/** Generates a lexicographically monotonic note ID so Firestore document-ID ordering preserves creation order. */
+fun nextPersonalNoteId(notes: List<PersonalNote>, nowMs: Long = System.currentTimeMillis()): String {
+    val maxExisting = notes.mapNotNull { NOTE_TIMESTAMP_ID_PREFIX.find(it.id)?.groupValues?.get(1)?.toLongOrNull() }.maxOrNull() ?: 0L
+    val stamp = maxOf(nowMs.coerceAtLeast(1L), maxExisting + 1L)
+    val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+    return "%013d-%s".format(java.util.Locale.ROOT, stamp, suffix)
+}
+
+/** Deterministic note ordering: timestamp-prefixed IDs sort chronologically; legacy UUID notes sort naturally by title number/id. */
+fun sortPersonalNotes(notes: List<PersonalNote>): List<PersonalNote> = notes.sortedWith(
+    compareBy<PersonalNote>(
+        { NOTE_TIMESTAMP_ID_PREFIX.find(it.id) != null },
+        { NOTE_TIMESTAMP_ID_PREFIX.find(it.id)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE },
+        { NOTE_TITLE_NUMBER.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE },
+        { it.title.lowercase(java.util.Locale.ROOT) },
+        { it.id },
+    ),
+)
+
 fun nextPersonalNoteTitle(notes: List<PersonalNote>): String {
     val prefix = "Registro Pessoal "
     val highestNumber = notes.maxOfOrNull { note ->

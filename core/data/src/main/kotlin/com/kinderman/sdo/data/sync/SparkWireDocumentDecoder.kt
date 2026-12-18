@@ -11,6 +11,7 @@ import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.MysticAbility
 import com.kinderman.sdo.domain.model.PersonalNote
+import com.kinderman.sdo.domain.model.sortPersonalNotes
 import com.kinderman.sdo.domain.model.Power
 import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.model.SkillValue
@@ -393,7 +394,7 @@ private fun applyContentRecordFields(
     familiars = SparkWireCodec.converters.stringToFamiliars(fieldStr(fields, "familiars")),
     divineAscensionPayload = decodeDivineAscensionPayload(fields),
     divineRuntimePayload = fieldStr(fields, "divineRuntimePayload"),
-    personalNotes = decoded.notes,
+    personalNotes = sortPersonalNotes(decoded.notes),
     learnedKnowledges = SparkWireCodec.decodeTypedList(fieldVal(fields, "learnedKnowledges")),
     arcaneKnowledges = SparkWireCodec.decodeTypedList(fieldVal(fields, "arcaneKnowledges")),
     battleTechniques = SparkWireCodec.decodeTypedList(fieldVal(fields, "battleTechniques")),

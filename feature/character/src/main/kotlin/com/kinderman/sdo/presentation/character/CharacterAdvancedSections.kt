@@ -209,7 +209,18 @@ fun BodySection(
     }
     val regions = body.regions
 
-    com.kinderman.sdo.ui.CollapsibleSection("Corpo e armadura", modifier = modifier, index = "11") {
+    com.kinderman.sdo.ui.CollapsibleSection(
+        title = "Corpo e armadura",
+        modifier = modifier,
+        index = "11",
+        headerTrailing = {
+            com.kinderman.sdo.ui.SdoInfoButton(
+                title = EquipmentInfoGuide.BODY_INFO_TITLE,
+                summary = EquipmentInfoGuide.BODY_INFO_SUMMARY,
+                items = EquipmentInfoGuide.bodyItems,
+            )
+        },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SdoSectionHeaderWithInfo(
                 index = "11",

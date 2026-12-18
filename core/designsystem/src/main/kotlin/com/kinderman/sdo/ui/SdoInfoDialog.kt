@@ -107,6 +107,7 @@ fun SdoSectionHeaderWithInfo(
     infoSummary: String = "",
     accent: Color = MaterialTheme.colorScheme.primary,
 ) {
+    if (LocalCollapsibleSectionTitle.current != null) return
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

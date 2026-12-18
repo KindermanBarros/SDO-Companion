@@ -173,4 +173,16 @@ class EquipmentOperationsTest {
         assertEquals(60, roundTripped.range)
         assertEquals(1, roundTripped.handsRequired())
     }
+
+    @Test
+    fun personalNotesKeepCreationAndNaturalOrderAfterDecoding() {
+        val first = PersonalNote(id = nextPersonalNoteId(emptyList(), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 1")
+        val second = PersonalNote(id = nextPersonalNoteId(listOf(first), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 2")
+        val third = PersonalNote(id = nextPersonalNoteId(listOf(first, second), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 10")
+        val legacyTwo = PersonalNote(id = "zzzz-legacy", title = "Registro Pessoal 2")
+        val legacyTen = PersonalNote(id = "aaaa-legacy", title = "Registro Pessoal 10")
+
+        assertEquals(listOf(first.id, second.id, third.id), sortPersonalNotes(listOf(third, first, second)).map(PersonalNote::id))
+        assertEquals(listOf(legacyTwo.id, legacyTen.id), sortPersonalNotes(listOf(legacyTen, legacyTwo)).map(PersonalNote::id))
+    }
 }

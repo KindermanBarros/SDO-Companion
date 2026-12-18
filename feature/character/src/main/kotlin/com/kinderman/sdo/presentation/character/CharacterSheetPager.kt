@@ -623,7 +623,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.worldPageItems(
 ) {
     when (page) {
         SheetPage.INVENTORY -> item("inventory") {
-            com.kinderman.sdo.ui.CollapsibleSection("Inventário", index = "10") {
+            com.kinderman.sdo.ui.CollapsibleSection(
+                title = "Inventário",
+                index = "10",
+                headerTrailing = {
+                    com.kinderman.sdo.ui.SdoInfoButton(
+                        title = EquipmentInfoGuide.INVENTORY_INFO_TITLE,
+                        summary = EquipmentInfoGuide.INVENTORY_INFO_SUMMARY,
+                        items = EquipmentInfoGuide.inventoryItems,
+                    )
+                },
+            ) {
                 PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange)
             }
         }

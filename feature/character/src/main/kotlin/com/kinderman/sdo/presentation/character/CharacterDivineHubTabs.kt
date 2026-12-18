@@ -167,6 +167,18 @@ private fun DivineEssenceMasterActions(
     }
 }
 
+internal fun divinePillarInfoItems(): List<SdoInfoItem> =
+    DivinePillarKind.entries.map { kind ->
+        val info = DivinePillarGuide.info(kind)
+        SdoInfoItem(
+            title = "${kind.label} — ${info.shortTitle}",
+            body = "${info.summary} ${info.mechanicalImpact}",
+            badge = "PILAR",
+        )
+    } + DivinePillarGuide.scaleLegend.map { (rank, meaning) ->
+        SdoInfoItem(title = rank, body = meaning, badge = "ESCALA")
+    }
+
 private fun divineFateBadgeLabel(fate: DivineFate): String = when (fate) {
     DivineFate.ACTIVE -> "ATIVA"
     DivineFate.DEFEATED -> "DERROTADA"
@@ -184,7 +196,7 @@ private fun DivineEssenceIdentityCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             com.kinderman.sdo.ui.SdoCharacterAvatar(
                 photoUri = character.photoUri,
@@ -197,13 +209,6 @@ private fun DivineEssenceIdentityCard(
                 ascension = ascension,
                 divineFate = runtime.divineFate,
                 modifier = Modifier.weight(1f),
-            )
-        }
-        if (ascension.postura.isNotBlank()) {
-            SdoMetadataText(
-                "POSTURA // ${ascension.postura}",
-                color = MaterialTheme.colorScheme.secondary,
-                style = MaterialTheme.typography.labelSmall,
             )
         }
     }
@@ -242,6 +247,13 @@ private fun DivineEssenceIdentityHeader(
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+        if (ascension.postura.isNotBlank()) {
+            SdoMetadataText(
+                "POSTURA // ${ascension.postura}",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
@@ -273,8 +285,9 @@ private fun DivineEssencePillarsCard(
                 modifier = Modifier.weight(1f, fill = false),
             )
             SdoInfoButton(
-                title = "Escala dos Pilares (0 a 5)",
-                items = DivinePillarGuide.scaleLegend.map { (rank, meaning) -> SdoInfoItem(rank, meaning) },
+                title = "Pilares Divinos & Escala (0 a 5)",
+                summary = "Cada Pilar mede uma dimensão do poder divino de 0 (Latente) a 5 (Absoluto).",
+                items = divinePillarInfoItems(),
                 accent = DivineGoldAccent,
             )
         }

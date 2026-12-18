@@ -352,7 +352,8 @@ private fun DivinePillarsSummary(
             )
             SdoInfoButton(
                 title = "Presença & Pilares",
-                message = effects.presencaQualitativeSummary,
+                summary = effects.presencaQualitativeSummary,
+                items = divinePillarInfoItems(),
                 accent = DivinePinkAccent,
             )
         }
