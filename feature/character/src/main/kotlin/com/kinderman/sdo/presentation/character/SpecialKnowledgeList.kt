@@ -4,27 +4,32 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import com.kinderman.sdo.ui.AdaptiveSingleLineText
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
-import com.kinderman.sdo.feature.character.R
+import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.domain.catalog.canAddCatalogEntry
 import com.kinderman.sdo.domain.catalog.toSpecialKnowledge
 import com.kinderman.sdo.domain.creation.AptitudeEditLimits
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.CatalogKind
 import com.kinderman.sdo.domain.model.SpecialKnowledge
+import com.kinderman.sdo.feature.character.R
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
+import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInsetCard
-import com.kinderman.sdo.ui.SdoInfoButton
+import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoTextButton
+import com.kinderman.sdo.ui.sdoClickable
 
 internal data class KnowledgeEditorOptions(
     val enabled: Boolean,
@@ -106,22 +111,26 @@ private fun SpecialKnowledgeCard(
     val subtitle = formatKnowledgeSubtitle(knowledge, adjustedLevel, options.creationMode)
     val toggleLabel = if (expanded) "FECHAR" else "EDITAR"
 
-    SdoInsetCard(contentPadding = 6.dp, verticalSpacing = 4.dp) {
-        TwoFields(
-            first = { modifier -> Column(modifier) {
-                AdaptiveSingleLineText(title, color = MaterialTheme.colorScheme.onSurface)
-                AdaptiveSingleLineText(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            } },
-            second = { modifier -> Row(modifier, horizontalArrangement = Arrangement.End) {
-                val description = knowledge.mechanicalEffect.ifBlank { knowledge.description }
-                if (description.isNotBlank()) SdoInfoButton(title = title, message = description)
+    SdoInsetCard(contentPadding = 10.dp, verticalSpacing = 6.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().sdoClickable(onClick = onToggleExpand),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SdoCardTitle(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+                SdoMetadataText(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 SdoTextButton(onClick = onToggleExpand) { AdaptiveSingleLineText(toggleLabel) }
                 if (options.allowEntryChanges) {
                     RemoveButton(options.enabled, "Remover conhecimento", onClick = onRemove)
                 }
-            } },
-        )
+            }
+        }
+        SpecialKnowledgeSummaryBlock(knowledge = knowledge, expanded = expanded)
         if (expanded) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SpecialKnowledgeFields(
                 knowledge = knowledge,
                 adjustedLevel = adjustedLevel,
@@ -129,6 +138,36 @@ private fun SpecialKnowledgeCard(
                 attributeOptions = attributeOptions,
                 onUpdate = onUpdate,
                 onLevelChange = onLevelChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpecialKnowledgeSummaryBlock(
+    knowledge: SpecialKnowledge,
+    expanded: Boolean,
+) {
+    val description = knowledge.description.trim()
+    val effect = knowledge.mechanicalEffect.trim()
+    val primaryText = effect.ifBlank { description }
+    if (primaryText.isBlank()) return
+
+    val hasDistinctDescription = description.isNotBlank() &&
+        effect.isNotBlank() &&
+        !description.equals(effect, ignoreCase = true)
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = primaryText,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (expanded && hasDistinctDescription) {
+            Text(
+                text = description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
