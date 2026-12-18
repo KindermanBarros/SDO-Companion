@@ -788,27 +788,43 @@ fun basicKnowledgeId(attributeAcronym: String, skillName: String): String =
 
 private fun Int?.orZero() = this ?: 0
 
-private val NOTE_TIMESTAMP_ID_PREFIX = Regex("^(\\d{13})-")
-private val NOTE_TITLE_NUMBER = Regex("(\\d+)")
+private val NOTE_SEQ_ID_PREFIX = Regex("^seq-(\\d+)-")
 
-/** Generates a lexicographically monotonic note ID so Firestore document-ID ordering preserves creation order. */
-fun nextPersonalNoteId(notes: List<PersonalNote>, nowMs: Long = System.currentTimeMillis()): String {
-    val maxExisting = notes.mapNotNull { NOTE_TIMESTAMP_ID_PREFIX.find(it.id)?.groupValues?.get(1)?.toLongOrNull() }.maxOrNull() ?: 0L
-    val stamp = maxOf(nowMs.coerceAtLeast(1L), maxExisting + 1L)
+/** Generates a sequential creation-number note ID (`seq-000001-...`) so order is strictly by creation number, never timestamp or title. */
+fun nextPersonalNoteId(notes: List<PersonalNote>): String {
+    val maxSeq = notes.mapNotNull { noteCreationSequence(it) }.maxOrNull() ?: 0
+    val nextSeq = maxOf(notes.size, maxSeq) + 1
     val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
-    return "%013d-%s".format(java.util.Locale.ROOT, stamp, suffix)
+    return "seq-%06d-%s".format(java.util.Locale.ROOT, nextSeq, suffix)
 }
 
-/** Deterministic note ordering: timestamp-prefixed IDs sort chronologically; legacy UUID notes sort naturally by title number/id. */
+private fun noteCreationSequence(note: PersonalNote): Int? =
+    NOTE_SEQ_ID_PREFIX.find(note.id)?.groupValues?.get(1)?.toIntOrNull()
+
+/**
+ * Deterministic note ordering strictly by creation sequence number (`seq-000001-...`).
+ * Legacy notes without a sequence prefix stay grouped first in stable ID order.
+ */
 fun sortPersonalNotes(notes: List<PersonalNote>): List<PersonalNote> = notes.sortedWith(
     compareBy<PersonalNote>(
-        { NOTE_TIMESTAMP_ID_PREFIX.find(it.id) != null },
-        { NOTE_TIMESTAMP_ID_PREFIX.find(it.id)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE },
-        { NOTE_TITLE_NUMBER.find(it.title)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE },
-        { it.title.lowercase(java.util.Locale.ROOT) },
+        { noteCreationSequence(it) != null },
+        { noteCreationSequence(it) ?: Int.MAX_VALUE },
         { it.id },
     ),
 )
+
+/** Preserves existing local note order across remote pulls/merges and appends newly discovered remote notes by creation number. */
+fun preservePersonalNoteOrder(
+    decoded: List<PersonalNote>,
+    localOrder: List<PersonalNote>,
+): List<PersonalNote> {
+    if (localOrder.isEmpty() || decoded.size <= 1) return sortPersonalNotes(decoded)
+    val decodedById = decoded.associateBy(PersonalNote::id)
+    val kept = localOrder.mapNotNull { decodedById[it.id] }
+    val keptIds = kept.mapTo(hashSetOf(), PersonalNote::id)
+    val added = sortPersonalNotes(decoded.filterNot { it.id in keptIds })
+    return kept + added
+}
 
 fun nextPersonalNoteTitle(notes: List<PersonalNote>): String {
     val prefix = "Registro Pessoal "

@@ -215,7 +215,11 @@ private fun Character.applyMoneyCommand(command: SessionCommand): OperationOutco
 }
 
 private fun Character.applyNoteCommand(command: SessionCommand): OperationOutcome {
-    val note = PersonalNote(title = command.label.ifBlank { nextPersonalNoteTitle(personalNotes) }, text = command.detail)
+    val note = PersonalNote(
+        id = nextPersonalNoteId(personalNotes),
+        title = command.label.ifBlank { nextPersonalNoteTitle(personalNotes) },
+        text = command.detail,
+    )
     val updated = copy(personalNotes = personalNotes + note)
     return OperationOutcome(updated, "NOTE", personalNotes.size.toString(), updated.personalNotes.size.toString())
 }

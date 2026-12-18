@@ -175,14 +175,25 @@ class EquipmentOperationsTest {
     }
 
     @Test
-    fun personalNotesKeepCreationAndNaturalOrderAfterDecoding() {
-        val first = PersonalNote(id = nextPersonalNoteId(emptyList(), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 1")
-        val second = PersonalNote(id = nextPersonalNoteId(listOf(first), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 2")
-        val third = PersonalNote(id = nextPersonalNoteId(listOf(first, second), nowMs = 1_700_000_000_000L), title = "Registro Pessoal 10")
-        val legacyTwo = PersonalNote(id = "zzzz-legacy", title = "Registro Pessoal 2")
-        val legacyTen = PersonalNote(id = "aaaa-legacy", title = "Registro Pessoal 10")
+    fun personalNotesKeepCreationNumberOrderAcrossManyAdditionsAndRenames() {
+        val created = mutableListOf<PersonalNote>()
+        repeat(12) { idx ->
+            created += PersonalNote(
+                id = nextPersonalNoteId(created),
+                title = "Registro Pessoal ${idx + 1}",
+            )
+        }
+        val shuffled = created.reversed()
+        assertEquals(created.map(PersonalNote::id), sortPersonalNotes(shuffled).map(PersonalNote::id))
 
-        assertEquals(listOf(first.id, second.id, third.id), sortPersonalNotes(listOf(third, first, second)).map(PersonalNote::id))
-        assertEquals(listOf(legacyTwo.id, legacyTen.id), sortPersonalNotes(listOf(legacyTen, legacyTwo)).map(PersonalNote::id))
+        val renamed = created.mapIndexed { idx, note ->
+            if (idx == 0) note.copy(title = "Zebra renomeada") else note
+        }
+        val preserved = preservePersonalNoteOrder(
+            decoded = renamed.reversed(),
+            localOrder = created,
+        )
+        assertEquals(created.map(PersonalNote::id), preserved.map(PersonalNote::id))
+        assertEquals("Zebra renomeada", preserved.first().title)
     }
 }
