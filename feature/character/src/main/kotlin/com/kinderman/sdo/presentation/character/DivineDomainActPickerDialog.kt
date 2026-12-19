@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -280,50 +283,42 @@ internal fun DivineDomainActPresetPickerDialog(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var pillarFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val availableTotal = DivineDomainActCatalog.availableForMaxCost(maxActCost).size
     val filtered = filterDomainActPresets(maxActCost, pillarFilter, search)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = divineDialogShape(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Catálogo de Atos de Domínio", color = MaterialTheme.colorScheme.primary) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SheetTextField(
-                    label = "Buscar ato de domínio",
-                    value = search,
-                    modifier = Modifier.testTag("divine_act_preset_search"),
-                    onValue = { search = it },
+    DivineCatalogPickerDialog(
+        title = "Catálogo de Atos de Domínio",
+        accent = DivinePinkAccent,
+        searchLabel = "Buscar ato de domínio",
+        searchQuery = search,
+        onSearchQueryChange = { search = it },
+        searchTestTag = "divine_act_preset_search",
+        selectedPillar = pillarFilter,
+        onSelectPillar = { pillarFilter = it },
+        resultSummary = "${filtered.size} de $availableTotal atos · toque em um card para expandir",
+        infoTitle = "Palavras-chave dos Atos de Domínio",
+        infoSummary = "Entenda custos em PD, execução, alcance, duração, resistência e choques divinos.",
+        infoItems = divineDomainActKeywordInfoItems,
+        onDismiss = onDismiss,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(filtered, key = { it.id }) { preset ->
+                DivineDomainActPresetCard(
+                    preset = preset,
+                    expanded = expandedPresetId == preset.id,
+                    alreadyAdded = preset.name.lowercase() in existingActNames,
+                    onToggleExpand = {
+                        expandedPresetId = if (expandedPresetId == preset.id) null else preset.id
+                    },
+                    onSelect = { onSelect(preset) },
                 )
-                DivinePillarFilterRow(
-                    selectedPillar = pillarFilter,
-                    spacing = 6.dp,
-                    onSelectPillar = { pillarFilter = it },
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    filtered.forEach { preset ->
-                        DivineDomainActPresetCard(
-                            preset = preset,
-                            alreadyAdded = preset.name.lowercase() in existingActNames,
-                            onSelect = { onSelect(preset) },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = { SdoTextButton(onClick = onDismiss) { Text("Fechar") } },
-    )
+        }
+    }
 }
 
 private fun filterDomainActPresets(
@@ -336,41 +331,48 @@ private fun filterDomainActPresets(
         val pillarOk = pillarFilter == null || preset.pillar.name == pillarFilter
         val textOk = query.isBlank() ||
             preset.name.contains(query, ignoreCase = true) ||
-            preset.description.contains(query, ignoreCase = true)
+            preset.description.contains(query, ignoreCase = true) ||
+            preset.executionKind.label.contains(query, ignoreCase = true)
         pillarOk && textOk
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineDomainActPresetCard(
     preset: DivineDomainActPreset,
+    expanded: Boolean,
     alreadyAdded: Boolean,
+    onToggleExpand: () -> Unit,
     onSelect: () -> Unit,
 ) {
-    SdoInsetCard(accent = DivinePinkAccent.copy(alpha = 0.7f), contentPadding = 12.dp, verticalSpacing = 6.dp) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TelemetryTag(preset.pillar.label, DivineGoldAccent)
+    ExpandableDivinePickerCard(
+        title = preset.name,
+        accent = DivinePinkAccent.copy(alpha = 0.8f),
+        expanded = expanded,
+        alreadyAdded = alreadyAdded,
+        actionTestTag = "divine_act_preset_${preset.id}",
+        addLabel = "Selecionar do catálogo",
+        addedLabel = "Já adicionado",
+        onToggleExpand = onToggleExpand,
+        onSelect = onSelect,
+        badges = {
             TelemetryTag("${preset.costPd} PD", DivinePinkAccent)
+            TelemetryTag(preset.pillar.label, DivineGoldAccent)
             TelemetryTag(preset.executionKind.label, MaterialTheme.colorScheme.secondary)
-        }
-        Text(preset.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        SdoMetadataText(
-            "${preset.rangeBand.label.uppercase()} // ${preset.durationKind.label.uppercase()}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(preset.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-        SdoOutlinedButton(
-            onClick = onSelect,
-            enabled = !alreadyAdded,
-            modifier = Modifier.fillMaxWidth().testTag("divine_act_preset_${preset.id}"),
-        ) {
-            Text(if (alreadyAdded) "Já adicionado" else "Selecionar do catálogo")
-        }
-    }
+        },
+        expandedContent = {
+            SdoMetadataText(
+                "${preset.rangeBand.label.uppercase()} // ${preset.durationKind.label.uppercase()}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Text(
+                preset.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

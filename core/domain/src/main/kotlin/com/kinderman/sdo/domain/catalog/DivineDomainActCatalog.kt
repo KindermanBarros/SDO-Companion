@@ -18,9 +18,8 @@ import java.util.UUID
 
 /**
  * Curated SDO Domain Act presets (30 total: 7 Aspecto, 9 Domínio, 7 Santuário, 7 Presença)
- * rewritten around Nobilis's Miracle taxonomy (Ghost Miracle, Divination, Preservation,
- * Creation, Destruction of Property, Mastery/Change, Gating, Word of Command & Erasure)
- * and calibrated to SDO's PD economy (0..7 PD) and DC = 15 + Pillar + extra PD.
+ * covering Ghost Miracles, Divination, Preservation, Creation, Property Removal, Mastery/Change,
+ * Gating, Word of Command, and Erasure, calibrated to SDO's PD economy (0..7 PD) and DC = 15 + Pillar + extra PD.
  */
 data class DivineDomainActPreset(
     val id: String,

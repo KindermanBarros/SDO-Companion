@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * Curated SDO Divine Passive presets (30 total: 8 Aspecto, 8 Domínio, 7 Santuário, 7 Presença)
- * inspired by Nobilis sovereign Gifts and adapted to Nulvara's four Pillars.
+ * calibrated to Nulvara's four Divine Pillars.
  */
 data class DivinePassivePreset(
     val id: String,

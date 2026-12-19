@@ -1,10 +1,11 @@
 package com.kinderman.sdo.presentation.character
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -81,9 +81,9 @@ private enum class CatalogSubTab(val label: String) {
 }
 
 internal enum class BuilderKind(val label: String, val draftCategory: String) {
-    WEAPON("Forja: Arma", "Arma"),
-    ARMOR("Forja: Armadura", "Armadura"),
-    ACCESSORY("Forja: Acessório", "Acessório"),
+    WEAPON("Arma", "Arma"),
+    ARMOR("Armadura", "Armadura"),
+    ACCESSORY("Acessório", "Acessório"),
     CUSTOM("Personalizado", "Item"),
 }
 
@@ -223,18 +223,19 @@ private fun InventoryItemModal(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CatalogSubTabRow(
     selected: CatalogSubTab,
     hasAsh: Boolean,
     onSelect: (CatalogSubTab) -> Unit,
 ) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         CatalogSubTab.entries.forEach { sub ->
             if (sub != CatalogSubTab.ASH || hasAsh) {
@@ -258,8 +259,8 @@ private fun ModalHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -303,6 +304,33 @@ private fun ModalHeader(
     }
 }
 
+private val forgeBuilderKinds = listOf(BuilderKind.WEAPON, BuilderKind.ARMOR, BuilderKind.ACCESSORY)
+
+private fun resolveBuilderKind(
+    availableKinds: List<BuilderKind>,
+    draftCategory: String,
+    initialCreation: Boolean,
+): BuilderKind = availableKinds.firstOrNull { it.draftCategory == draftCategory }
+    ?: if (!initialCreation) BuilderKind.CUSTOM else BuilderKind.WEAPON
+
+private fun resetDraftForKind(draft: ItemCreationDraft, selected: BuilderKind): ItemCreationDraft =
+    draft.copy(
+        category = selected.draftCategory,
+        step = 1,
+        baseId = "",
+        materialId = "",
+        secondaryMaterialId = "",
+        modificationIds = emptyList(),
+        enhancementIds = emptyList(),
+    )
+
+private fun initialBuilderDraft(
+    existing: ItemCreationDraft?,
+    initialCreation: Boolean,
+): ItemCreationDraft = existing ?: ItemCreationDraft(
+    category = if (initialCreation) BuilderKind.WEAPON.draftCategory else BuilderKind.CUSTOM.draftCategory,
+)
+
 @Composable
 private fun BuilderTabContent(
     mode: ItemModalMode,
@@ -314,42 +342,30 @@ private fun BuilderTabContent(
 ) {
     val initialCreation = mode.isCreation
     val availableKinds = remember(initialCreation) {
-        if (initialCreation) {
-            listOf(BuilderKind.WEAPON, BuilderKind.ARMOR, BuilderKind.ACCESSORY)
-        } else {
-            BuilderKind.entries
-        }
+        if (initialCreation) forgeBuilderKinds else BuilderKind.entries
     }
-    var draft by remember { mutableStateOf(itemCreationDraft ?: ItemCreationDraft()) }
-    val kind = availableKinds.firstOrNull { it.draftCategory == draft.category }
-        ?: if (draft.category == "Narrativo" && !initialCreation) BuilderKind.CUSTOM else BuilderKind.WEAPON
+    var draft by remember { mutableStateOf(initialBuilderDraft(itemCreationDraft, initialCreation)) }
+    val kind = resolveBuilderKind(availableKinds, draft.category, initialCreation)
 
-    fun updateDraft(next: ItemCreationDraft) {
+    val updateDraft: (ItemCreationDraft) -> Unit = { next ->
         draft = next
         onDraftChange(next)
     }
-
-    fun selectKind(selected: BuilderKind) {
-        if (selected == kind) return
-        updateDraft(
-            draft.copy(
-                category = selected.draftCategory,
-                step = 1,
-                baseId = "",
-                materialId = "",
-                secondaryMaterialId = "",
-                modificationIds = emptyList(),
-                enhancementIds = emptyList(),
-            ),
-        )
+    val selectKind: (BuilderKind) -> Unit = { selected ->
+        if (selected != kind) updateDraft(resetDraftForKind(draft, selected))
     }
 
     Column(Modifier.fillMaxSize()) {
+        if (!initialCreation) {
+            BuilderModeSwitcher(
+                isCustom = kind == BuilderKind.CUSTOM,
+                onSelectCustom = { selectKind(BuilderKind.CUSTOM) },
+                onSelectForge = { selectKind(BuilderKind.WEAPON) },
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         if (kind == BuilderKind.CUSTOM) {
             CustomScratchBuilderContent(
-                availableKinds = availableKinds,
-                kind = kind,
-                onSelectKind = ::selectKind,
                 onPreviewCostChange = onPreviewCostChange,
                 onDismiss = onDismiss,
                 onAdd = onAdd,
@@ -357,11 +373,11 @@ private fun BuilderTabContent(
         } else {
             StructuredBuilderContent(
                 mode = mode,
-                availableKinds = availableKinds,
+                availableKinds = forgeBuilderKinds,
                 kind = kind,
                 draft = draft,
-                onSelectKind = ::selectKind,
-                onDraftChange = ::updateDraft,
+                onSelectKind = selectKind,
+                onDraftChange = updateDraft,
                 onPreviewCostChange = onPreviewCostChange,
                 onDismiss = onDismiss,
                 onAdd = onAdd,
@@ -371,10 +387,34 @@ private fun BuilderTabContent(
 }
 
 @Composable
+private fun BuilderModeSwitcher(
+    isCustom: Boolean,
+    onSelectCustom: () -> Unit,
+    onSelectForge: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SdoFilterChip(
+            label = "Personalizado (do zero)",
+            selected = isCustom,
+            onClick = onSelectCustom,
+            modifier = Modifier.weight(1f),
+        )
+        SdoFilterChip(
+            label = "Forja guiada",
+            selected = !isCustom,
+            onClick = { if (isCustom) onSelectForge() },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
 private fun CustomScratchBuilderContent(
-    availableKinds: List<BuilderKind>,
-    kind: BuilderKind,
-    onSelectKind: (BuilderKind) -> Unit,
     onPreviewCostChange: (Int?) -> Unit,
     onDismiss: () -> Unit,
     onAdd: (InventoryItem) -> Unit,
@@ -388,7 +428,6 @@ private fun CustomScratchBuilderContent(
             isEditingExisting = false,
             onSpecChange = { spec = it },
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            headerContent = { BuilderKindSelector(availableKinds, kind, onSelectKind) },
         )
         ModalBottomActions(
             secondaryLabel = "Cancelar",
@@ -400,15 +439,17 @@ private fun CustomScratchBuilderContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuilderKindSelector(
     kinds: List<BuilderKind>,
     selected: BuilderKind,
     onSelect: (BuilderKind) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         kinds.forEach { item ->
             SdoFilterChip(label = item.label, selected = selected == item, onClick = { onSelect(item) })

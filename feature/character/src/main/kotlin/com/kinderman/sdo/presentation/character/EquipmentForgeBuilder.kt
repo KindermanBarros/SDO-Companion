@@ -1,8 +1,9 @@
 package com.kinderman.sdo.presentation.character
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -224,6 +225,7 @@ private fun StructuredBuilderActiveContent(
         StructuredBuilderStepHeader(
             availableKinds = availableKinds,
             kind = kind,
+            state = state,
             steps = steps,
             currentStep = currentStep,
             onSelectKind = onSelectKind,
@@ -234,7 +236,7 @@ private fun StructuredBuilderActiveContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             currentStep = currentStep,
             kind = kind,
             state = state,
@@ -295,23 +297,26 @@ private fun StructuredBuilderStepBody(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StructuredBuilderStepHeader(
     availableKinds: List<BuilderKind>,
     kind: BuilderKind,
+    state: StructuredBuilderState,
     steps: List<BuilderStep>,
     currentStep: BuilderStep,
     onSelectKind: (BuilderKind) -> Unit,
     onSelectStep: (Int) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BuilderKindSelector(availableKinds, kind, onSelectKind)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             steps.forEachIndexed { idx, step ->
                 SdoFilterChip(
@@ -320,6 +325,13 @@ private fun StructuredBuilderStepHeader(
                     onClick = { onSelectStep(idx) },
                 )
             }
+        }
+        SdoInsetCard(contentPadding = 8.dp, verticalSpacing = 2.dp) {
+            SdoMetadataText(
+                text = "${state.base.name} · ${state.material.name} · ${state.quality.name} · Carga ${state.built.load}",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

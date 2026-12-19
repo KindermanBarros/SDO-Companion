@@ -5,16 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.kinderman.sdo.ui.SdoTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +33,6 @@ import com.kinderman.sdo.domain.model.withUpdatedDivinePassive
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoField
 import com.kinderman.sdo.ui.SdoFilterChip
-import com.kinderman.sdo.ui.SdoInfoItem
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
@@ -69,13 +64,8 @@ internal fun CharacterDivinePassivesSection(
             index = "03",
             title = "Passivas (${passives.size})",
             infoTitle = "Passivas Divinas (0 PD)",
-            infoItems = listOf(
-                SdoInfoItem(
-                    title = "Custo Zero",
-                    body = "Efeitos sempre ativos ou por gatilho ligados à natureza divina; não consomem Pontos de Destino.",
-                    badge = "0 PD",
-                ),
-            ),
+            infoSummary = "Efeitos sempre ativos ou por gatilho ligados à natureza divina; não consomem Pontos de Destino.",
+            infoItems = divinePassiveKeywordInfoItems,
             accent = DivineGoldAccent,
         )
         SheetTextField(
@@ -155,17 +145,20 @@ private fun filterDivinePassives(
     matchesPillar && matchesSearch
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DivinePillarFilterRow(
     selectedPillar: String?,
     spacing: androidx.compose.ui.unit.Dp,
     onSelectPillar: (String?) -> Unit,
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        item("all") {
-            SdoFilterChip("Todos", selectedPillar == null, { onSelectPillar(null) })
-        }
-        items(DivinePillarKind.entries, key = { it.name }) { pillar ->
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        SdoFilterChip("Todos", selectedPillar == null, { onSelectPillar(null) })
+        DivinePillarKind.entries.forEach { pillar ->
             SdoFilterChip(
                 label = pillar.label,
                 selected = selectedPillar == pillar.name,
@@ -189,7 +182,7 @@ private fun DivinePassivesActionRow(
             onClick = onOpenPresets,
             modifier = Modifier.testTag("divine_passives_presets_btn"),
         ) {
-            Text("Escolher preset (24)")
+            Text("Escolher preset (${DivinePassiveCatalog.presets.size})")
         }
         SdoOutlinedButton(
             onClick = onCreateNew,
@@ -203,7 +196,7 @@ private fun DivinePassivesActionRow(
 @Composable
 private fun DivinePassivesEmptyState(hasAnyPassives: Boolean) {
     val message = if (!hasAnyPassives) {
-        "Nenhuma Passiva Divina cadastrada ainda. Use um preset inspirado em Nobilis ou crie manualmente."
+        "Nenhuma Passiva Divina cadastrada ainda. Escolha um preset do catálogo ou crie manualmente."
     } else {
         "Nenhuma Passiva Divina corresponde ao filtro atual."
     }
@@ -274,52 +267,42 @@ internal fun DivinePassivePresetPickerDialog(
 ) {
     var selectedPillar by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    var expandedPresetId by rememberSaveable { mutableStateOf<String?>(null) }
     val presets = filterDivinePassivePresets(selectedPillar, query)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = divineDialogShape(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text(
-                androidx.compose.ui.res.stringResource(
-                    com.kinderman.sdo.core.ui.R.string.character_divine_passives_presets_title,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SdoField(
-                    label = "Buscar preset",
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
+    DivineCatalogPickerDialog(
+        title = androidx.compose.ui.res.stringResource(
+            com.kinderman.sdo.core.ui.R.string.character_divine_passives_presets_title,
+        ),
+        accent = DivineGoldAccent,
+        searchLabel = "Buscar passiva divina",
+        searchQuery = query,
+        onSearchQueryChange = { query = it },
+        selectedPillar = selectedPillar,
+        onSelectPillar = { selectedPillar = it },
+        resultSummary = "${presets.size} de ${DivinePassiveCatalog.presets.size} passivas · toque em um card para expandir",
+        infoTitle = "Palavras-chave das Passivas",
+        infoSummary = "Entenda os Pilares, categorias, escopos, gatilhos e limites das Passivas Divinas.",
+        infoItems = divinePassiveKeywordInfoItems,
+        onDismiss = onDismiss,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(presets, key = { it.id }) { preset ->
+                DivinePassivePresetCard(
+                    preset = preset,
+                    expanded = expandedPresetId == preset.id,
+                    alreadyAdded = preset.id in existingPresetIds,
+                    onToggleExpand = {
+                        expandedPresetId = if (expandedPresetId == preset.id) null else preset.id
+                    },
+                    onSelect = { onSelect(preset) },
                 )
-                DivinePillarFilterRow(
-                    selectedPillar = selectedPillar,
-                    spacing = 6.dp,
-                    onSelectPillar = { selectedPillar = it },
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    presets.forEach { preset ->
-                        DivinePassivePresetCard(
-                            preset = preset,
-                            alreadyAdded = preset.id in existingPresetIds,
-                            onSelect = { onSelect(preset) },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = { SdoTextButton(onClick = onDismiss) { Text("Fechar") } },
-    )
+        }
+    }
 }
 
 private fun filterDivinePassivePresets(
@@ -329,42 +312,59 @@ private fun filterDivinePassivePresets(
     val matchesPillar = selectedPillar == null || preset.pillar.name == selectedPillar
     val matchesQuery = query.isBlank() ||
         preset.name.contains(query, ignoreCase = true) ||
-        preset.description.contains(query, ignoreCase = true)
+        preset.description.contains(query, ignoreCase = true) ||
+        preset.category.label.contains(query, ignoreCase = true)
     matchesPillar && matchesQuery
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivinePassivePresetCard(
     preset: DivinePassivePreset,
+    expanded: Boolean,
     alreadyAdded: Boolean,
+    onToggleExpand: () -> Unit,
     onSelect: () -> Unit,
 ) {
-    SdoInsetCard(accent = if (alreadyAdded) MaterialTheme.colorScheme.outlineVariant else DivineGoldAccent) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    ExpandableDivinePickerCard(
+        title = preset.name,
+        accent = DivineGoldAccent,
+        expanded = expanded,
+        alreadyAdded = alreadyAdded,
+        actionTestTag = "divine_preset_add_${preset.id}",
+        addLabel = "Adicionar passiva",
+        addedLabel = "Já adicionada",
+        onToggleExpand = onToggleExpand,
+        onSelect = onSelect,
+        badges = {
             TelemetryTag(preset.pillar.label, DivineGoldAccent)
             TelemetryTag(preset.category.label, DivinePinkAccent)
-            TelemetryTag(preset.scope.label)
-        }
-        Text(preset.name, style = MaterialTheme.typography.titleSmall)
-        Text(preset.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (preset.limitation.isNotBlank()) {
-            SdoMetadataText(
-                "LIMITE // ${preset.limitation}",
+            if (expanded) TelemetryTag(preset.scope.label)
+        },
+        expandedContent = {
+            if (preset.trigger.isNotBlank()) {
+                SdoMetadataText(
+                    "GATILHO // ${preset.trigger}",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(
+                preset.description,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
             )
-        }
-        SdoButton(
-            onClick = onSelect,
-            enabled = !alreadyAdded,
-            modifier = Modifier.fillMaxWidth().testTag("divine_preset_add_${preset.id}"),
-        ) {
-            Text(if (alreadyAdded) "Já adicionada" else "Adicionar passiva")
-        }
-    }
+            if (preset.limitation.isNotBlank()) {
+                SdoMetadataText(
+                    "LIMITE // ${preset.limitation}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        },
+    )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivinePassiveEditorDialog(
     initial: DivinePassiveCapability?,
@@ -399,20 +399,32 @@ private fun DivinePassiveEditorDialog(
     ) {
         SdoField(label = "Nome da Passiva", value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth())
         SdoMetadataText("PILAR ASSOCIADO", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(DivinePillarKind.entries, key = { it.name }) { item ->
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DivinePillarKind.entries.forEach { item ->
                 SdoFilterChip(item.label, pillar == item, { pillar = item })
             }
         }
         SdoMetadataText("CATEGORIA", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(DivinePassiveCategory.entries, key = { it.name }) { item ->
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DivinePassiveCategory.entries.forEach { item ->
                 SdoFilterChip(item.label, category == item, { category = item })
             }
         }
         SdoMetadataText("ESCOPO", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(DivinePassiveScope.entries, key = { it.name }) { item ->
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DivinePassiveScope.entries.forEach { item ->
                 SdoFilterChip(item.label, scope == item, { scope = item })
             }
         }
