@@ -8,14 +8,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
+import com.kinderman.sdo.ui.SdoAdaptiveDialog
+import com.kinderman.sdo.ui.SdoInfoButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import com.kinderman.sdo.ui.SdoTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,8 @@ internal fun CatalogPickerDialog(
     extraActionLabel: String? = null,
     onExtraAction: (() -> Unit)? = null,
     groupAshVariants: Boolean = false,
+    errorMessage: String? = null,
+    helpMessage: String? = null,
     onSelect: (CatalogEntry) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -69,43 +73,19 @@ internal fun CatalogPickerDialog(
     }
     val selectedAshVariants = ashVariantsFor(entries, details, groupAshVariants)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(details?.name ?: title) },
-        text = {
-            val selected = details
-            if (selected != null) {
-                CatalogDetails(
-                    entry = selected,
-                    alreadyAdded = selected.id in alreadyAddedCatalogIds,
-                    ashVariants = selectedAshVariants,
-                    onAshVariantSelect = { details = it },
-                )
-            } else {
-                CatalogPickerListContent(
-                    query = query,
-                    onQueryChange = { query = it },
-                    kinds = kinds,
-                    selectedKind = selectedKind,
-                    onKindChange = { selectedKind = it },
-                    attributes = attributes,
-                    selectedAttribute = selectedAttribute,
-                    onAttributeChange = { selectedAttribute = it },
-                    categories = categories,
-                    selectedCategory = selectedCategory,
-                    onCategoryChange = { selectedCategory = it },
-                    sources = sources,
-                    selectedSource = selectedSource,
-                    onSourceChange = { selectedSource = it },
-                    entries = entries,
-                    displayedEntries = displayedEntries,
-                    alreadyAddedCatalogIds = alreadyAddedCatalogIds,
-                    groupAshVariants = groupAshVariants,
-                    onEntrySelect = { details = it },
-                )
-            }
+    SdoAdaptiveDialog(
+        title = details?.name ?: title,
+        onDismiss = onDismiss,
+        titleTrailing = {
+            helpMessage?.let { SdoInfoButton(title = title, message = it) }
         },
-        confirmButton = {
+        actions = {
+            CatalogPickerDismissActions(
+                showingDetails = details != null,
+                extraActionLabel = extraActionLabel,
+                onExtraAction = onExtraAction,
+                onBackOrDismiss = { if (details != null) details = null else onDismiss() },
+            )
             details?.let { selected ->
                 CatalogPickerConfirmButton(
                     selected = selected,
@@ -114,15 +94,51 @@ internal fun CatalogPickerDialog(
                 )
             }
         },
-        dismissButton = {
-            CatalogPickerDismissActions(
-                showingDetails = details != null,
-                extraActionLabel = extraActionLabel,
-                onExtraAction = onExtraAction,
-                onBackOrDismiss = { if (details != null) details = null else onDismiss() },
-            )
-        },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            errorMessage?.let {
+                AdaptiveSingleLineText(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("knowledge_milestone_error"),
+                )
+            }
+            Box(Modifier.weight(1f, fill = false)) {
+                val selected = details
+                if (selected != null) {
+                    CatalogDetails(
+                        entry = selected,
+                        alreadyAdded = selected.id in alreadyAddedCatalogIds,
+                        ashVariants = selectedAshVariants,
+                        onAshVariantSelect = { details = it },
+                    )
+                } else {
+                    CatalogPickerListContent(
+                        query = query,
+                        onQueryChange = { query = it },
+                        kinds = kinds,
+                        selectedKind = selectedKind,
+                        onKindChange = { selectedKind = it },
+                        attributes = attributes,
+                        selectedAttribute = selectedAttribute,
+                        onAttributeChange = { selectedAttribute = it },
+                        categories = categories,
+                        selectedCategory = selectedCategory,
+                        onCategoryChange = { selectedCategory = it },
+                        sources = sources,
+                        selectedSource = selectedSource,
+                        onSourceChange = { selectedSource = it },
+                        entries = entries,
+                        displayedEntries = displayedEntries,
+                        alreadyAddedCatalogIds = alreadyAddedCatalogIds,
+                        groupAshVariants = groupAshVariants,
+                        onEntrySelect = { details = it },
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun filterCatalogEntries(
@@ -223,6 +239,50 @@ private fun CatalogPickerListContent(
     groupAshVariants: Boolean,
     onEntrySelect: (CatalogEntry) -> Unit,
 ) {
+    LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "filters") {
+            CatalogPickerFilters(
+                query, onQueryChange, kinds, selectedKind, onKindChange,
+                attributes, selectedAttribute, onAttributeChange,
+                categories, selectedCategory, onCategoryChange,
+                sources, selectedSource, onSourceChange,
+            )
+        }
+        item(key = "result-count") {
+            AdaptiveSingleLineText(
+                "RESULTADOS // ${displayedEntries.size}",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        items(displayedEntries, key = { "${it.kind}:${it.id}" }) { entry ->
+            CatalogPickerEntryRow(
+                entry = entry,
+                alreadyAdded = isCatalogEntryAdded(entry, entries, alreadyAddedCatalogIds, groupAshVariants),
+                meta = catalogEntryMeta(entry, entries, groupAshVariants),
+                onClick = { onEntrySelect(entry) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CatalogPickerFilters(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    kinds: List<CatalogKind>,
+    selectedKind: CatalogKind?,
+    onKindChange: (CatalogKind?) -> Unit,
+    attributes: List<String>,
+    selectedAttribute: String,
+    onAttributeChange: (String) -> Unit,
+    categories: List<String>,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    sources: List<String>,
+    selectedSource: String,
+    onSourceChange: (String) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HudTextField("Buscar no catálogo", query, onValue = onQueryChange)
         if (kinds.size > 1) {
@@ -236,17 +296,6 @@ private fun CatalogPickerListContent(
         }
         if (sources.size > 1) {
             ChoiceField("ORIGEM", selectedSource, listOf("") + sources, true, display = { it.ifBlank { "TODAS" } }, onValue = onSourceChange)
-        }
-        Text("RESULTADOS // ${displayedEntries.size}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            items(displayedEntries, key = { "${it.kind}:${it.id}" }) { entry ->
-                CatalogPickerEntryRow(
-                    entry = entry,
-                    alreadyAdded = isCatalogEntryAdded(entry, entries, alreadyAddedCatalogIds, groupAshVariants),
-                    meta = catalogEntryMeta(entry, entries, groupAshVariants),
-                    onClick = { onEntrySelect(entry) },
-                )
-            }
         }
     }
 }
@@ -263,13 +312,13 @@ private fun CatalogPickerEntryRow(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(entry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            AdaptiveSingleLineText(entry.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (alreadyAdded) {
-                Text("ADICIONADO", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                AdaptiveSingleLineText("ADICIONADO", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Text(meta, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        Text(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        AdaptiveSingleLineText(meta, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        AdaptiveSingleLineText(entry.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
@@ -288,7 +337,7 @@ private fun CatalogPickerConfirmButton(
         else -> "ADICIONAR"
     }
     SdoTextButton(onClick = { onSelect(selected) }, enabled = !blocked) {
-        Text(label)
+        AdaptiveSingleLineText(label)
     }
 }
 
@@ -299,13 +348,11 @@ private fun CatalogPickerDismissActions(
     onExtraAction: (() -> Unit)?,
     onBackOrDismiss: () -> Unit,
 ) {
-    Row {
-        if (!showingDetails && extraActionLabel != null && onExtraAction != null) {
-            SdoTextButton(onClick = onExtraAction) { Text(extraActionLabel) }
-        }
-        SdoTextButton(onClick = onBackOrDismiss) {
-            Text(if (showingDetails) "VOLTAR" else "CANCELAR")
-        }
+    if (!showingDetails && extraActionLabel != null && onExtraAction != null) {
+        SdoTextButton(onClick = onExtraAction) { AdaptiveSingleLineText(extraActionLabel) }
+    }
+    SdoTextButton(onClick = onBackOrDismiss) {
+        AdaptiveSingleLineText(if (showingDetails) "VOLTAR" else "CANCELAR")
     }
 }
 
@@ -335,10 +382,10 @@ private fun CatalogDetails(
         CatalogKind.BATTLE_TECHNIQUE,
     )
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        AdaptiveSingleLineText(entry.group.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         if (ashVariants.isNotEmpty()) {
             AshPurityVariantSelector(
                 selectedId = entry.id,
@@ -347,9 +394,9 @@ private fun CatalogDetails(
             )
         }
         if (alreadyAdded) {
-            Text(if (entry.repeatable) "JÁ ADICIONADO // REPETÍVEL" else "JÁ ADICIONADO", color = MaterialTheme.colorScheme.error)
+            AdaptiveSingleLineText(if (entry.repeatable) "JÁ ADICIONADO // REPETÍVEL" else "JÁ ADICIONADO", color = MaterialTheme.colorScheme.error)
         }
-        Text(entry.summary, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+        AdaptiveSingleLineText(entry.summary, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
         CatalogDetailLines(entry = entry, isKnowledge = isKnowledge)
     }
 }
@@ -361,7 +408,7 @@ private fun AshPurityVariantSelector(
     onSelect: (CatalogEntry) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text("ESCOLHA A PUREZA PELO EFEITO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+        AdaptiveSingleLineText("ESCOLHA A PUREZA PELO EFEITO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
         ashVariants.forEach { variant ->
             AshPurityVariantCard(
                 variant = variant,
@@ -369,7 +416,7 @@ private fun AshPurityVariantSelector(
                 onClick = { onSelect(variant) },
             )
         }
-        Text("DETALHES DA PUREZA SELECIONADA", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+        AdaptiveSingleLineText("DETALHES DA PUREZA SELECIONADA", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -394,18 +441,18 @@ private fun AshPurityVariantCard(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
+            AdaptiveSingleLineText(
                 purity?.label?.uppercase() ?: "PADRÃO",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.titleSmall,
             )
             if (selected) {
-                Text("SELECIONADA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                AdaptiveSingleLineText("SELECIONADA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Text(variant.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        AdaptiveSingleLineText(variant.summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         purity?.let {
-            Text(
+            AdaptiveSingleLineText(
                 "${it.dosesPerLoad} DOSE(S) POR CARGA",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelSmall,
@@ -442,12 +489,12 @@ private fun DetailLine(label: String, value: String) {
     if (value.isBlank()) return
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
         SdoInsetCard(contentPadding = 8.dp, verticalSpacing = 3.dp) {
-            Text(label.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+            AdaptiveSingleLineText(label.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            AdaptiveSingleLineText(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
         }
         return
     }
-    Text("$label // $value", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    AdaptiveSingleLineText("$label // $value", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @PreviewLightDark

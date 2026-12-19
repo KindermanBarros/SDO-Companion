@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.PersonalNote
+import com.kinderman.sdo.domain.model.nextPersonalNoteId
 import com.kinderman.sdo.domain.model.nextPersonalNoteTitle
 import com.kinderman.sdo.feature.character.R
 import com.kinderman.sdo.ui.SdoMetadataText
@@ -44,7 +45,10 @@ fun LazyListScope.personalNoteItems(
                 enabled,
                 modifier = Modifier.testTag("sheet_note_add"),
             ) {
-                val note = PersonalNote(title = nextPersonalNoteTitle(character.personalNotes))
+                val note = PersonalNote(
+                    id = nextPersonalNoteId(character.personalNotes),
+                    title = nextPersonalNoteTitle(character.personalNotes),
+                )
                 onChange(character.copy(personalNotes = character.personalNotes + note))
                 onNoteAdded(note.id)
             }

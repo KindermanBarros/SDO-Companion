@@ -4,6 +4,40 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## Active & Recent Deliveries (`InDevReview`)
 
+### Unified equipment system for Inventory, Body, hands and custom items (`InDevReview`)
+Updated: 2026-12-18 11:00 America/La_Paz on `lab/canonical-ability-edits`.
+- Unified Inventory (`10`) and Body (`11—12`) around a single SOLID/DRY domain engine in `:core:domain`: `ItemCategoryCapabilities` (OCP), `EquipmentRegions` (typed `BodyRegionSlot` parsing & presets, eliminating substring false positives), `EquipmentLoadout` (O(N) single-pass index of worn regions, hands, containers, and quick-access items), `EquipmentOperations` (atomic mutations keeping `bodyState`, `bodyRegions`, and `inventory` synchronized), and `CustomItemSpec` (shared create-from-scratch and post-creation edit model preserving `targetRegions`, `handsRequiredOverride`, `range`, `agilityLimit`, `backpackCapacity`, and custom effects).
+- Differentiated `HandLeft`, `HandRight`, and two-handed wielding without conflicting with worn gauntlets (`EQUIPPED` vs. `WIELDED`), and supported slinging shields on the back (`Torso`, `EQUIPPED`, inactive PG) vs. wielding them in a hand (`WIELDED`, active PG). Preserved Room and Spark wire compatibility by packing optional fields into `InventoryItem` `meta`.
+- Decomposed the 2,260-line `InventoryItemModal.kt` into focused components (`EquipmentCatalogTab.kt`, `EquipmentForgeBuilder.kt`, `EquipmentEnhancementsAndAshTabs.kt`, `CustomItemEditorDialog.kt`, `EquipmentActionDialogs.kt`, `EquipmentInfoGuide.kt`), added `SdoSectionHeaderWithInfo` / `SdoInfoButton` `(i)` guides across Inventory, Body, and Item Creator, and aligned `SessionPlayerActions` with `equipmentLoadout()`.
+- Validation: `:core:domain:detekt`, `:core:data:detekt`, `:feature:character:detekt`, `:feature:session:detekt` (0 issues), `:core:domain:test` (56 equipment/character/sync tests incl. 5 new `EquipmentOperationsTest` cases), `:core:data:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, and `:app:compileDevDebugKotlin` passed. Physical-device/emulator UI acceptance remains pending. Applied skills: Android Code Review, Android Architecture, Android Implementation, Android UI Layer, and Karpathy Guidelines.
+
+### Attribute-based knowledge rewards and required governing attribute (`InDevReview`)
+Updated: 2026-12-18 10:31 America/La_Paz on `lab/canonical-ability-edits`.
+- Milestone rewards now match the governing attribute directly or through the reward's source knowledge, including custom knowledge names. Category-specific reward kinds still apply. Sheet collection membership resolves legacy/manual category metadata. Entries without an identifiable attribute are excluded instead of receiving an inferred category by guesswork.
+- New manual knowledge starts without an attribute; the editor displays an explicit selection prompt and disables level changes until an attribute with an available level is selected. Missing attributes on older catalog entries can be repaired. Direct level changes, milestone requests/resolution, and special-knowledge level-up rewards enforce the governing attribute and permanent level ceiling.
+- Existing category-filter test fixtures now declare their governing attribute. Dev Debug Kotlin compilation and domain/character Detekt passed. Test execution and emulator verification remain deferred by owner preference. Applied skills: Android Implementation and Android UI Layer.
+
+### Aptitudes attribute limits, milestone dialogs and compact layout (`InDevReview`)
+Updated: 2026-12-18 10:20 America/La_Paz on `lab/canonical-ability-edits`.
+- Owner defined permanent attribute ceilings as 5 for Avatars and 10 for all other categories, including mortals. Selectors include racial bonuses (e.g. 1..5 with +1 for an Avatar) while storing only the allocated base. Creation validation shares the limits and retains its 10-point base budget. Equipment/temporary effects are separate from permanent selection limits.
+- Milestone dialogs now own their form/error state, reset picker selection per character/knowledge/milestone, prevent repeated reward application before recomposition, and retain pending choices on validation errors. Read-only sheets do not open mutation dialogs. Knowledge level requests now respect their governing permanent attribute before creating milestone prompts.
+- Added shared `SdoAdaptiveDialog` with bounded content, keyboard/safe insets, reflowing actions and measured whole-word titles. Catalog filters/results share one scroll container; descriptions use the existing reusable `SdoInfoButton`. Aptitude card text reuses `AdaptiveSingleLineText`; paired controls reuse responsive `TwoFields`.
+- Dev Debug Kotlin compilation and domain/designsystem/character Detekt passed. Tests, fresh screenshots and runtime crash reproduction remain deferred by owner preference. The existing emulator crash buffer had no milestone-specific trace, so the source-level repairs still require device acceptance.
+- Applied skills: Android Implementation and Android UI Layer.
+
+### Aptitudes tab responsibility and duplication review (`InDevReview`)
+Updated: 2026-12-18 10:07 America/La_Paz on `lab/canonical-ability-edits`.
+- Reviewed attributes, special knowledge, protections, and creation-wizard callers. Extracted focused attribute/protection editors, the knowledge list, and milestone dialogs from the mixed core/phase files. Removed the unused legacy knowledge editor.
+- All three knowledge categories now use one rendering path and the existing `KnowledgeCategory` enum. Domain helpers own category-to-collection mapping. Shared editor options replace repeated parameter forwarding. Creation and sheet editors use `AptitudeEditLimits`, computing point budgets once per section instead of per knowledge row. Knowledge totals are reused in the expanded card.
+- Preserved current UI copy, stored representations, progression rules, and save callbacks. Knowledge-category editor state is keyed by character/category; attribute expansion resets when its character changes. No subtype or persistence dependency violation was found in this boundary.
+- Validation: Dev Debug Kotlin compilation and domain/character/app Detekt passed. Tests and emulator/screenshots remain deferred by owner preference. Applied skills: Android Code Review and Android Implementation.
+
+### Canonical ability edits and Session favorites (`InDevReview`)
+Updated: 2026-12-18 09:47 America/La_Paz on `lab/canonical-ability-edits`, based on the fetched `origin/main` (`5d6d0eb`) by owner choice.
+- Applied the owner-provided patch. The domain guards published and racial ability mechanics, preserves favorite and availability during a mechanical edit, and increments the revision only when the ability changes. Session Mode enqueues a favorite autosave only when the domain returns a changed sheet.
+- The 249 domain tests (including five patch cases), Dev Debug Kotlin compilation, and Detekt for domain, character, and app passed. The fetched base has the same tree as the initial validation base. Emulator verification and screenshots were deferred at the owner's request.
+- Applied skills: Android Implementation, Android CLI, and Testing Setup.
+
 ### Reusable info modal & low-verbosity deity UI redesign (`InDevReview`)
 Updated: 2026-12-17 22:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Added reusable `SdoInfoDialog.kt` (`SdoInfoItem`, `SdoInfoButton`, `SdoInfoDialog`, `SdoSectionHeaderWithInfo`) in `:core:designsystem` with `Icons.Outlined.Info`, >= 48dp touch targets, and Standard + Cybergrunge styling so any screen can move rules/explanations into a 1-tap modal.

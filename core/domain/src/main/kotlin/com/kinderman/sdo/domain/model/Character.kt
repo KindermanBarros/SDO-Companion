@@ -165,6 +165,10 @@ data class InventoryItem(
     val enhancementChargesCurrent: Int = 0,
     val enhancementChargesMax: Int = 0,
     val mechanicalEffects: List<ItemEffect> = emptyList(),
+    val targetRegions: List<BodyRegionSlot> = emptyList(),
+    val wieldedHands: List<BodyRegionSlot> = emptyList(),
+    val handsRequiredOverride: Int? = null,
+    val range: Int = 0,
     val dataVersion: Int = CURRENT_ITEM_DATA_VERSION,
 )
 
@@ -571,39 +575,8 @@ data class Character(
                 it.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED)
         }
 
-    fun equipItems(regionIndex: Int, itemIds: Set<String>): Character {
-        val canonicalBody = runCatching { canonicalBodyState() }.getOrNull() ?: return this
-        if (regionIndex !in canonicalBody.regions.indices || regionIndex !in bodyRegions.indices) return this
-        val typedRegion = canonicalBody.regions[regionIndex]
-        val regionName = typedRegion.name
-        val candidates = inventory.filter { it.id in itemIds && !it.isBroken && it.matchesRegion(regionName) }
-        val armor = candidates.filter { it.isArmorPieceItem() }.takeLast(1)
-        val accessories = candidates.filter { it.isAccessoryItem() }.takeLast(1)
-        val other = candidates.filterNot {
-            it.isArmorPieceItem() || it.isAccessoryItem()
-        }
-        val selectedIds = (other + armor + accessories).mapTo(linkedSetOf()) { it.id }
-        val updatedRegions = bodyRegions.mapIndexed { index, region ->
-            if (index == regionIndex) region.copy(equippedItemIds = selectedIds.toList()) else region
-        }
-        val allEquippedIds = updatedRegions.flatMap { it.equippedItemIds }.toSet()
-        val previouslyAssignedIds = bodyRegions.flatMap { it.equippedItemIds }.toSet()
-        val affectedIds = previouslyAssignedIds + selectedIds
-        val updatedInventory = inventory.map { item ->
-            when {
-                item.id in allEquippedIds -> item.withInventoryState(
-                    if (item.inventoryState == InventoryState.WIELDED) InventoryState.WIELDED else InventoryState.EQUIPPED,
-                )
-                item.id in affectedIds && item.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED) ->
-                    item.withInventoryState(InventoryState.BACKPACK)
-                else -> item
-            }
-        }
-        val updatedBody = canonicalBody.withUpdatedRegion(typedRegion.region) { current ->
-            current.copy(equippedItemIds = selectedIds.map(::ItemInstanceId))
-        }
-        return copy(bodyRegions = updatedRegions, bodyState = updatedBody, inventory = updatedInventory).synchronizeItemPowers()
-    }
+    fun equipItems(regionIndex: Int, itemIds: Set<String>): Character =
+        EquipmentOperations.setRegionWornEquipment(this, regionIndex, itemIds)
 
     fun removeInventoryItem(itemId: String): Character {
         val currentBody = runCatching { canonicalBodyState() }.getOrNull()
@@ -815,24 +788,43 @@ fun basicKnowledgeId(attributeAcronym: String, skillName: String): String =
 
 private fun Int?.orZero() = this ?: 0
 
-fun InventoryItem.matchesRegion(bodyRegionName: String): Boolean {
-    if (region.isBlank()) return false
-    val itemRegion = region.normalizedEquipmentRegion()
-    val bodyRegion = bodyRegionName.normalizedEquipmentRegion()
-    return when {
-        bodyRegion.startsWith("pe ") || bodyRegion == "pe" -> "pe" in itemRegion
-        bodyRegion.startsWith("mao ") || bodyRegion == "mao" -> "mao" in itemRegion
-        bodyRegion.startsWith("braco ") || bodyRegion == "braco" -> "braco" in itemRegion
-        bodyRegion.startsWith("perna ") || bodyRegion == "perna" -> "perna" in itemRegion
-        else -> bodyRegion in itemRegion || itemRegion in bodyRegion
-    }
+private val NOTE_SEQ_ID_PREFIX = Regex("^seq-(\\d+)-")
+
+/** Generates a sequential creation-number note ID (`seq-000001-...`) so order is strictly by creation number, never timestamp or title. */
+fun nextPersonalNoteId(notes: List<PersonalNote>): String {
+    val maxSeq = notes.mapNotNull { noteCreationSequence(it) }.maxOrNull() ?: 0
+    val nextSeq = maxOf(notes.size, maxSeq) + 1
+    val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+    return "seq-%06d-%s".format(java.util.Locale.ROOT, nextSeq, suffix)
 }
 
-private fun String.normalizedEquipmentRegion(): String = lowercase()
-    .replace('á', 'a').replace('à', 'a').replace('â', 'a').replace('ã', 'a')
-    .replace('é', 'e').replace('ê', 'e').replace('í', 'i')
-    .replace('ó', 'o').replace('ô', 'o').replace('õ', 'o').replace('ú', 'u').replace('ç', 'c')
-    .replace(Regex("\\b(pes|maos|bracos|pernas)\\b")) { it.value.dropLast(1) }
+private fun noteCreationSequence(note: PersonalNote): Int? =
+    NOTE_SEQ_ID_PREFIX.find(note.id)?.groupValues?.get(1)?.toIntOrNull()
+
+/**
+ * Deterministic note ordering strictly by creation sequence number (`seq-000001-...`).
+ * Legacy notes without a sequence prefix stay grouped first in stable ID order.
+ */
+fun sortPersonalNotes(notes: List<PersonalNote>): List<PersonalNote> = notes.sortedWith(
+    compareBy<PersonalNote>(
+        { noteCreationSequence(it) != null },
+        { noteCreationSequence(it) ?: Int.MAX_VALUE },
+        { it.id },
+    ),
+)
+
+/** Preserves existing local note order across remote pulls/merges and appends newly discovered remote notes by creation number. */
+fun preservePersonalNoteOrder(
+    decoded: List<PersonalNote>,
+    localOrder: List<PersonalNote>,
+): List<PersonalNote> {
+    if (localOrder.isEmpty() || decoded.size <= 1) return sortPersonalNotes(decoded)
+    val decodedById = decoded.associateBy(PersonalNote::id)
+    val kept = localOrder.mapNotNull { decodedById[it.id] }
+    val keptIds = kept.mapTo(hashSetOf(), PersonalNote::id)
+    val added = sortPersonalNotes(decoded.filterNot { it.id in keptIds })
+    return kept + added
+}
 
 fun nextPersonalNoteTitle(notes: List<PersonalNote>): String {
     val prefix = "Registro Pessoal "

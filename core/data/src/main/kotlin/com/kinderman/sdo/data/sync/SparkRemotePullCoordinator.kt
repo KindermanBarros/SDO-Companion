@@ -5,6 +5,7 @@ import com.kinderman.sdo.domain.model.AccountSheetSnapshot
 import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.UserSession
+import com.kinderman.sdo.domain.model.preservePersonalNoteOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -98,10 +99,18 @@ internal class SparkRemotePullCoordinator(
         val head = prefetchedHead ?: state.remoteGateway.fetchSheetHead(sheetId)
         val docs = state.remoteGateway.fetchSheetDocuments(sheetId) ?: return null
 
-        val preservedLocalUri = localStore.getAccountSheet(accountId, sheetId)?.localPhotoUri.orEmpty()
-        val decodedDomain = SparkWireCodec.fromSparkDocuments(
+        val existingSheet = localStore.getAccountSheet(accountId, sheetId)
+        val preservedLocalUri = existingSheet?.localPhotoUri.orEmpty()
+        val localNoteOrder = localStore.getCharacter(sheetId)?.personalNotes.orEmpty()
+        val rawDecoded = SparkWireCodec.fromSparkDocuments(
             docs.copy(localPhotoUri = preservedLocalUri),
         ).copy(id = sheetId, dirty = false).toDomain()
+        val decodedDomain = rawDecoded.copy(
+            personalNotes = preservePersonalNoteOrder(
+                decoded = rawDecoded.personalNotes,
+                localOrder = localNoteOrder,
+            ),
+        )
 
         val fieldRevisions = linkedMapOf<String, Long>()
         docs.fields.forEach { (key, doc) ->

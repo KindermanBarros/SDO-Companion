@@ -12,42 +12,92 @@ enum class InventorySectionGroup(val label: String) {
     ITEMS("Itens"),
 }
 
+/** Exclusive body-region slot class enforced when wearing equipment on a region. */
+enum class ExclusiveRegionSlot {
+    NONE,
+    ARMOR,
+    ACCESSORY,
+}
+
+/** Declarative capability descriptor for a canonical item category (OCP). */
+data class ItemCategoryCapabilities(
+    val canWield: Boolean = false,
+    val canWearOnBody: Boolean = false,
+    val canWearOnBack: Boolean = false,
+    val isContainer: Boolean = false,
+    val isStackable: Boolean = false,
+    val exclusiveRegionSlot: ExclusiveRegionSlot = ExclusiveRegionSlot.NONE,
+    val supportsCombatStats: Boolean = false,
+    val supportsProtectionStats: Boolean = false,
+    val supportsDurability: Boolean = true,
+)
+
 /** Canonical item categories covering weapons, protections, general equipment, legacy, missing, and custom values. */
 @Serializable
 enum class CanonicalItemCategory(
     val canonicalLabel: String,
     val sectionGroup: InventorySectionGroup,
+    val capabilities: ItemCategoryCapabilities = ItemCategoryCapabilities(),
 ) {
-    SHORT_WEAPON("Arma curta", InventorySectionGroup.WEAPONS),
-    MEDIUM_WEAPON("Arma média", InventorySectionGroup.WEAPONS),
-    LARGE_WEAPON("Arma grande", InventorySectionGroup.WEAPONS),
-    POLEARM("Arma de haste", InventorySectionGroup.WEAPONS),
-    BOW_OR_CROSSBOW("Arco ou besta", InventorySectionGroup.WEAPONS),
-    STEAM_WEAPON("Arma de vapor", InventorySectionGroup.WEAPONS),
-    TESLA_WEAPON("Arma de Tesla", InventorySectionGroup.WEAPONS),
-    SPECIAL_WEAPON("Arma especial", InventorySectionGroup.WEAPONS),
-    GENERIC_WEAPON("Arma", InventorySectionGroup.WEAPONS),
+    SHORT_WEAPON("Arma curta", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    MEDIUM_WEAPON("Arma média", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    LARGE_WEAPON("Arma grande", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    POLEARM("Arma de haste", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    BOW_OR_CROSSBOW("Arco ou besta", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    STEAM_WEAPON("Arma de vapor", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    TESLA_WEAPON("Arma de Tesla", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    SPECIAL_WEAPON("Arma especial", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
+    GENERIC_WEAPON("Arma", InventorySectionGroup.WEAPONS, ItemCategoryCapabilities(canWield = true, supportsCombatStats = true)),
 
-    ARMOR("Armadura", InventorySectionGroup.ARMOR),
-    SHIELD("Escudo", InventorySectionGroup.ARMOR),
-    ACCESSORY("Acessório", InventorySectionGroup.ARMOR),
+    ARMOR(
+        "Armadura",
+        InventorySectionGroup.ARMOR,
+        ItemCategoryCapabilities(
+            canWearOnBody = true,
+            exclusiveRegionSlot = ExclusiveRegionSlot.ARMOR,
+            supportsProtectionStats = true,
+        ),
+    ),
+    SHIELD(
+        "Escudo",
+        InventorySectionGroup.ARMOR,
+        ItemCategoryCapabilities(
+            canWield = true,
+            canWearOnBody = true,
+            canWearOnBack = true,
+            supportsProtectionStats = true,
+        ),
+    ),
+    ACCESSORY(
+        "Acessório",
+        InventorySectionGroup.ARMOR,
+        ItemCategoryCapabilities(
+            canWearOnBody = true,
+            exclusiveRegionSlot = ExclusiveRegionSlot.ACCESSORY,
+            supportsProtectionStats = true,
+        ),
+    ),
 
-    AMMUNITION("Munição", InventorySectionGroup.ITEMS),
-    CONSUMABLE("Consumível", InventorySectionGroup.ITEMS),
-    ARCANE_CONSUMABLE("Consumível arcano", InventorySectionGroup.ITEMS),
-    TOOL("Ferramenta", InventorySectionGroup.ITEMS),
-    CONTAINER("Recipiente de Carga", InventorySectionGroup.ITEMS),
-    ARCANE_COMPONENT("Componente arcano", InventorySectionGroup.ITEMS),
-    GEM("Gema", InventorySectionGroup.ITEMS),
-    TECHNOLOGY("Tecnologia", InventorySectionGroup.ITEMS),
-    RELIC("Relíquia do Antes-Véu", InventorySectionGroup.ITEMS),
-    MATERIAL("Material", InventorySectionGroup.ITEMS),
-    ENHANCEMENT("Aprimoramento", InventorySectionGroup.ITEMS),
-    ASH("Cinza", InventorySectionGroup.ITEMS),
-    GENERAL_ITEM("Item", InventorySectionGroup.ITEMS),
-    LEGACY_NARRATIVE("Narrativo (legado)", InventorySectionGroup.ITEMS),
-    UNCATEGORIZED("Sem categoria", InventorySectionGroup.ITEMS),
-    UNKNOWN("Outra categoria", InventorySectionGroup.ITEMS),
+    AMMUNITION("Munição", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true, supportsDurability = false)),
+    CONSUMABLE("Consumível", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true, supportsDurability = false)),
+    ARCANE_CONSUMABLE("Consumível arcano", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true, supportsDurability = false)),
+    TOOL("Ferramenta", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(canWield = true)),
+    CONTAINER(
+        "Recipiente de Carga",
+        InventorySectionGroup.ITEMS,
+        ItemCategoryCapabilities(canWearOnBody = true, canWearOnBack = true, isContainer = true),
+    ),
+    ARCANE_COMPONENT("Componente arcano", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true)),
+    GEM("Gema", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true)),
+    TECHNOLOGY("Tecnologia", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(canWearOnBody = true)),
+    RELIC("Relíquia do Antes-Véu", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(canWield = true, canWearOnBody = true)),
+    MATERIAL("Material", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true, supportsDurability = false)),
+    ENHANCEMENT("Aprimoramento", InventorySectionGroup.ITEMS, ItemCategoryCapabilities()),
+    ASH("Cinza", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(isStackable = true, supportsDurability = false)),
+    GENERAL_ITEM("Item", InventorySectionGroup.ITEMS, ItemCategoryCapabilities()),
+    LEGACY_NARRATIVE("Narrativo (legado)", InventorySectionGroup.ITEMS, ItemCategoryCapabilities(supportsDurability = false)),
+    UNCATEGORIZED("Sem categoria", InventorySectionGroup.ITEMS, ItemCategoryCapabilities()),
+    UNKNOWN("Outra categoria", InventorySectionGroup.ITEMS, ItemCategoryCapabilities()),
 }
 
 data class ResolvedItemCategory(
@@ -266,6 +316,12 @@ fun CatalogEntry.resolvedItemCategory(): ResolvedItemCategory =
 
 fun String.resolveItemCategory(): ResolvedItemCategory = ItemCategoryMapper.resolve(rawCategory = this)
 
+fun InventoryItem.categoryCapabilities(): ItemCategoryCapabilities =
+    resolvedCategory().canonical.capabilities
+
+fun InventoryItem.exclusiveRegionSlot(): ExclusiveRegionSlot =
+    categoryCapabilities().exclusiveRegionSlot
+
 fun InventoryItem.isWeaponItem(): Boolean =
     resolvedCategory().sectionGroup == InventorySectionGroup.WEAPONS
 
@@ -278,32 +334,14 @@ fun InventoryItem.isArmorPieceItem(): Boolean =
 fun InventoryItem.isAccessoryItem(): Boolean =
     resolvedCategory().canonical == CanonicalItemCategory.ACCESSORY
 
-fun InventoryItem.isWieldableItem(): Boolean {
-    val cat = resolvedCategory()
-    return cat.sectionGroup == InventorySectionGroup.WEAPONS || cat.canonical == CanonicalItemCategory.SHIELD
-}
+fun InventoryItem.isWieldableItem(): Boolean =
+    categoryCapabilities().canWield
 
-fun InventoryItem.isBodyEquippableItem(): Boolean {
-    val cat = resolvedCategory().canonical
-    return cat == CanonicalItemCategory.ARMOR ||
-        cat == CanonicalItemCategory.ACCESSORY ||
-        cat == CanonicalItemCategory.SHIELD ||
-        cat == CanonicalItemCategory.CONTAINER ||
-        backpackCapacity > 0
-}
+fun InventoryItem.isBodyEquippableItem(): Boolean =
+    categoryCapabilities().canWearOnBody || backpackCapacity > 0
 
 fun InventoryItem.isContainerItem(): Boolean =
-    resolvedCategory().canonical == CanonicalItemCategory.CONTAINER || backpackCapacity > 0
+    categoryCapabilities().isContainer || backpackCapacity > 0
 
-fun InventoryItem.isStackableItem(): Boolean {
-    val cat = resolvedCategory().canonical
-    return cat in setOf(
-        CanonicalItemCategory.AMMUNITION,
-        CanonicalItemCategory.CONSUMABLE,
-        CanonicalItemCategory.ARCANE_CONSUMABLE,
-        CanonicalItemCategory.ARCANE_COMPONENT,
-        CanonicalItemCategory.GEM,
-        CanonicalItemCategory.MATERIAL,
-        CanonicalItemCategory.ASH,
-    ) || quantity > 1
-}
+fun InventoryItem.isStackableItem(): Boolean =
+    categoryCapabilities().isStackable || quantity > 1

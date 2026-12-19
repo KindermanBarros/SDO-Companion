@@ -1,12 +1,10 @@
 package com.kinderman.sdo.presentation.character
 
-import androidx.compose.foundation.background
 import com.kinderman.sdo.ui.sdoClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -19,42 +17,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.kinderman.sdo.domain.model.AttributeValue
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.derivedDivineEffects
 import com.kinderman.sdo.domain.model.withDivineCorruption
 import com.kinderman.sdo.domain.model.withTrackedDestiny
 import com.kinderman.sdo.domain.model.ResourceValue
-import com.kinderman.sdo.domain.model.SpecialKnowledge
-import com.kinderman.sdo.domain.model.agilityLimitBreakdown
 import com.kinderman.sdo.domain.catalog.withRaceSelection
-import com.kinderman.sdo.domain.creation.CharacterCreation
-import com.kinderman.sdo.ui.Acid
-import com.kinderman.sdo.ui.AcidCyan
-import com.kinderman.sdo.ui.AcidMagenta
-import com.kinderman.sdo.ui.AuraBlue
-import com.kinderman.sdo.ui.Carbon
-import com.kinderman.sdo.ui.EnergyBlue
-import com.kinderman.sdo.ui.HudTextField
-import com.kinderman.sdo.ui.Ice
-import com.kinderman.sdo.ui.LabelFunctional
-import com.kinderman.sdo.ui.Muted
-import com.kinderman.sdo.ui.NeonCoral
 import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.SdoInsetCard
-import com.kinderman.sdo.ui.Signal
-import com.kinderman.sdo.ui.StatHeader
-import com.kinderman.sdo.ui.StatHeaderLight
-import com.kinderman.sdo.ui.TechCutDark
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
@@ -337,338 +316,4 @@ private fun TraitList(title: String, values: List<String>, enabled: Boolean, onV
         }
     }
     AddButton("Adicionar traço", enabled) { onValues(values + "") }
-}
-
-@Composable
-fun AttributeSection(
-    character: Character,
-    enabled: Boolean,
-    onChange: (Character) -> Unit,
-    modifier: Modifier = Modifier,
-    showAttributes: Boolean = true,
-    showBasicKnowledges: Boolean = true,
-) {
-    TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.outlineVariant) {
-        SectionHeader("04", "Atributos e conhecimentos")
-        if (character.isInCreation && showAttributes) Text(
-            "Distribua exatamente 10 pontos-base. O bônus de Humanos ou Sangue-Vis é aplicado depois e não consome pontos.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        character.attributes.forEachIndexed { attributeIndex, attribute ->
-            AttributeEditor(character, attribute, enabled, showAttributes, showBasicKnowledges) { updated -> onChange(character.copy(attributes = character.attributes.replace(attributeIndex, updated))) }
-            if (attributeIndex != character.attributes.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
-}
-
-@Composable
-private fun AttributeEditor(
-    character: Character,
-    attribute: AttributeValue,
-    enabled: Boolean,
-    showAttributes: Boolean,
-    showBasicKnowledges: Boolean,
-    onValue: (AttributeValue) -> Unit,
-) {
-    val creationMode = character.isInCreation
-    var expanded by rememberSaveable(attribute.acronym) { mutableStateOf(creationMode) }
-    val calculation = character.attributeCalculation(attribute.acronym)
-    val bonuses = attributeBonusLabels(calculation)
-    SdoInsetCard(contentPadding = 9.dp, verticalSpacing = 6.dp) {
-        AttributeEditorHeader(
-            attribute = attribute,
-            total = calculation.total,
-            expanded = expanded,
-            onToggle = { expanded = !expanded },
-        )
-        AttributeBonusSummary(bonuses = bonuses)
-        if (attribute.acronym.equals("AGI", true)) {
-            AgilityLimitDetails(character = character, calculation = calculation)
-        }
-        if (expanded) {
-            if (showAttributes) {
-                AttributeBaseValueField(
-                    character = character,
-                    attribute = attribute,
-                    calculation = calculation,
-                    enabled = enabled,
-                    onValue = onValue,
-                )
-            }
-            if (showBasicKnowledges) {
-                AttributeBasicKnowledgeList(
-                    character = character,
-                    attribute = attribute,
-                    enabled = enabled,
-                    onValue = onValue,
-                )
-            }
-        }
-    }
-}
-
-private fun attributeBonusLabels(calculation: com.kinderman.sdo.domain.model.CalculatedValue): List<String> = buildList {
-    if (calculation.adjustment != 0) add("Ajuste da ficha ${calculation.adjustment.signed()}")
-    addAll(
-        calculation.modifiers
-            .filter { it.value != 0 && !it.label.startsWith("LA —") }
-            .map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" },
-    )
-}
-
-@Composable
-private fun AttributeEditorHeader(
-    attribute: AttributeValue,
-    total: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().sdoClickable(onClick = onToggle),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("${attribute.acronym} // ${attribute.name.uppercase()}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-            Text("VALOR TOTAL // $total", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        }
-        Icon(
-            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            if (expanded) "Recolher atributo" else "Expandir atributo",
-        )
-    }
-}
-
-@Composable
-private fun AttributeBonusSummary(bonuses: List<String>) {
-    Text(
-        text = if (bonuses.isNotEmpty()) "BÔNUS APLICADOS: ${bonuses.joinToString(" // ")}" else "BÔNUS APLICADOS: NENHUM",
-        color = if (bonuses.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelSmall,
-    )
-}
-
-@Composable
-private fun AgilityLimitDetails(
-    character: Character,
-    calculation: com.kinderman.sdo.domain.model.CalculatedValue,
-) {
-    val limit = character.agilityLimitBreakdown()
-    val contributions = limit.contributions.joinToString(
-        prefix = if (limit.contributions.isEmpty()) "" else " // ",
-    ) { "${it.label}: ${it.value}" }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            "LA // ${limit.total ?: "SEM LIMITE"}$contributions",
-            color = if (limit.total != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-        )
-        calculation.modifiers.firstOrNull { it.label.startsWith("LA —") }?.let { penalty ->
-            Text(
-                "PENALIDADE APLICADA // ${penalty.label} ${penalty.value.signed()}",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AttributeBaseValueField(
-    character: Character,
-    attribute: AttributeValue,
-    calculation: com.kinderman.sdo.domain.model.CalculatedValue,
-    enabled: Boolean,
-    onValue: (AttributeValue) -> Unit,
-) {
-    val otherPoints = character.attributes.sumOf { if (it.acronym == attribute.acronym) 0 else it.value.coerceAtLeast(0) }
-    // A ficha limita o valor final a 5. Bônus raciais e permanentes não
-    // consomem o orçamento de criação, mas reduzem o teto selecionável da base.
-    val appliedBonus = calculation.total - attribute.value
-    val totalCapForBase = (5 - appliedBonus).coerceIn(0, 5)
-    val maximum = if (character.isInCreation) {
-        minOf(totalCapForBase, (10 - otherPoints).coerceAtLeast(0))
-    } else {
-        totalCapForBase
-    }
-    ChoiceField("Valor-base", attribute.value.coerceIn(0, maximum), (0..maximum).toList(), enabled) {
-        onValue(attribute.copy(value = it))
-    }
-}
-
-@Composable
-private fun AttributeBasicKnowledgeList(
-    character: Character,
-    attribute: AttributeValue,
-    enabled: Boolean,
-    onValue: (AttributeValue) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        attribute.skills.forEachIndexed { index, skill ->
-            AttributeBasicKnowledgeRow(
-                character = character,
-                attributeAcronym = attribute.acronym,
-                skill = skill,
-                enabled = enabled,
-                onSkillValue = { value ->
-                    onValue(attribute.copy(skills = attribute.skills.replace(index, skill.copy(value = value))))
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AttributeBasicKnowledgeRow(
-    character: Character,
-    attributeAcronym: String,
-    skill: com.kinderman.sdo.domain.model.SkillValue,
-    enabled: Boolean,
-    onSkillValue: (Int) -> Unit,
-) {
-    val skillCalculation = character.basicKnowledgeCalculation(attributeAcronym, skill.name)
-    val skillBonuses = buildList {
-        if (skillCalculation.adjustment != 0) add("Ajuste ${skillCalculation.adjustment.signed()}")
-        addAll(skillCalculation.modifiers.filter { it.value != 0 }.map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" })
-    }
-    val remaining = (CharacterCreation.KNOWLEDGE_POINTS - CharacterCreation.knowledgePointsSpent(character)).coerceAtLeast(0)
-    val maximum = if (character.isInCreation) minOf(5, skill.value + remaining) else 5
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1.35f)) {
-                Text(skill.name.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
-                Text("TOTAL ${skillCalculation.total}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
-            ChoiceField("Base", skill.value.coerceIn(0, maximum), (0..maximum).toList(), enabled, Modifier.weight(1f), onValue = onSkillValue)
-        }
-        if (skillBonuses.isNotEmpty()) {
-            Text(
-                "Bônus aplicados: ${skillBonuses.joinToString(" // ")}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-private fun Int.signed(): String = if (this >= 0) "+$this" else toString()
-
-@Composable
-internal fun SpecialKnowledgeSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
-    TechPanel {
-        SectionHeader("05", "Conhecimentos especiais")
-        KnowledgeList("Aprendidos", character.learnedKnowledges, enabled, character::acquiredKnowledgeValue) { onChange(character.copy(learnedKnowledges = it)) }
-        KnowledgeList("Arcanos", character.arcaneKnowledges, enabled, character::acquiredKnowledgeValue) { onChange(character.copy(arcaneKnowledges = it)) }
-        KnowledgeList("Técnicas de batalha", character.battleTechniques, enabled, character::acquiredKnowledgeValue) { onChange(character.copy(battleTechniques = it)) }
-    }
-}
-
-@Composable
-private fun KnowledgeList(
-    title: String,
-    values: List<SpecialKnowledge>,
-    enabled: Boolean,
-    totalValue: (String) -> Int,
-    onValues: (List<SpecialKnowledge>) -> Unit,
-) {
-    Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    values.forEachIndexed { index, knowledge ->
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                Text("REG.${(index + 1).toString().padStart(2, '0')}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                RemoveButton(enabled, "Remover conhecimento") { onValues(values.filterIndexed { itemIndex, _ -> itemIndex != index }) }
-            }
-            SheetTextField("Nome", knowledge.name, enabled = enabled, fieldKey = "knowledge/$title/${knowledge.id}/name") { onValues(values.replace(index, knowledge.copy(name = it))) }
-            TwoFields(
-                { SheetTextField("Atributo", knowledge.attribute, it, enabled = enabled, fieldKey = "knowledge/$title/${knowledge.id}/attribute") { value -> onValues(values.replace(index, knowledge.copy(attribute = value.uppercase()))) } },
-                { IntegerField("Valor", knowledge.value, enabled, it, fieldKey = "knowledge/$title/${knowledge.id}/value") { value -> onValues(values.replace(index, knowledge.copy(value = value))) } },
-            )
-            if (knowledge.name.isNotBlank() && totalValue(knowledge.name) != knowledge.value) {
-                Text("TOTAL EQUIPADO // ${totalValue(knowledge.name)}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-    AddButton("Adicionar $title", enabled) { onValues(values + SpecialKnowledge()) }
-}
-
-@Composable
-internal fun ProtectionSection(character: Character, enabled: Boolean, onChange: (Character) -> Unit) {
-    TechPanel(accent = MaterialTheme.colorScheme.secondary) {
-        SectionHeader("06", "Proteções")
-        when (character.loadCondition) {
-            com.kinderman.sdo.domain.model.LoadCondition.OVERLOADED -> Text("SOBRECARREGADO // −2 aplicado à Esquiva", color = MaterialTheme.colorScheme.error)
-            com.kinderman.sdo.domain.model.LoadCondition.IMMOBILE -> Text("IMÓVEL // não pode usar Esquiva", color = MaterialTheme.colorScheme.error)
-            else -> Unit
-        }
-        val formulas = linkedMapOf(
-            "Geral" to "10 + PG DOS EQUIPAMENTOS",
-            "Esquiva" to "PG + AGI + REFLEXOS",
-            "Postura" to "10 + CAR + LÁBIA",
-            "Mental" to "10 + INT + SANIDADE",
-            "Arcana" to "10 + POD + ARCANO",
-        )
-        formulas.forEach { (name, formula) ->
-            ProtectionEditor(
-                name = name,
-                formula = formula,
-                base = character.protectionBase(name),
-                adjustment = character.protectionAdjustments[name] ?: 0,
-                total = character.protectionTotal(name),
-                enabled = enabled,
-            ) { updatedAdjustment ->
-                onChange(
-                    character.copy(
-                        protectionAdjustments = character.protectionAdjustments + (name to updatedAdjustment),
-                    ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProtectionEditor(
-    name: String,
-    formula: String,
-    base: Int,
-    adjustment: Int,
-    total: Int,
-    enabled: Boolean,
-    onAdjustment: (Int) -> Unit,
-) {
-    var expanded by rememberSaveable(name) { mutableStateOf(false) }
-    SdoInsetCard(accent = MaterialTheme.colorScheme.secondary) {
-        Row(Modifier.fillMaxWidth().sdoClickable { expanded = !expanded }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(name.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                Text("TOTAL $total", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleLarge)
-            }
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Recolher $name" else "Expandir $name", tint = MaterialTheme.colorScheme.secondary)
-        }
-        if (expanded) {
-        Text("CÁLCULO // $formula = $base", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            SdoIconButton(
-                enabled = enabled && adjustment > -base,
-                onClick = { onAdjustment(adjustment - 1) },
-            ) {
-                Icon(Icons.Default.Remove, "Diminuir ajuste de $name", tint = MaterialTheme.colorScheme.secondary)
-            }
-            Text("AJUSTE ${adjustment.signed()}", color = MaterialTheme.colorScheme.secondary)
-            SdoIconButton(
-                enabled = enabled,
-                onClick = { onAdjustment(adjustment + 1) },
-            ) {
-                Icon(Icons.Default.Add, "Aumentar ajuste de $name", tint = MaterialTheme.colorScheme.secondary)
-            }
-        }
-        val adjustmentLabel = if (adjustment >= 0) "+$adjustment" else adjustment.toString()
-        Text(
-            "BASE $base // AJUSTE $adjustmentLabel // TOTAL $total",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.labelSmall,
-        )
-        }
-    }
 }

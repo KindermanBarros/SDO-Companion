@@ -89,14 +89,6 @@ data class ActiveItemEffect(
     val effect: ItemEffect,
 )
 
-private val TWO_HANDED_WEAPON_BASES = setOf(
-    "espada_bastarda", "guarda_dupla", "montante", "clava", "glaive", "arco_composto",
-    "besta_pesada", "fuzil_vapor", "estilhacadora", "fuzil_tesla",
-)
-
-/** Canonical hand requirement extracted from the Pesado characteristic. */
-fun InventoryItem.handsRequired(): Int = if (baseId in TWO_HANDED_WEAPON_BASES && materialId != "ossos_comuns") 2 else 1
-
 val Character.wieldedHandsUsed: Int get() = inventory.filter { it.inventoryState == InventoryState.WIELDED }
     .sumOf(InventoryItem::handsRequired)
 
@@ -292,114 +284,6 @@ fun Character.addCatalogInventoryItems(items: List<InventoryItem>): Character {
     }
 }
 
-private fun Character.canSetQuickAccess(item: InventoryItem): Boolean {
-    if (item.effectiveLoad() > 1) return false
-    val otherQuickAccessCount = inventory.count {
-        it.id != item.id && it.inventoryState == InventoryState.QUICK_ACCESS
-    }
-    return otherQuickAccessCount < 2
-}
-
-private fun Character.canWieldItem(item: InventoryItem): Boolean {
-    val otherWieldedHands = inventory
-        .filter { it.id != item.id && it.inventoryState == InventoryState.WIELDED }
-        .sumOf(InventoryItem::handsRequired)
-    return otherWieldedHands + item.handsRequired() <= 2
-}
-
-fun Character.withItemInventoryState(itemId: String, state: InventoryState): Character {
-    val item = inventory.firstOrNull { it.id == itemId } ?: return this
-    if (item.isBroken && state in EQUIPPED_OR_WIELDED) return this
-    if (state == InventoryState.QUICK_ACCESS && !canSetQuickAccess(item)) return this
-    if (state == InventoryState.BACKPACK && backpackCapacity == 0) return this
-    if (state == InventoryState.WIELDED && !canWieldItem(item)) return this
-    return copy(inventory = inventory.map { if (it.id == itemId) it.withInventoryState(state) else it })
-        .synchronizeItemPowers()
-}
-
-private fun InventoryItem.isLoadContainer(): Boolean =
-    category.equals("Recipiente de Carga", true) || backpackCapacity > 0
-
-private class InventoryStateSanitizer(private val usableContainerId: String?) {
-    private var quickSlots = 0
-    private var hands = 0
-    private val hasBackpack = usableContainerId != null
-
-    fun sanitize(item: InventoryItem): InventoryItem {
-        val state = item.inventoryState
-        val valid = isStateValid(item, state)
-        return if (valid) item.withInventoryState(state) else item.withInventoryState(InventoryState.STORED)
-    }
-
-    private fun isStateValid(item: InventoryItem, state: InventoryState): Boolean {
-        if (item.isBroken && state in EQUIPPED_OR_WIELDED) return false
-        return when (state) {
-            InventoryState.EQUIPPED -> !item.isLoadContainer() || item.id == usableContainerId
-            InventoryState.BACKPACK -> hasBackpack
-            InventoryState.QUICK_ACCESS -> item.effectiveLoad() <= 1 && quickSlots++ < 2
-            InventoryState.WIELDED -> tryReserveHands(item.handsRequired())
-            InventoryState.STORED -> true
-        }
-    }
-
-    private fun tryReserveHands(required: Int): Boolean {
-        if (hands + required > 2) return false
-        hands += required
-        return true
-    }
-}
-
-/** Repairs invalid persisted states without changing the item order or deleting valid items. */
-fun Character.withValidInventoryStates(): Character {
-    val usableContainerId = inventory
-        .filter { !it.isBroken && it.inventoryState == InventoryState.EQUIPPED && it.isLoadContainer() }
-        .maxByOrNull(InventoryItem::backpackCapacity)?.id
-    val sanitizer = InventoryStateSanitizer(usableContainerId)
-    val sanitized = inventory.map(sanitizer::sanitize)
-    val activeEquipmentIds = sanitized.asSequence()
-        .filterNot(InventoryItem::isBroken)
-        .filter { it.inventoryState in EQUIPPED_OR_WIELDED }
-        .mapTo(hashSetOf(), InventoryItem::id)
-    val sanitizedRegions = bodyRegions.map { region ->
-        region.copy(equippedItemIds = region.equippedItemIds.filter(activeEquipmentIds::contains))
-    }
-    return if (sanitized == inventory && sanitizedRegions == bodyRegions) {
-        this
-    } else {
-        copy(inventory = sanitized, bodyRegions = sanitizedRegions).synchronizeItemPowers()
-    }
-}
-
-/** Applies durability loss following the equipment rules: zero creates Scrap and
- * any further loss dealt to Scrap makes the item Broken. */
-fun Character.damageInventoryItem(itemId: String, amount: Int = 1): Character {
-    if (amount <= 0) return this
-    val current = inventory.firstOrNull { it.id == itemId } ?: return this
-    val damaged = when {
-        current.isBroken -> current
-        current.isScrap -> current.copy(
-            itemCondition = ItemCondition.BROKEN,
-            durabilityCurrent = 0,
-            state = InventoryState.STORED.storageCode,
-        )
-        else -> {
-            val durability = (current.durabilityCurrent - amount).coerceAtLeast(0)
-            current.copy(
-                durabilityCurrent = durability,
-                itemCondition = if (durability == 0) ItemCondition.SCRAP else ItemCondition.NORMAL,
-            )
-        }
-    }
-    val brokenItemIds = setOfNotNull(itemId.takeIf { damaged.isBroken })
-    return copy(
-        inventory = inventory.map { item -> if (item.id == itemId) damaged else item },
-        bodyRegions = bodyRegions.map { region ->
-            region.copy(equippedItemIds = region.equippedItemIds.filterNot(brokenItemIds::contains))
-        },
-    )
-        .synchronizeItemPowers()
-}
-
 /** Recycles a destroyed item into one narrative unit of scrap, without hidden currency. */
 fun Character.recycleBrokenItem(itemId: String): Character {
     val broken = inventory.firstOrNull { it.id == itemId && it.isBroken } ?: return this
@@ -483,6 +367,7 @@ data class BuiltItem(
         durabilityMax = durability.coerceAtLeast(1),
         itemCondition = ItemCondition.NORMAL,
         region = region,
+        targetRegions = EquipmentRegions.parseLegacyRegionText(region),
         effect = effect,
         pg = pg,
         pl = pl,
@@ -509,15 +394,3 @@ const val CURRENT_ITEM_DATA_VERSION = 8
 fun InventoryItem.initialCreationCost(): Int = heritageCost.takeIf { acquisitionSource == ItemAcquisitionSource.HERITAGE } ?: 0
 
 fun InventoryItem.participatesInInitialCreation(): Boolean = acquisitionSource == ItemAcquisitionSource.HERITAGE
-
-/** Inventory-state choices shared by the sheet and player session actions. */
-fun Character.validInventoryStates(item: InventoryItem): List<InventoryState> = buildList {
-    if (item.isWieldableItem()) add(InventoryState.WIELDED)
-    if (item.isBodyEquippableItem()) add(InventoryState.EQUIPPED)
-    val quickAccessCount = inventory.count { it.inventoryState == InventoryState.QUICK_ACCESS && it.id != item.id }
-    if (item.effectiveLoad() <= 1 && (item.inventoryState == InventoryState.QUICK_ACCESS || quickAccessCount < 2)) {
-        add(InventoryState.QUICK_ACCESS)
-    }
-    if (backpackCapacity > 0) add(InventoryState.BACKPACK)
-    add(InventoryState.STORED)
-}

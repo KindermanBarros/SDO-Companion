@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,8 +23,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.domain.model.CharacterEquipmentLoadout
 import com.kinderman.sdo.domain.model.ConditionKind
 import com.kinderman.sdo.domain.model.ConsumableStateKind
+import com.kinderman.sdo.domain.model.equipmentLoadout
 import com.kinderman.sdo.domain.model.itemRuntimeStates
 import com.kinderman.sdo.domain.model.ConditionPayload
 import com.kinderman.sdo.domain.model.Duration
@@ -53,12 +56,16 @@ internal fun SessionInventoryActions(
 ) {
     var pendingItemId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
     var pendingKind by rememberSaveable(character.id) { mutableStateOf(ConsumableStateKind.Dose.name) }
+    val loadout = remember(character.inventory, character.bodyState, character.bodyRegions) {
+        character.equipmentLoadout()
+    }
     if (character.inventory.isEmpty()) {
         Text(stringResource(R.string.session_inventory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     character.inventory.forEach { item ->
         SessionInventoryItemCard(
             character = character,
+            loadout = loadout,
             item = item,
             readOnly = readOnly,
             onInventoryStateChange = onInventoryStateChange,
@@ -68,7 +75,7 @@ internal fun SessionInventoryActions(
             },
         )
     }
-    val item = character.inventory.firstOrNull { it.id == pendingItemId }
+    val item = pendingItemId?.let(loadout.itemsById::get)
     if (item != null) {
         SessionConsumeItemDialog(
             character = character,
@@ -84,6 +91,7 @@ internal fun SessionInventoryActions(
 @Composable
 private fun SessionInventoryItemCard(
     character: Character,
+    loadout: CharacterEquipmentLoadout,
     item: com.kinderman.sdo.domain.model.InventoryItem,
     readOnly: Boolean,
     onInventoryStateChange: (Character, String, InventoryState) -> Unit,
@@ -92,7 +100,7 @@ private fun SessionInventoryItemCard(
     val runtimeStates = character.itemRuntimeStates(item)
     SdoInsetCard(contentPadding = 8.dp, verticalSpacing = 4.dp) {
         SdoCardTitle(item.name, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
-        SdoMetadataText(item.inventoryState.label, style = MaterialTheme.typography.labelSmall)
+        SdoMetadataText(loadout.placementBadge(item), style = MaterialTheme.typography.labelSmall)
         if (item.effect.isNotBlank()) {
             Text(item.effect, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }

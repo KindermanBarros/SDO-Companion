@@ -67,8 +67,8 @@ import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.SheetSyncStatus
 import com.kinderman.sdo.domain.model.UserProfile
 import com.kinderman.sdo.domain.model.UserSession
-import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
 import com.kinderman.sdo.domain.model.normalizeCampaignId
+import com.kinderman.sdo.domain.model.withCanonicalAbilityFavoriteToggled
 import com.kinderman.sdo.presentation.character.CharacterSheetScreen
 import com.kinderman.sdo.presentation.character.sheetAccessSubtitle
 import com.kinderman.sdo.ui.TelemetryTag
@@ -1044,13 +1044,8 @@ private fun SdoSessionSurface(
         onCommand = callbacks.onApplySessionCommand,
         onInventoryStateChange = callbacks.onChangeItemState,
         onToggleAbilityFavorite = { targetCharacter, abilityId ->
-            callbacks.onAutosave(
-                targetCharacter.copy(
-                    abilities = targetCharacter.allCanonicalAbilitiesSafely().map { ability ->
-                        if (ability.id == abilityId) ability.copy(favorite = !ability.favorite) else ability
-                    },
-                ),
-            )
+            val updated = targetCharacter.withCanonicalAbilityFavoriteToggled(abilityId)
+            if (updated !== targetCharacter) callbacks.onAutosave(updated)
         },
         catalog = data.catalog,
         onUpdateCharacter = callbacks.onAutosave,

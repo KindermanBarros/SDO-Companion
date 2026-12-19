@@ -77,8 +77,11 @@ object CharacterCreation {
     }
 
     private fun validateAttributesStep(step: Int, character: Character): List<CharacterCreationError> = buildList {
-        if (character.attributes.any { it.value !in 0..5 }) {
-            add(CharacterCreationError(step, CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID, "Atributos devem permanecer entre 0 e 5 durante a criação."))
+        val limits = AptitudeEditLimits(character)
+        if (character.attributes.any {
+            it.value !in 0..limits.attributeBaseMaximum(it)
+        }) {
+            add(CharacterCreationError(step, CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID, "Atributos devem permanecer entre 0 e ${limits.attributeTotalMaximum}, incluindo os bônus raciais."))
         }
         if (attributePointsSpent(character) != 10) {
             add(CharacterCreationError(step, CharacterCreationErrorCode.ATTRIBUTE_BUDGET, "Distribua exatamente 10 pontos-base entre os Atributos; bônus raciais não consomem esse orçamento."))

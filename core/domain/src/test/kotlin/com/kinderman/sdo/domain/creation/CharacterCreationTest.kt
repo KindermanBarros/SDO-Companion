@@ -1,6 +1,8 @@
 package com.kinderman.sdo.domain.creation
 
 import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.domain.model.CharacterDivineAscension
+import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.SpecialKnowledge
 import com.kinderman.sdo.domain.model.InventoryItem
 import com.kinderman.sdo.domain.model.ItemAcquisitionSource
@@ -29,14 +31,27 @@ class CharacterCreationTest {
         assertNull(CharacterCreation.stepError(2, character))
     }
 
-    @Test fun `creation rejects an attribute above five`() {
-        val character = Character(attributes = Character().attributes.map {
-            it.copy(value = when (it.acronym) { "FOR" -> 6; "VIG" -> 4; else -> 0 })
-        })
-
+    @Test fun `creation enforces permanent attribute ceilings for mortal and avatar`() {
+        val mortalOverCap = Character(
+            raceAttribute = "FOR",
+            attributes = Character().attributes.map {
+                it.copy(value = if (it.acronym == "FOR") 10 else 0)
+            },
+        )
         assertEquals(
             CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID,
-            CharacterCreation.validateStep(2, character).first { it.code == CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID }.code,
+            CharacterCreation.validateStep(2, mortalOverCap).first { it.code == CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID }.code,
+        )
+
+        val avatarOverCap = Character(
+            divineAscension = CharacterDivineAscension(tier = DivineTier.AVATAR),
+            attributes = Character().attributes.map {
+                it.copy(value = when (it.acronym) { "FOR" -> 6; "VIG" -> 4; else -> 0 })
+            },
+        )
+        assertEquals(
+            CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID,
+            CharacterCreation.validateStep(2, avatarOverCap).first { it.code == CharacterCreationErrorCode.ATTRIBUTE_VALUE_INVALID }.code,
         )
     }
 

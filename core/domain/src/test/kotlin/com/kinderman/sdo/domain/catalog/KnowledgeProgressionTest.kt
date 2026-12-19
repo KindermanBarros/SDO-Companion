@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KnowledgeProgressionTest {
-    private val knowledgeEntry = CatalogEntry("knowledge.music", CatalogKind.ACQUIRED_KNOWLEDGE, "Música", "Arte", "")
+    private val knowledgeEntry = CatalogEntry("knowledge.music", CatalogKind.ACQUIRED_KNOWLEDGE, "Música", "Arte", "", relatedAttribute = "CAR")
     private val rewardThree = CatalogEntry("power.rhythm", CatalogKind.POWER, "Ritmo", "", "", sourceKnowledge = "Música")
     private val rewardFive = CatalogEntry("power.harmony", CatalogKind.POWER, "Harmonia", "", "", sourceKnowledge = "Música")
 
@@ -48,8 +48,8 @@ class KnowledgeProgressionTest {
     }
 
     @Test fun milestoneKindsAreRestrictedByKnowledgeCategory() {
-        val acquired = SpecialKnowledge(id = "acquired", name = "Música", catalogEntryId = knowledgeEntry.id)
-        val arcaneEntry = CatalogEntry("knowledge.arcane", CatalogKind.ARCANE_KNOWLEDGE, "Música", "Arcano", "")
+        val acquired = SpecialKnowledge(id = "acquired", name = "Música", catalogEntryId = knowledgeEntry.id, attribute = "CAR")
+        val arcaneEntry = CatalogEntry("knowledge.arcane", CatalogKind.ARCANE_KNOWLEDGE, "Música", "Arcano", "", relatedAttribute = "CAR")
         val magic = CatalogEntry("magic.music", CatalogKind.MAGIC, "Canção", "", "", sourceKnowledge = "Música")
         val rune = CatalogEntry("rune.music", CatalogKind.RUNE, "Marca", "", "", sourceKnowledge = "Música")
         val catalog = listOf(knowledgeEntry, arcaneEntry, rewardThree, magic, rune)
