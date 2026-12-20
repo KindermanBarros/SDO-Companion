@@ -15,7 +15,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 
 | ID | Item | Requirements | Status |
 |---|---|---|---|
-| Owner production incident (2026-12-20) | Protect player sheet downloads on empty devices | [Synchronization](requirements/synchronization.md), [Memory](../MEMORY.md) | InDevReview, production repair and all 9 active sheets verified in JVM replay |
+| Owner production incident (2026-12-20) | Protect player sheet downloads on empty devices | [Synchronization](requirements/synchronization.md), [Memory](../MEMORY.md) | InDevReview, shipped in v0.63.1 after production repair and JVM replay of all 9 active sheets |
 | Owner equipment & body unification (2026-12-18) | Unify Inventory and Body equipment engine, differentiate left/right/2H hands and back-slung shields, add `(i)` guides, and decompose modal into unified custom item creator/editor | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner knowledge reward follow-up (2026-12-18) | Match milestone rewards to the governing attribute and require an attribute before increasing knowledge levels | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview |
 | Owner Aptitudes bug report (2026-12-18) | Correct divine attribute ceilings, milestone reward crashes and compact phone layouts using shared info controls | [Character sheets](requirements/character-sheets.md), [Memory](../MEMORY.md) | InDevReview; build/static checks passed, runtime acceptance pending |
