@@ -18,7 +18,7 @@ Active architecture (`protocolVersion = 2`, `schemaVersion = 2`) running 100% on
 
 Deployment and migration procedures: [Firebase deploy](../../firebase-deploy.md).
 
-Opening a sheet observes its operation receipts for the lifetime of the sheet screen. Opening or closing an untouched sheet performs no edit. When edits and pulls overlap, newer revisions take precedence over delayed acknowledgements. For inventory edits, packed metadata keeps existing properties until a granular field overrides them.
+Opening a sheet observes its operation receipts for the lifetime of the sheet screen. Opening or closing an untouched sheet performs no edit. When edits and pulls overlap, newer revisions take precedence over delayed acknowledgements. Inventory, ability, power and mystic edits preserve packed metadata until individual fields override it. A failed sheet download is reported after other downloads finish.
 
 Closing a sheet after losing connectivity still attempts to store edits that were already accepted. If the local write fails, the draft remains available for a retry in the current session. Manual synchronization waits for replacement drafts that arrive during the local write and checks for pending drafts again before sending sheet changes.
 

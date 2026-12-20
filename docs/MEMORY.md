@@ -2,6 +2,13 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (InDevReview)
+
+- 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. Initial diagnosis was read-only.
+- 2026-12-20 10:51 America/La_Paz. Owner authorized production repair. Atomic Firestore commit at 10:50 restored 8 ability and 13 power properties from receipt history, with update-time preconditions and a new operation receipt. Readback verified both revision-19 maps and unchanged effect documents. Fresh production data passed the temporary empty-store JVM sync test (1 passed, no uploads). Removed temporary data and test. Player device verification pending.
+- 2026-12-20 10:56 America/La_Paz. Owner requested production-wide audit and recovery. Checked 17 roots, excluding 8 deleted sheets. Compared packed properties across 388 active item records against operation history, accounting for separate action/link fields and null defaults. No further losses found or writes needed. Temporary :core:data:testDebugUnitTest fresh-store replay passed for 9/9 active sheets with repeat sync and zero uploads. One sheet changed during inspection and passed again on fresh data. JVM harness used substituted owner IDs, without live client authentication or device UI. Removed temporary fixtures and tests.
+- SparkIntentTransactionExecutor preserves packed metadata across edits. SparkRemotePullCoordinator surfaces failed downloads after processing accessible sheets and revocations. RED reproduced dropped fields and silent failure. GREEN with :core:data:testDebugUnitTest (125 tests, zero skipped), :core:data:detekt and :app:compileProdDebugKotlin (exit 0). Device acceptance and release pending.
+
 ## Active & Recent Deliveries (`InDevReview`)
 
 ### Unified equipment system for Inventory, Body, hands and custom items (`InDevReview`)
