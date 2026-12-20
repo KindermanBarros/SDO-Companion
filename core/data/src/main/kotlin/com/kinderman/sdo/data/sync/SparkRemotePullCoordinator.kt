@@ -30,15 +30,19 @@ internal class SparkRemotePullCoordinator(
 
         // Bounded cloud reads: a sheet is only re-downloaded in full when it is new locally or its
         // head (root revision / latest receipt) moved; unchanged sheets cost two small reads.
-        coroutineScope {
+        val downloads = coroutineScope {
             accessibleIds.map { sheetId ->
-                async { runCatching { refreshDiscoveredSheet(uid, sheetId) } }
+                async {
+                    runCatching { refreshDiscoveredSheet(uid, sheetId) }
+                        .onFailure { if (it is CancellationException) throw it }
+                }
             }.awaitAll()
         }
 
         // Remove clean sheets that are no longer accessible (e.g. unlinked by player).
         if (!state.isAccountCurrent(uid)) return emptyList()
         pruneInaccessibleCleanSheets(uid, accessibleIds)
+        downloads.forEach { it.getOrThrow() }
         return emptyList()
     }
 

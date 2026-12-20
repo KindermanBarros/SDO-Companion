@@ -2,6 +2,11 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (InDevReview)
+
+- 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. No production writes. Live repair requires owner authorization.
+- SparkIntentTransactionExecutor preserves packed metadata across edits. SparkRemotePullCoordinator surfaces failed downloads after processing accessible sheets and revocations. RED reproduced dropped fields and silent failure. GREEN with :core:data:testDebugUnitTest (125 tests, zero skipped), :core:data:detekt and :app:compileProdDebugKotlin (exit 0). Device acceptance and release pending.
+
 ## Active & Recent Deliveries (`InDevReview`)
 
 ### Unified equipment system for Inventory, Body, hands and custom items (`InDevReview`)

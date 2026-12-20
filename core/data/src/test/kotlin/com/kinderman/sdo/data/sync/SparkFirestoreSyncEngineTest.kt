@@ -448,7 +448,10 @@ class SparkFirestoreSyncEngineTest {
             return result
         }
 
+        var failedDownloadId: String? = null
+
         override suspend fun fetchSheetDocuments(sheetId: String): SparkSheetDocuments? {
+            check(sheetId != failedDownloadId) { "Download failed" }
             documentFetchCount++
             val root = roots[sheetId] ?: return null
             val sheetFields = fields.filterKeys { it.first == sheetId }.mapKeys { it.key.second }
@@ -1431,6 +1434,50 @@ class SparkFirestoreSyncEngineTest {
         val tinyThumb = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/"
         engine.save(user, char.copy(photoUri = tinyThumb, editingBase = char))
         assertEquals(tinyThumb, remote.mediaAvatars["sheet-1"]?.get("dataUri"))
+    }
+
+    @Test
+    fun metadataEditsPreservePackedFieldsForFreshDownloads() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val sheet = baseSheet()
+        remote.seedFromCharacter(sheet.toRecord())
+        engine.sync(session(sheet.ownerId))
+        val ids = listOf("abil_skill", "pow_skill", "mys_spell", "inv_item")
+        val targets = ids.map { id ->
+            remote.itemFields[Triple(sheet.id, id, "meta")] = mapOf(
+                "revision" to 1L, "value" to mapOf("name" to "Skill", "cost" to 2, "revision" to 1),
+            )
+            SparkTargetSpec(
+                kind = TargetKind.ITEM_FIELD, itemId = id, key = "meta", op = TargetOp.SET,
+                expectedRevision = 1, nextRevision = 2, valueJson = """{"revision":2}""",
+            )
+        }
+        store.upsertIntent(edit("update-meta", "meta", "", targets = targets).toRecord())
+        engine.drain(sheet.ownerId)
+        ids.forEach { id ->
+            val meta = SparkWireCodec.asMap(remote.itemFields[Triple(sheet.id, id, "meta")]?.get("value"))
+            assertEquals(id, 2, (meta["revision"] as Number).toInt())
+            assertEquals(id, "Skill", meta["name"])
+            assertEquals(id, 2, meta["cost"])
+        }
+    }
+
+    @Test
+    fun emptyDeviceReportsFailedDownloadAndRestoresSheetOnRetry() = runBlocking {
+        val (engine, store, remote) = newHarness()
+        val user = session("player-1")
+        val sheet = baseSheet()
+        remote.seedFromCharacter(sheet.toRecord(), sheetRev = 1L)
+        remote.seedFromCharacter(sheet.copy(id = "other").toRecord(), sheetRev = 1L)
+        remote.failedDownloadId = sheet.id
+
+        val failure = runCatching { engine.sync(user) }.exceptionOrNull()
+        assertEquals("Download failed", failure?.message)
+        assertEquals(sheet.name, store.getCharacter("other")?.name)
+        remote.failedDownloadId = null
+        engine.sync(user)
+        assertEquals(sheet.name, store.getCharacter(sheet.id)?.name)
+        assertEquals(0, remote.transactionCount)
     }
 
     @Test

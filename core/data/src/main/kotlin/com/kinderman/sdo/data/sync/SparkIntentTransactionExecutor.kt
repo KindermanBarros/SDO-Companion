@@ -375,8 +375,8 @@ internal class SparkIntentTransactionExecutor(
             return null
         }
         val nextRev = remoteRev + 1L
-        // Inventory creation packs properties into meta until granular fields are written.
-        val desiredValue = if (target.key == "meta" && target.itemId.startsWith("inv_")) {
+        // Creation packs fields into meta. Later edits send only the metadata portion.
+        val desiredValue = if (target.key == "meta") {
             SparkWireCodec.asMap(remoteDoc?.get("value")) + SparkWireCodec.asMap(desiredPlain)
         } else {
             desiredPlain
