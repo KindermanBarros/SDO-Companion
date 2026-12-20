@@ -4,7 +4,8 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 
 ## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (InDevReview)
 
-- 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. No production writes. Live repair requires owner authorization.
+- 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. Initial diagnosis was read-only.
+- 2026-12-20 10:51 America/La_Paz. Owner authorized production repair. Atomic Firestore commit at 10:50 restored 8 ability and 13 power properties from receipt history, with update-time preconditions and a new operation receipt. Readback verified both revision-19 maps and unchanged effect documents. Fresh production data passed the temporary empty-store JVM sync test (1 passed, no uploads). Removed temporary data and test. Player device verification pending.
 - SparkIntentTransactionExecutor preserves packed metadata across edits. SparkRemotePullCoordinator surfaces failed downloads after processing accessible sheets and revocations. RED reproduced dropped fields and silent failure. GREEN with :core:data:testDebugUnitTest (125 tests, zero skipped), :core:data:detekt and :app:compileProdDebugKotlin (exit 0). Device acceptance and release pending.
 
 ## Active & Recent Deliveries (`InDevReview`)
