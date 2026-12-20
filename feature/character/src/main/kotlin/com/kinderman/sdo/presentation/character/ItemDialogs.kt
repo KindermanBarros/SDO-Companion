@@ -33,8 +33,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kinderman.sdo.domain.catalog.EquipmentGlossary
 import com.kinderman.sdo.domain.catalog.GlossaryEntry
+import com.kinderman.sdo.domain.model.BodyRegionSlot
+import com.kinderman.sdo.domain.model.CharacterEquipmentLoadout
+import com.kinderman.sdo.domain.model.EquipmentRegions
+import com.kinderman.sdo.domain.model.ExclusiveRegionSlot
 import com.kinderman.sdo.domain.model.InventoryItem
+import com.kinderman.sdo.domain.model.exclusiveRegionSlot
+import com.kinderman.sdo.domain.model.handsRequired
+import com.kinderman.sdo.domain.model.isBroken
+import com.kinderman.sdo.domain.model.isShieldItem
+import com.kinderman.sdo.domain.model.isWieldableItem
 import com.kinderman.sdo.domain.model.matchesRegion
+import com.kinderman.sdo.domain.model.matchesRegionSlot
+import com.kinderman.sdo.domain.model.resolvedTargetRegions
 import com.kinderman.sdo.ui.HudTextField
 import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoInsetCard
@@ -202,28 +213,28 @@ private fun GlossaryEntryCard(
 
 @Composable
 internal fun EquipmentPickerDialog(
-    regionName: String,
+    regionSlot: BodyRegionSlot,
     inventory: List<InventoryItem>,
     selectedIds: Set<String>,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
     var selected by remember(selectedIds) { mutableStateOf(selectedIds) }
-    val orderedInventory = remember(inventory, regionName) {
-        inventory.filter { it.matchesEquipmentRegion(regionName) }
+    val orderedInventory = remember(inventory, regionSlot) {
+        inventory.filter { !it.isBroken && it.matchesRegionSlot(regionSlot) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("EQUIPAR // ${regionName.uppercase()}") },
+        title = { Text("VESTIR // ${regionSlot.label.uppercase()}") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 if (orderedInventory.isEmpty()) {
-                    Text("Nenhum item equipável nesta região.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Nenhum item vestível compatível com ${regionSlot.label}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 orderedInventory.forEach { item ->
                     EquipmentPickerRow(
                         item = item,
-                        regionName = regionName,
+                        regionSlot = regionSlot,
                         checked = item.id in selected,
                         onToggle = { selected = toggleEquipment(selected, item, inventory) },
                         onCheckChange = { value ->
@@ -241,24 +252,24 @@ internal fun EquipmentPickerDialog(
 @Composable
 private fun EquipmentPickerRow(
     item: InventoryItem,
-    regionName: String,
+    regionSlot: BodyRegionSlot,
     checked: Boolean,
     onToggle: () -> Unit,
     onCheckChange: (Boolean) -> Unit,
 ) {
-    val compatible = item.matchesRegion(regionName)
-    val regionSuffix = item.region.takeIf(String::isNotBlank)?.let { " // $it" }.orEmpty()
-    val compatibleSuffix = if (compatible) " // COMPATÍVEL" else ""
+    val regionsLabel = EquipmentRegions.formatSlots(item.resolvedTargetRegions())
+    val backNote = if (item.isShieldItem() && regionSlot == EquipmentRegions.BACK_SLOT) " // NAS COSTAS (PG INATIVA)" else ""
+    val regionSuffix = regionsLabel.takeIf(String::isNotBlank)?.let { " // $it" }.orEmpty()
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().sdoClickable(enabled = compatible, onClick = onToggle).padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().sdoClickable(onClick = onToggle).padding(vertical = 6.dp),
         ) {
-            Checkbox(checked, enabled = compatible, onCheckedChange = onCheckChange)
+            Checkbox(checked, onCheckedChange = onCheckChange)
             Column(Modifier.padding(top = 8.dp)) {
                 Text(item.name.ifBlank { "Item sem nome" }, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    "PG ${item.pg} // PL ${item.pl}$regionSuffix$compatibleSuffix",
-                    color = if (compatible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    "PG ${item.pg} // PL ${item.pl}$regionSuffix$backNote",
+                    color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -267,23 +278,79 @@ private fun EquipmentPickerRow(
     }
 }
 
-internal fun InventoryItem.matchesEquipmentRegion(bodyRegionName: String): Boolean {
-    return matchesRegion(bodyRegionName)
+/** Picker invoked from HandLeft / HandRight on the Body tab to wield or release weapons and shields. */
+@Composable
+internal fun HandWieldPickerDialog(
+    handSlot: BodyRegionSlot,
+    inventory: List<InventoryItem>,
+    loadout: CharacterEquipmentLoadout,
+    onDismiss: () -> Unit,
+    onSelectItem: (InventoryItem) -> Unit,
+    onClearHand: () -> Unit,
+) {
+    val wieldable = remember(inventory) {
+        inventory.filter { !it.isBroken && it.isWieldableItem() }
+    }
+    val currentHeld = loadout.wieldedIn(handSlot)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("EMPUNHAR // ${handSlot.label.uppercase()}") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (wieldable.isEmpty()) {
+                    Text("Nenhuma arma ou escudo disponível no inventário.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                wieldable.forEach { item ->
+                    HandWieldOptionCard(
+                        item = item,
+                        isCurrent = currentHeld?.id == item.id,
+                        onSelect = { onSelectItem(item) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (currentHeld != null) {
+                SdoTextButton(onClick = onClearHand) { Text("LIBERAR MÃO") }
+            }
+        },
+        dismissButton = { SdoTextButton(onClick = onDismiss) { Text("FECHAR") } },
+    )
 }
+
+@Composable
+private fun HandWieldOptionCard(
+    item: InventoryItem,
+    isCurrent: Boolean,
+    onSelect: () -> Unit,
+) {
+    SdoInsetCard(
+        modifier = Modifier.fillMaxWidth().sdoClickable(onClick = onSelect),
+        contentPadding = 10.dp,
+        verticalSpacing = 2.dp,
+    ) {
+        Text(item.name.ifBlank { "Item sem nome" }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+        val subtitle = listOfNotNull(
+            "${item.handsRequired()} MÃO(S)",
+            "PG +${item.pg}".takeIf { item.isShieldItem() },
+            "ATUAL".takeIf { isCurrent },
+        ).joinToString(" // ")
+        SdoMetadataText(subtitle, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+internal fun InventoryItem.matchesEquipmentRegion(bodyRegionName: String): Boolean =
+    matchesRegion(bodyRegionName)
 
 private fun toggleEquipment(selected: Set<String>, item: InventoryItem, inventory: List<InventoryItem>): Set<String> {
     if (item.id in selected) return selected - item.id
-    if (!item.usesExclusiveRegionSlot()) return selected + item.id
-    val conflictingIds = inventory.filter { it.exclusiveSlot() == item.exclusiveSlot() }.mapTo(hashSetOf()) { it.id }
+    val slot = item.exclusiveRegionSlot()
+    if (slot == ExclusiveRegionSlot.NONE) return selected + item.id
+    val conflictingIds = inventory.filter { it.exclusiveRegionSlot() == slot }.mapTo(hashSetOf()) { it.id }
     return (selected - conflictingIds) + item.id
-}
-
-private fun InventoryItem.usesExclusiveRegionSlot(): Boolean = exclusiveSlot().isNotBlank()
-
-private fun InventoryItem.exclusiveSlot(): String = when {
-    category.equals("Armadura", true) -> "armadura"
-    category.equals("Acessório", true) -> "acessório"
-    else -> ""
 }
 
 @PreviewLightDark

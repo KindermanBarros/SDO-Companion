@@ -34,10 +34,12 @@ import com.kinderman.sdo.domain.model.Source
 import com.kinderman.sdo.domain.model.SourceKind
 import com.kinderman.sdo.domain.model.SpendableResource
 import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
+import com.kinderman.sdo.domain.model.allowsMechanicalEditing
 import com.kinderman.sdo.domain.model.derivedDivineEffects
 import com.kinderman.sdo.domain.model.toCanonicalAbility
 import com.kinderman.sdo.domain.model.withAddedAsh
 import com.kinderman.sdo.domain.model.withRemovedCanonicalAbility
+import com.kinderman.sdo.domain.model.withUpdatedCanonicalAbility
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
@@ -162,15 +164,9 @@ private fun AbilityEditor(
     val published = ability.definition != null
     var expanded by rememberSaveable(ability.id) { mutableStateOf(false) }
     val isRacial = ability.source?.kind == SourceKind.Race
-    val mechanicsEditable = enabled && !published && !isRacial
+    val mechanicsEditable = enabled && ability.allowsMechanicalEditing
     var nameDraft by rememberSaveable(ability.id, ability.name) { mutableStateOf(ability.name) }
-    fun update(value: Ability) = onChange(
-        character.copy(
-            abilities = character.allCanonicalAbilitiesSafely().map {
-                if (it.id == ability.id) value.copy(revision = ability.revision + 1) else it
-            },
-        ),
-    )
+    fun update(value: Ability) = onChange(character.withUpdatedCanonicalAbility(value))
 
     SdoInsetCard(contentPadding = 12.dp) {
         AbilityCardHeader(

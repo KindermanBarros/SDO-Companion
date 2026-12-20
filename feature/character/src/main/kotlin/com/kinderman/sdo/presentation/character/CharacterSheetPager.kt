@@ -555,7 +555,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.corePageItems(
         )
         SheetPage.APTITUDES -> {
             item("attributes") { com.kinderman.sdo.ui.CollapsibleSection("Atributos e conhecimentos", index = "04") { AttributeSection(character, editable, onChange) } }
-            item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { PhaseOneKnowledgeSection(character, catalog, editable, onChange) } }
+            item("knowledge") { com.kinderman.sdo.ui.CollapsibleSection("Conhecimentos especiais", index = "05") { SpecialKnowledgeSection(character, catalog, editable, onChange) } }
             item("protection") { com.kinderman.sdo.ui.CollapsibleSection("Proteções", index = "06") { ProtectionSection(character, editable, onChange) } }
         }
         SheetPage.PATH -> item("path") {
@@ -623,7 +623,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.worldPageItems(
 ) {
     when (page) {
         SheetPage.INVENTORY -> item("inventory") {
-            com.kinderman.sdo.ui.CollapsibleSection("Inventário", index = "10") {
+            com.kinderman.sdo.ui.CollapsibleSection(
+                title = "Inventário",
+                index = "10",
+                headerTrailing = {
+                    com.kinderman.sdo.ui.SdoInfoButton(
+                        title = EquipmentInfoGuide.INVENTORY_INFO_TITLE,
+                        summary = EquipmentInfoGuide.INVENTORY_INFO_SUMMARY,
+                        items = EquipmentInfoGuide.inventoryItems,
+                    )
+                },
+            ) {
                 PhaseOneInventoryWithBonusSection(character, catalog.filter { it.kind == CatalogKind.ITEM || it.kind == CatalogKind.ASH }, editable, onChange)
             }
         }

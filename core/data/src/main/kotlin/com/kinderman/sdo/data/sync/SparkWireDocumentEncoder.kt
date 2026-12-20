@@ -274,6 +274,10 @@ private fun buildInventoryMetaMap(item: InventoryItem, plain: Map<String, Any?>)
     "purchasePrice" to item.purchasePrice,
     "acquiredAt" to item.acquiredAt,
     "canonical" to item.canonical,
+    "targetRegions" to plain["targetRegions"],
+    "wieldedHands" to plain["wieldedHands"],
+    "handsRequiredOverride" to item.handsRequiredOverride,
+    "range" to item.range,
     "dataVersion" to item.dataVersion,
 )
 

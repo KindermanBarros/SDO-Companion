@@ -23,6 +23,7 @@ import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.SparkTargetSpec
 import com.kinderman.sdo.domain.model.TargetKind
+import com.kinderman.sdo.domain.model.preservePersonalNoteOrder
 import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.applyPendingIntentsOnConfirmed
 import com.kinderman.sdo.domain.model.buildConflictResolutionIntent
@@ -619,7 +620,7 @@ internal fun mergeRemoteSnapshotMonotonically(
     val mergedItems = mergeItemsMonotonically(existing, snapshot, existingDocs, snapDocs)
     val mergedTombstones = applyMonotonicTombstones(existing, snapshot, mergedItems)
 
-    val mergedDomain = SparkWireCodec.fromSparkDocuments(
+    val rawMerged = SparkWireCodec.fromSparkDocuments(
         SparkSheetDocuments(
             root = mergedRoot,
             fields = mergedFields,
@@ -628,6 +629,12 @@ internal fun mergeRemoteSnapshotMonotonically(
             localPhotoUri = snapshot.localPhotoUri,
         ),
     ).copy(id = snapshot.sheetId, dirty = false).toDomain()
+    val mergedDomain = rawMerged.copy(
+        personalNotes = preservePersonalNoteOrder(
+            decoded = rawMerged.personalNotes,
+            localOrder = existing.confirmedCharacter.personalNotes,
+        ),
+    )
     val mergedRevs = realKeys.associateWithTo(LinkedHashMap()) { key ->
         maxOf(existing.fieldRevisions[key] ?: 0L, snapshot.fieldRevisions[key] ?: 0L)
     }

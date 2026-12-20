@@ -10,6 +10,7 @@ import com.kinderman.sdo.domain.model.KnowledgeMilestoneRewardType
 import com.kinderman.sdo.domain.model.PowerSourceType
 import com.kinderman.sdo.domain.model.withAddedAbility
 import com.kinderman.sdo.domain.model.withAddedPower
+import com.kinderman.sdo.domain.model.normalizeAbilityName
 
 data class InitialKnowledgeAllocation(
     val selections: List<SpecialKnowledge>,
@@ -23,10 +24,21 @@ data class InitialKnowledgeAllocation(
     }
 }
 
+fun Character.hasKnowledgeAttribute(knowledge: SpecialKnowledge): Boolean =
+    knowledge.attribute.isNotBlank() && attributes.any {
+        it.acronym.equals(knowledge.attribute.trim(), ignoreCase = true)
+    }
+
+fun Character.maximumKnowledgeLevel(knowledge: SpecialKnowledge): Int =
+    if (hasKnowledgeAttribute(knowledge)) {
+        minOf(5, permanentAttributeValue(knowledge.attribute.trim())).coerceAtLeast(0)
+    } else {
+        0
+    }
+
 fun Character.withKnowledgeLevel(knowledgeId: String, requestedLevel: Int, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId } ?: return this
-    val attributeLimit = permanentAttributeValue(current.attribute)
-    val level = requestedLevel.coerceIn(0, minOf(5, attributeLimit))
+    val level = allowedKnowledgeLevel(current, requestedLevel)
     val reached = current.reachedMilestones(level)
     val updatedKnowledge = current.copy(value = level, milestoneLevels = reached.sorted())
     val updated = replaceKnowledge(updatedKnowledge)
@@ -84,7 +96,7 @@ private fun runicSourceLevelForMilestone(milestone: Int): Int = when (milestone)
 fun Character.requestKnowledgeLevel(knowledgeId: String, requestedLevel: Int, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId } ?: return this
     require(current.pendingMilestoneLevels.isEmpty()) { "Resolva a recompensa pendente antes de alterar novamente o nível." }
-    val target = requestedLevel.coerceIn(0, 5)
+    val target = allowedKnowledgeLevel(current, requestedLevel)
     val pending = listOf(3, 5).filter { it > current.value && it <= target && current.milestoneRewards.none { reward -> reward.level == it } }
     if (pending.isEmpty()) return withKnowledgeLevel(knowledgeId, target, catalog)
     return replaceKnowledge(current.copy(pendingMilestoneLevels = pending, pendingTargetLevel = target))
@@ -98,8 +110,8 @@ fun Character.cancelKnowledgeLevelRequest(knowledgeId: String): Character {
 fun Character.resolveKnowledgeMilestone(knowledgeId: String, rewardEntry: CatalogEntry, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId }
         ?: error("Conhecimento do marco não encontrado.")
-    val milestone = current.pendingMilestoneLevels.firstOrNull() ?: error("Não existe marco pendente.")
-    require(rewardEntry in eligibleMilestoneRewards(current, catalog)) { "A recompensa não é permitida para este Conhecimento." }
+    val milestone = pendingKnowledgeMilestone(current)
+    require(rewardEntry in this.eligibleMilestoneRewards(current, catalog)) { "A recompensa não é permitida para este Conhecimento." }
     var result = this
     val record = when (rewardEntry.kind) {
         CatalogKind.POWER -> {
@@ -146,7 +158,7 @@ fun Character.resolveKnowledgeMilestone(knowledgeId: String, rewardEntry: Catalo
 fun Character.resolveKnowledgeSpecialization(knowledgeId: String, name: String, catalog: List<CatalogEntry>): Character {
     val current = allSpecialKnowledges().firstOrNull { it.id == knowledgeId }
         ?: error("Conhecimento do marco não encontrado.")
-    val milestone = current.pendingMilestoneLevels.firstOrNull() ?: error("Não existe marco pendente.")
+    val milestone = pendingKnowledgeMilestone(current)
     require(name.isNotBlank()) { "Informe o nome da especialização." }
     val kind = knowledgeKind(current, catalog)
     require(kind in setOf(CatalogKind.ACQUIRED_KNOWLEDGE, CatalogKind.ARCANE_KNOWLEDGE, CatalogKind.BATTLE_TECHNIQUE))
@@ -175,17 +187,63 @@ fun Character.resolveKnowledgeSpecialization(knowledgeId: String, name: String, 
     return if (remaining.isEmpty()) result.withKnowledgeLevel(knowledgeId, target, catalog) else result
 }
 
-fun eligibleMilestoneRewards(knowledge: SpecialKnowledge, catalog: List<CatalogEntry>): List<CatalogEntry> {
-    val canonicalName = catalog.firstOrNull { it.id == knowledge.catalogEntryId }?.name ?: knowledge.name
-    val allowedKinds = when (catalogKnowledgeKind(knowledge, catalog)) {
+/** Uses collection membership for manual and older entries without a catalog category. */
+fun Character.eligibleMilestoneRewards(knowledge: SpecialKnowledge, catalog: List<CatalogEntry>): List<CatalogEntry> =
+    if (hasKnowledgeAttribute(knowledge)) {
+        eligibleMilestoneRewards(knowledge, catalog, knowledgeKind(knowledge, catalog))
+    } else {
+        emptyList()
+    }
+
+fun eligibleMilestoneRewards(knowledge: SpecialKnowledge, catalog: List<CatalogEntry>): List<CatalogEntry> =
+    eligibleMilestoneRewards(knowledge, catalog, catalogKnowledgeKind(knowledge, catalog))
+
+private fun eligibleMilestoneRewards(
+    knowledge: SpecialKnowledge,
+    catalog: List<CatalogEntry>,
+    kind: CatalogKind?,
+): List<CatalogEntry> {
+    if (knowledge.attribute.isBlank()) return emptyList()
+    val allowedKinds = when (kind) {
         CatalogKind.ACQUIRED_KNOWLEDGE, CatalogKind.BATTLE_TECHNIQUE -> setOf(CatalogKind.POWER)
         CatalogKind.ARCANE_KNOWLEDGE -> setOf(CatalogKind.POWER, CatalogKind.MAGIC, CatalogKind.RUNE)
         else -> emptySet()
     }
-    return catalog.filter {
-        (it.kind in allowedKinds && it.sourceKnowledge.equals(canonicalName, true)) ||
-            (it.kind == catalogKnowledgeKind(knowledge, catalog) && it.group.contains("especializa", true))
+    val knowledgeAttributes = catalog
+        .filter { it.kind in knowledgeCatalogKinds }
+        .associate { normalizeAbilityName(it.name) to it.relatedAttribute }
+    val knowledgeName = normalizeAbilityName(knowledge.name)
+    return catalog.filter { entry ->
+        val attribute = entry.relatedAttribute.ifBlank {
+            val sourceName = normalizeAbilityName(entry.sourceKnowledge)
+            knowledgeAttributes[sourceName].orEmpty().ifBlank {
+                knowledge.attribute.takeIf { sourceName.isNotBlank() && sourceName == knowledgeName }.orEmpty()
+            }
+        }
+        attribute.trim().equals(knowledge.attribute.trim(), ignoreCase = true) &&
+            (entry.kind in allowedKinds ||
+                (entry.kind == kind && entry.group.contains("especializa", true)))
     }.distinctBy(CatalogEntry::id)
+}
+
+private val knowledgeCatalogKinds = setOf(
+    CatalogKind.ACQUIRED_KNOWLEDGE, CatalogKind.ARCANE_KNOWLEDGE, CatalogKind.BATTLE_TECHNIQUE,
+)
+
+private fun Character.allowedKnowledgeLevel(knowledge: SpecialKnowledge, requestedLevel: Int): Int {
+    require(requestedLevel <= knowledge.value || hasKnowledgeAttribute(knowledge)) {
+        "Defina o Atributo principal antes de aumentar o nível do Conhecimento."
+    }
+    return requestedLevel.coerceIn(0, maximumKnowledgeLevel(knowledge))
+}
+
+private fun Character.pendingKnowledgeMilestone(knowledge: SpecialKnowledge): Int {
+    val milestone = knowledge.pendingMilestoneLevels.firstOrNull() ?: error("Não existe marco pendente.")
+    require(hasKnowledgeAttribute(knowledge)) { "Defina o Atributo principal do Conhecimento." }
+    require(milestone <= maximumKnowledgeLevel(knowledge)) {
+        "O Atributo principal não permite alcançar o nível desta recompensa."
+    }
+    return milestone
 }
 
 private fun catalogKnowledgeKind(knowledge: SpecialKnowledge, catalog: List<CatalogEntry>): CatalogKind? =

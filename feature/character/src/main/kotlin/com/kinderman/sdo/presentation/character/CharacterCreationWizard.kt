@@ -113,10 +113,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.creationStepItems(
     when (step) {
         1 -> item { IdentitySection(character, catalog, enabled, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) }
         2 -> item { AttributeSection(character, enabled, onChange, showBasicKnowledges = false) }
-        3 -> item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, selectionLimit = 5, lockLevels = true) }
+        3 -> item { SpecialKnowledgeSection(character, catalog, enabled, onChange, selectionLimit = 5, lockLevels = true) }
         4 -> {
             item { AttributeSection(character, enabled, onChange, showAttributes = false) }
-            item { PhaseOneKnowledgeSection(character, catalog, enabled, onChange, allowEntryChanges = false) }
+            item { SpecialKnowledgeSection(character, catalog, enabled, onChange, allowEntryChanges = false) }
         }
         5 -> item { PhaseOnePathSection(character, catalog.filter { it.kind == CatalogKind.PATH }, enabled, onChange) }
         6 -> item { CreationPowersStep(character, catalog, enabled, onChange) }

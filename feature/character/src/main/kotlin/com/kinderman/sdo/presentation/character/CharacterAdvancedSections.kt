@@ -67,7 +67,17 @@ import com.kinderman.sdo.domain.model.AbilityTimeUnit
 import com.kinderman.sdo.domain.model.AshPurity
 import com.kinderman.sdo.domain.model.AshSource
 import com.kinderman.sdo.domain.model.BodyIntegrity
+import com.kinderman.sdo.domain.model.BodyRegionSlot
 import com.kinderman.sdo.domain.model.BodyRegionState
+import com.kinderman.sdo.domain.model.CharacterEquipmentLoadout
+import com.kinderman.sdo.domain.model.EquipmentRegions
+import com.kinderman.sdo.domain.model.WieldHandSelection
+import com.kinderman.sdo.domain.model.equipmentLoadout
+import com.kinderman.sdo.domain.model.handsRequired
+import com.kinderman.sdo.domain.model.isShieldItem
+import com.kinderman.sdo.domain.model.wieldInventoryItem
+import com.kinderman.sdo.domain.model.withItemInventoryState
+import com.kinderman.sdo.ui.SdoSectionHeaderWithInfo
 import com.kinderman.sdo.domain.model.InjuryEvent
 import com.kinderman.sdo.domain.model.OrganSlot
 import com.kinderman.sdo.domain.model.OrganState
@@ -192,33 +202,110 @@ fun BodySection(
     modifier: Modifier = Modifier,
 ) {
     var equipmentRegionIndex by rememberSaveable(character.id) { mutableStateOf<Int?>(null) }
-    val regions = character.canonicalBodyState().regions
-    com.kinderman.sdo.ui.CollapsibleSection("Corpo e armadura", modifier = modifier, index = "11") {
+    var handPickerSlotName by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
+    val body = remember(character.bodyState, character.bodyRegions) { character.canonicalBodyState() }
+    val loadout = remember(character.inventory, character.bodyState, character.bodyRegions) {
+        character.equipmentLoadout()
+    }
+    val regions = body.regions
+
+    com.kinderman.sdo.ui.CollapsibleSection(
+        title = "Corpo e armadura",
+        modifier = modifier,
+        index = "11",
+        headerTrailing = {
+            com.kinderman.sdo.ui.SdoInfoButton(
+                title = EquipmentInfoGuide.BODY_INFO_TITLE,
+                summary = EquipmentInfoGuide.BODY_INFO_SUMMARY,
+                items = EquipmentInfoGuide.bodyItems,
+            )
+        },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("11", "Corpo e armadura")
-            regions.forEachIndexed { index, _ ->
+            SdoSectionHeaderWithInfo(
+                index = "11",
+                title = "Corpo e armadura",
+                infoTitle = EquipmentInfoGuide.BODY_INFO_TITLE,
+                infoSummary = EquipmentInfoGuide.BODY_INFO_SUMMARY,
+                infoItems = EquipmentInfoGuide.bodyItems,
+            )
+            regions.forEachIndexed { index, region ->
                 BodyRegionSection(
                     character = character,
+                    loadout = loadout,
                     index = index,
                     enabled = enabled,
                     onChange = onChange,
                     onSelectEquipment = { equipmentRegionIndex = index },
+                    onSelectHandItem = if (region.region in EquipmentRegions.HAND_SLOTS) {
+                        { handPickerSlotName = region.region.name }
+                    } else {
+                        null
+                    },
                 )
             }
         }
     }
-    equipmentRegionIndex?.let { index ->
-        val region = regions.getOrNull(index)
-        if (region != null) EquipmentPickerDialog(
-            regionName = region.name,
+    BodySectionDialogs(
+        character = character,
+        regions = regions,
+        loadout = loadout,
+        equipmentRegionIndex = equipmentRegionIndex,
+        handPickerSlotName = handPickerSlotName,
+        onDismissEquipment = { equipmentRegionIndex = null },
+        onDismissHand = { handPickerSlotName = null },
+        onChange = onChange,
+    )
+}
+
+@Composable
+private fun BodySectionDialogs(
+    character: Character,
+    regions: List<BodyRegionState>,
+    loadout: CharacterEquipmentLoadout,
+    equipmentRegionIndex: Int?,
+    handPickerSlotName: String?,
+    onDismissEquipment: () -> Unit,
+    onDismissHand: () -> Unit,
+    onChange: (Character) -> Unit,
+) {
+    equipmentRegionIndex?.let(regions::getOrNull)?.let { region ->
+        EquipmentPickerDialog(
+            regionSlot = region.region,
             inventory = character.inventory,
             selectedIds = region.equippedItemIds.mapTo(mutableSetOf()) { it.value },
-            onDismiss = { equipmentRegionIndex = null },
+            onDismiss = onDismissEquipment,
         ) { selectedIds ->
-            onChange(character.equipItems(index, selectedIds))
-            equipmentRegionIndex = null
+            onChange(character.equipItems(equipmentRegionIndex, selectedIds))
+            onDismissEquipment()
         }
     }
+    handPickerSlotName?.let { name -> BodyRegionSlot.entries.firstOrNull { it.name == name } }?.let { handSlot ->
+        HandWieldPickerDialog(
+            handSlot = handSlot,
+            inventory = character.inventory,
+            loadout = loadout,
+            onDismiss = onDismissHand,
+            onSelectItem = { item ->
+                val selection = resolveHandSelection(handSlot, item.handsRequired())
+                onChange(character.wieldInventoryItem(item.id, selection, replaceOccupied = true))
+                onDismissHand()
+            },
+            onClearHand = {
+                loadout.wieldedIn(handSlot)?.let { held ->
+                    val fallback = if (character.backpackCapacity > 0) InventoryState.BACKPACK else InventoryState.STORED
+                    onChange(character.withItemInventoryState(held.id, fallback))
+                }
+                onDismissHand()
+            },
+        )
+    }
+}
+
+private fun resolveHandSelection(handSlot: BodyRegionSlot, handsRequired: Int): WieldHandSelection = when {
+    handsRequired >= 2 -> WieldHandSelection.BOTH
+    handSlot == BodyRegionSlot.HandLeft -> WieldHandSelection.LEFT
+    else -> WieldHandSelection.RIGHT
 }
 
 @Composable
@@ -229,6 +316,10 @@ fun BodyRegionSection(
     onChange: (Character) -> Unit,
     onSelectEquipment: () -> Unit,
     modifier: Modifier = Modifier,
+    loadout: CharacterEquipmentLoadout = remember(character.inventory, character.bodyState, character.bodyRegions) {
+        character.equipmentLoadout()
+    },
+    onSelectHandItem: (() -> Unit)? = null,
 ) {
     val body = character.canonicalBodyState()
     val region = body.regions[index]
@@ -240,16 +331,19 @@ fun BodyRegionSection(
         BodyRegionHeader(
             region = region,
             localProtection = character.localProtection(region),
+            wieldedName = loadout.wieldedIn(region.region)?.name,
             expanded = expanded,
             onToggle = { expanded = !expanded },
         )
         if (expanded) {
             BodyRegionExpandedContent(
                 character = character,
+                loadout = loadout,
                 region = region,
                 enabled = enabled,
                 onUpdateRegion = updateRegion,
                 onSelectEquipment = onSelectEquipment,
+                onSelectHandItem = onSelectHandItem,
             )
         }
     }
@@ -259,6 +353,7 @@ fun BodyRegionSection(
 private fun BodyRegionHeader(
     region: BodyRegionState,
     localProtection: Int,
+    wieldedName: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -272,8 +367,9 @@ private fun BodyRegionHeader(
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
+            val wieldedSuffix = wieldedName?.takeIf(String::isNotBlank)?.let { " // EMPUNHADO: $it" }.orEmpty()
             SdoMetadataText(
-                "${region.state.label.uppercase()} // ${region.failures}/4 FALHAS // PL $localProtection",
+                "${region.state.label.uppercase()} // ${region.failures}/4 FALHAS // PL $localProtection$wieldedSuffix",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -288,15 +384,15 @@ private fun BodyRegionHeader(
 @Composable
 private fun BodyRegionExpandedContent(
     character: Character,
+    loadout: CharacterEquipmentLoadout,
     region: BodyRegionState,
     enabled: Boolean,
     onUpdateRegion: (BodyRegionState) -> Unit,
     onSelectEquipment: () -> Unit,
+    onSelectHandItem: (() -> Unit)?,
 ) {
-    val implantNames = region.implantInstanceIds.mapNotNull { id -> character.inventory.firstOrNull { it.id == id.value }?.name }
-    val equippedNames = character.equippedItems(region).joinToString { it.name.ifBlank { "Item sem nome" } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChoiceField("Estado", region.state, BodyIntegrity.entries, enabled, display = { it.label }) { state ->
+        ChoiceField("Integridade", region.state, BodyIntegrity.entries, enabled, display = { it.label }) { state ->
             onUpdateRegion(region.copy(state = state))
         }
         // Intrinsic height cannot measure the BoxWithConstraints inside the protection field.
@@ -317,18 +413,41 @@ private fun BodyRegionExpandedContent(
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge,
         )
-        SdoMetadataText("IMPLANTES // ${implantNames.joinToString().ifBlank { "NENHUM" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BodyRegionEquipmentSummary(loadout = loadout, region = region)
+        if (region.injuries.isNotEmpty()) BodyRegionInjuryHistory(injuries = region.injuries)
+        AddButton("Registrar lesão", enabled && region.failures < 4) { onUpdateRegion(region.withManualInjury()) }
+        if (onSelectHandItem != null) AddButton("Empunhar ou trocar item nesta mão", enabled, onClick = onSelectHandItem)
+        AddButton("Vestir equipamentos nesta região", enabled, onClick = onSelectEquipment)
+    }
+}
+
+@Composable
+private fun BodyRegionEquipmentSummary(
+    loadout: CharacterEquipmentLoadout,
+    region: BodyRegionState,
+) {
+    val implantNames = region.implantInstanceIds.mapNotNull { id -> loadout.itemsById[id.value]?.name }
+    val wornItems = loadout.wornIn(region.region)
+    val wornNames = wornItems.filterNot { it.isShieldItem() }.joinToString { it.name.ifBlank { "Item sem nome" } }
+    val backShields = if (region.region == EquipmentRegions.BACK_SLOT) wornItems.filter { it.isShieldItem() } else emptyList()
+    val wielded = loadout.wieldedIn(region.region)
+
+    SdoMetadataText("IMPLANTES // ${implantNames.joinToString().ifBlank { "NENHUM" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SdoMetadataText(
+        "VESTIDO // ${wornNames.ifBlank { "NENHUM" }}",
+        color = if (wornNames.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    )
+    if (backShields.isNotEmpty()) {
+        SdoMetadataText("NAS COSTAS (INATIVO) // ${backShields.joinToString { it.name }}", color = MaterialTheme.colorScheme.secondary)
+    }
+    if (region.region in EquipmentRegions.HAND_SLOTS) {
+        val heldLabel = wielded?.let { item ->
+            "${item.name}${if (item.handsRequired() >= 2) " (2M)" else ""}"
+        } ?: "MÃO LIVRE"
         SdoMetadataText(
-            "EQUIPAMENTOS // ${equippedNames.ifBlank { "NENHUM" }}",
-            color = if (equippedNames.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            "EMPUNHADO // $heldLabel",
+            color = if (wielded != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (region.injuries.isNotEmpty()) {
-            BodyRegionInjuryHistory(injuries = region.injuries)
-        }
-        AddButton("Registrar lesão", enabled && region.failures < 4) {
-            onUpdateRegion(region.withManualInjury())
-        }
-        AddButton("Selecionar equipamentos do inventário", enabled, onClick = onSelectEquipment)
     }
 }
 

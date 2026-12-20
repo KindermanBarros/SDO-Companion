@@ -2,6 +2,7 @@ package com.kinderman.sdo.domain.progression
 
 import com.kinderman.sdo.domain.catalog.toSpecialKnowledge
 import com.kinderman.sdo.domain.catalog.toStructuredPower
+import com.kinderman.sdo.domain.catalog.maximumKnowledgeLevel
 import com.kinderman.sdo.domain.model.AttributeValue
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.CatalogKind
@@ -202,7 +203,10 @@ private fun Character.incrementKnowledge(id: String): Character {
             if (basicKnowledgeId(attribute.acronym, skill.name) == id) skill.copy(value = skill.value + 1) else skill
         })
     })
-    require((learnedKnowledges + arcaneKnowledges + battleTechniques).any { it.id == id && it.value < 5 }) { "Conhecimento inválido ou no máximo." }
+    val knowledge = (learnedKnowledges + arcaneKnowledges + battleTechniques).firstOrNull { it.id == id }
+    require(knowledge != null && knowledge.value < maximumKnowledgeLevel(knowledge)) {
+        "Conhecimento sem Atributo principal, inválido ou no máximo permitido."
+    }
     return copy(learnedKnowledges = update(learnedKnowledges), arcaneKnowledges = update(arcaneKnowledges), battleTechniques = update(battleTechniques))
 }
 
