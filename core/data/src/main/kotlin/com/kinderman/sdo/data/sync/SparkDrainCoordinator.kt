@@ -111,11 +111,15 @@ internal class SparkDrainCoordinator(
             val generation = state.sessionGeneration.get()
             val pending = prepareDrainQueue(uid, targetSheetId)
             if (pending.isEmpty()) return@withLock true
-            val now = state.clock.nowMillis()
-            val ready = pending.filterNot { SheetRetry.waiting(it, now) }
-            val needsWakeup = pending.any { !SheetRetry.paused(it.error) && SheetRetry.waiting(it, now) }
-            drainQueueInWaves(uid, generation, ready) && !needsWakeup
+            drainEligible(uid, generation, pending)
         }
+
+    private suspend fun drainEligible(uid: String, generation: Long, pending: List<SheetIntent>): Boolean {
+        val now = state.clock.nowMillis()
+        val (waiting, ready) = pending.partition { SheetRetry.waiting(it, now) }
+        val complete = ready.isEmpty() || drainQueueInWaves(uid, generation, ready)
+        return complete && waiting.all { SheetRetry.paused(it.error) }
+    }
 
     private suspend fun prepareDrainQueue(uid: String, targetSheetId: String?): List<SheetIntent> {
         if (targetSheetId == null && state.reconciledAccounts.add(uid)) {

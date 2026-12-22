@@ -346,18 +346,25 @@ internal class DefaultSparkSyncObserver(
     )
 
     override fun observeStatus(session: UserSession): Flow<SheetSyncStatus> = combine(
-        state.localStore.observeIntents(session.uid),
+        state.localStore.observeIntents(session.uid).map { records -> summarizeQueue(records) },
         state.transfers.active,
         state.errors,
-    ) { records, active, lastErr ->
+    ) { queue, active, lastErr ->
         val sheets = active.values.filter { it.first == session.uid }.map { it.second }.toSet()
+        queue.copy(
+            isSyncing = sheets.isNotEmpty(),
+            transferringSheets = sheets,
+            lastError = lastErr ?: queue.lastError,
+        )
+    }
+
+    private fun summarizeQueue(records: List<SheetIntentRecord>): SheetSyncStatus {
         val stalled = records.filter {
             it.status == SheetIntentStatus.PENDING.name && SheetRetry.paused(it.error)
         }.map { it.sheetId }.toSet()
-        records.map(SheetIntentRecord::toDomain)
-            .toSyncStatus(isSyncing = sheets.isNotEmpty(), lastError = lastErr)
+        return records.map(SheetIntentRecord::toDomain)
+            .toSyncStatus()
             .copy(
-                transferringSheets = sheets,
                 stalledSheets = stalled,
                 queuedSheets = records.filter { it.status != SheetIntentStatus.CONFIRMED.name }
                     .map { it.sheetId }.toSet(),
