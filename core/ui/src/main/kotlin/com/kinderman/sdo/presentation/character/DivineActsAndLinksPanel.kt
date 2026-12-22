@@ -465,25 +465,27 @@ private fun DivineOverloadPayment(character: Character, onChange: (Character) ->
     var scene by rememberSaveable(character.id) { mutableStateOf("") }
     val due = character.divineOverloadDue(scene)
     val canPay = character.canPayDivineCost(due)
-    SdoField(
-        label = "Cena para pagamento opcional",
-        value = scene,
-        onValueChange = { scene = it },
-        supportingText = "Use o mesmo identificador para descontar o que já foi pago nesta cena.",
-        modifier = Modifier.fillMaxWidth(),
-    )
-    SdoOutlinedButton(
-        onClick = { onChange(character.payDivineOverload(scene)) },
-        enabled = scene.isNotBlank() && due > 0 && canPay,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            when {
-                due == 0 -> "Sobrecarga já paga nesta cena"
-                !canPay -> "Saldo insuficiente para pagar $due PD"
-                else -> "Pagar sobrecarga ($due PD)"
-            },
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SdoField(
+            label = "Cena para pagamento opcional",
+            value = scene,
+            onValueChange = { scene = it },
+            supportingText = "Use o mesmo identificador para descontar o que já foi pago nesta cena.",
+            modifier = Modifier.fillMaxWidth(),
         )
+        SdoOutlinedButton(
+            onClick = { onChange(character.payDivineOverload(scene)) },
+            enabled = scene.isNotBlank() && due > 0 && canPay,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                when {
+                    due == 0 -> "Sobrecarga já paga nesta cena"
+                    !canPay -> "Saldo insuficiente para pagar $due PD"
+                    else -> "Pagar sobrecarga ($due PD)"
+                },
+            )
+        }
     }
 }
 

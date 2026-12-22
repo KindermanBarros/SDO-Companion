@@ -388,17 +388,20 @@ private fun DivineEssenceResourcesCard(
 
 @Composable
 private fun DivineDestinyControls(character: Character, editable: Boolean, onChange: (Character) -> Unit) {
-    if (character.destiny.current > character.destinyMaximum) {
-        Text("Saldo acima do máximo recomendado.", color = MaterialTheme.colorScheme.error)
-    }
-    if (editable) {
-        ResourceCurrentControls(
-            label = stringResource(R.string.session_destiny),
-            current = character.destiny.current,
-            maximum = character.destinyMaximum,
-            accent = DivineGoldAccent,
-            enabled = true,
-        ) { onChange(character.withCorrectedDestiny(character.destiny.copy(current = it))) }
+    if (!editable && character.destiny.current <= character.destinyMaximum) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (character.destiny.current > character.destinyMaximum) {
+            Text("Saldo acima do máximo recomendado.", color = MaterialTheme.colorScheme.error)
+        }
+        if (editable) {
+            ResourceCurrentControls(
+                label = stringResource(R.string.session_destiny),
+                current = character.destiny.current,
+                maximum = character.destinyMaximum,
+                accent = DivineGoldAccent,
+                enabled = true,
+            ) { onChange(character.withCorrectedDestiny(character.destiny.copy(current = it))) }
+        }
     }
 }
 
