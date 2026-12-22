@@ -332,7 +332,7 @@ private fun DivineEssenceResourcesCard(
         ),
         SdoInfoItem(
             title = "Corrupção: ${effects.corruptionStage.label}",
-            body = effects.corruptionStage.summary,
+            body = "Referência para a mesa: ${effects.corruptionStage.summary}",
             badge = "${character.corruption.current}%",
         ),
         SdoInfoItem(
@@ -357,22 +357,11 @@ private fun DivineEssenceResourcesCard(
         DivineMetricBar(
             label = "DESTINO (PD)",
             valueText = "${character.destiny.current} / ${character.destinyMaximum}",
-            fraction = pdFraction,
+            fraction = pdFraction.coerceIn(0f, 1f),
             accent = DivineGoldAccent,
             subtitle = "+${effects.pdPerSession}/sessão · Cena: ${runtime.pdSpentInCurrentScene} PD",
         )
-        if (character.destiny.current > character.destinyMaximum) {
-            Text("Saldo acima do máximo recomendado.", color = MaterialTheme.colorScheme.error)
-        }
-        if (editable) {
-            ResourceCurrentControls(
-                label = stringResource(R.string.session_destiny),
-                current = character.destiny.current,
-                maximum = character.destinyMaximum,
-                accent = DivineGoldAccent,
-                enabled = true,
-            ) { onChange(character.withCorrectedDestiny(character.destiny.copy(current = it))) }
-        }
+        DivineDestinyControls(character, editable, onChange)
         DivineMetricBar(
             label = "CORRUPÇÃO",
             valueText = "${character.corruption.current}% · ${effects.corruptionStage.label}",
@@ -394,6 +383,22 @@ private fun DivineEssenceResourcesCard(
             fraction = presenceFraction,
             accent = if (overload > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
         )
+    }
+}
+
+@Composable
+private fun DivineDestinyControls(character: Character, editable: Boolean, onChange: (Character) -> Unit) {
+    if (character.destiny.current > character.destinyMaximum) {
+        Text("Saldo acima do máximo recomendado.", color = MaterialTheme.colorScheme.error)
+    }
+    if (editable) {
+        ResourceCurrentControls(
+            label = stringResource(R.string.session_destiny),
+            current = character.destiny.current,
+            maximum = character.destinyMaximum,
+            accent = DivineGoldAccent,
+            enabled = true,
+        ) { onChange(character.withCorrectedDestiny(character.destiny.copy(current = it))) }
     }
 }
 
