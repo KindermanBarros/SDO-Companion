@@ -37,6 +37,5 @@ dependencies {
     add("implementation", libs.findLibrary("androidx-lifecycle-viewmodel-compose").get())
     add("implementation", libs.findLibrary("androidx-lifecycle-viewmodel-ktx").get())
     add("debugImplementation", libs.findLibrary("androidx-compose-ui-tooling").get())
-    add("testImplementation", libs.findLibrary("junit").get())
     add("detektPlugins", libs.findLibrary("compose-rules-detekt").get())
 }

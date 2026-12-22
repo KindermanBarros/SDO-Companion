@@ -40,6 +40,5 @@ dependencies {
     api(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    testImplementation(libs.junit)
     detektPlugins(libs.compose.rules.detekt)
 }

@@ -7,7 +7,7 @@ on:
       - 'firebase.json'
       - '.github/workflows/firebase-rules.yml'
   push:
-    branches: [main]
+    branches: [main, 'refactor/product-simplification']
     paths:
       - 'firebase/**'
       - 'firebase.json'
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: firebase-production
+  group: firebase-${{ github.ref == 'refs/heads/refactor/product-simplification' && 'refactor' || 'production' }}
   cancel-in-progress: false
 
 env:
@@ -35,7 +35,7 @@ env:
 
 jobs:
   validate:
-    name: Validate Firebase rules and migration
+    name: Check Firebase configuration and script syntax
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,29 +44,22 @@ jobs:
         with:
           ref: ${{ env.DEPLOY_REF }}
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-
       - name: Set up Node 24
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: firebase/package.json
 
-      - name: Install Firebase test dependencies
-        run: npm install --prefix firebase --no-audit --no-fund
+      - name: Parse configuration and check script syntax
+        run: |
+          set -euo pipefail
+          for file in firebase.json firebase/*.json; do
+            node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$file"
+          done
+          for file in firebase/migration/*.mjs firebase/scripts/*.{cjs,mjs}; do
+            node --check "$file"
+          done
 
-      - name: Test Firebase rules in emulator
-        run: npm --prefix firebase run test:rules
-
-      - name: Test Spark migration contracts
-        run: node --test firebase/tests/migration.test.mjs firebase/tests/rollback-media.test.mjs
-
-      - name: Archive validated Firebase configuration
+      - name: Archive Firebase configuration
         uses: actions/upload-artifact@v7
         with:
           name: firebase-config-${{ github.run_id }}-${{ github.run_attempt }}
@@ -79,7 +72,7 @@ jobs:
 
   deploy-dev:
     name: Deploy Firestore dev for PR
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    if: false # Restore deployment only after phase 11 reinstates rules verification.
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -111,7 +104,7 @@ jobs:
 
   deploy:
     name: Deploy Firestore production
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: false # Keep production closed while this branch has no rules suite.
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15

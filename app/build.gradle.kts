@@ -3,7 +3,6 @@ import java.util.Properties
 plugins {
     id("org.jlleitschuh.gradle.ktlint")
     id("dev.detekt")
-    id("org.jetbrains.kotlinx.kover")
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
@@ -21,16 +20,6 @@ detekt {
         rootProject.file("config/detekt/detekt.yml"),
         rootProject.file("config/detekt/detekt-compose.yml"),
     )
-}
-
-kover {
-    reports {
-        filters {
-            excludes {
-                packages("*.screen", "*.components")
-            }
-        }
-    }
 }
 
 if (
@@ -95,7 +84,6 @@ android {
         targetSdk = 37
         versionCode = providers.gradleProperty("releaseCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("releaseVersion").orNull ?: "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true; resValues = true }
     compileOptions {
@@ -136,9 +124,6 @@ android {
         }
     }
 
-    val devTestEmail = propertyOrEnv("SDO_DEV_TEST_EMAIL").orEmpty()
-    val devTestPassword = propertyOrEnv("SDO_DEV_TEST_PASSWORD").orEmpty()
-
     flavorDimensions += "env"
     productFlavors {
         create("dev") {
@@ -148,12 +133,6 @@ android {
             resValue("string", "app_name", "SDO Companion (Dev)")
             buildConfigField("String", "ENVIRONMENT", "\"dev\"")
             buildConfigField("boolean", "IS_DEV_ENV", "true")
-            if (devTestEmail.isNotBlank()) {
-                testInstrumentationRunnerArguments["sdoDevTestEmail"] = devTestEmail
-            }
-            if (devTestPassword.isNotBlank()) {
-                testInstrumentationRunnerArguments["sdoDevTestPassword"] = devTestPassword
-            }
         }
         create("prod") {
             dimension = "env"
@@ -199,14 +178,5 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
-    testImplementation(libs.junit)
-    testImplementation(libs.konsist)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.test.ext.junit)
-    androidTestImplementation(libs.androidx.test.core.ktx)
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.espresso.core)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
     detektPlugins(libs.compose.rules.detekt)
 }

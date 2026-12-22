@@ -2,7 +2,7 @@ name: SDO Companion Android release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'refactor/product-simplification']
     paths: ['app/**', 'core/**', 'feature/**', 'build-logic/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
   pull_request:
     paths: ['app/**', 'core/**', 'feature/**', 'build-logic/**', 'catalogs/**', 'config/**', 'tools/generate_catalog.py', 'tools/generate_deity_catalog.py', '*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/**', '.github/workflows/sdo-companion-android.yml']
@@ -17,12 +17,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify Android pull request
-    if: github.event_name == 'pull_request'
+    name: Verify Android changes
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/refactor/product-simplification'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout pull request
+      - name: Checkout source
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
@@ -43,10 +43,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      # Pull requests never receive signing/Firebase secrets and do not produce an APK.
-      # Packaging is restricted to the trusted main-branch release job below.
-      - name: Run debug checks
-        run: ./gradlew detekt :core:domain:test :core:designsystem:testDebugUnitTest :core:ui:testDebugUnitTest :core:data:testDebugUnitTest :feature:library:testDebugUnitTest :feature:character:testDebugUnitTest lintProdDebug testProdDebugUnitTest testDevDebugUnitTest assembleProdDebugAndroidTest assembleDevDebugAndroidTest --build-cache --stacktrace
+      # Compile both flavors without signing credentials or publishing an APK.
+      - name: Compile debug variants and run static checks
+        run: ./gradlew :app:compileProdDebugKotlin :app:compileDevDebugKotlin detekt lintProdDebug --build-cache --stacktrace
 
       - name: Enforce presentation design-system boundary
         shell: bash
@@ -59,7 +58,7 @@ jobs:
 
   release:
     name: Build and publish Android release
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

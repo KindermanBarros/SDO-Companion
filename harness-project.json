@@ -7,12 +7,8 @@
       "main": [
         "app/src/main/java"
       ],
-      "test": [
-        "app/src/test/java"
-      ],
-      "android_test": [
-        "app/src/androidTest/java"
-      ],
+      "test": [],
+      "android_test": [],
       "layers": {
         "data": [
           "app/src/main/java/com/kinderman/sdo/data"
@@ -29,9 +25,7 @@
       "main": [
         "core/domain/src/main/kotlin"
       ],
-      "test": [
-        "core/domain/src/test/kotlin"
-      ],
+      "test": [],
       "android_test": [],
       "layers": {
         "domain": [
@@ -42,11 +36,9 @@
   ],
   "commands": {
     "build": ["./gradlew", ":app:assembleProdDebug"],
-    "unit_tests": ["./gradlew", ":core:domain:test", ":app:testProdDebugUnitTest"],
     "ktlint": ["./gradlew", ":app:ktlintCheck"],
     "detekt": ["./gradlew", ":app:detekt"],
-    "lint": ["./gradlew", ":app:lintProdDebug"],
-    "coverage_report": ["./gradlew", ":app:koverXmlReportProdDebug"]
+    "lint": ["./gradlew", ":app:lintProdDebug"]
   },
   "navigation": {
     "destinations": "app/src/main/java/com/kinderman/sdo/presentation/SdoApp.kt",
@@ -55,14 +47,9 @@
     "required_arguments": {},
     "optional_arguments": {}
   },
-  "instrumentation": {
-    "application_id": "com.kinderman.sdo",
-    "test_application_id": "com.kinderman.sdo.test",
-    "runner": "androidx.test.runner.AndroidJUnitRunner"
-  },
   "unknowns": [
     "Feature ViewModel extraction from AppViewModel is tracked in docs/engineering/ARCHITECTURE.md.",
     "Custom AppSurface navigation remains the active baseline.",
-    "Ktlint/Detekt baseline cleanup and overall coverage improvement remain incremental follow-ups."
+    "Application tests and coverage return in phase 11 of docs/product/simplification.md."
   ]
 }

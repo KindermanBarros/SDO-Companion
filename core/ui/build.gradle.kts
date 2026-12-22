@@ -37,6 +37,5 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.tooling)
-    testImplementation(libs.junit)
     detektPlugins(libs.compose.rules.detekt)
 }

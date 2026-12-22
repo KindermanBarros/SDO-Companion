@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-22 11:05 America/La_Paz — Simplification phase 0 (InDevReview)
+
+- Owner started [phase 0](product/simplification.md#phase-0-remove-existing-automated-tests-and-adapt-ci) on refactor/product-simplification. Pre-removal revision e9e8826476dcf1f9b95018e3fa4092d144abb014. Removed 91 Kotlin/Android suite files and five Firebase suites, dedicated runners, workflows, test dependencies, Kover and test commands. Retained independent agent tooling, production rules, CLI, migration utilities, previews and schemas.
+- Integration pushes check both Kotlin flavors, Detekt, lint, catalogs and Firebase syntax. Restore rules verification before re-enabling Firebase deployment jobs in phase 11. Keep release off the integration branch. No changes to remote protection settings. Review required checks before integration.
+- Source inventory, workflow syntax, JSON/TOML, Node syntax and scoped diff inspected. No automated tests by owner instruction. Local Gradle download blocked by network, no local build or device acceptance. Use the commit's Actions runs for remote evidence. Phase 1 is next.
+
 ## 2026-12-22 10:56 America/La_Paz — Product simplification planning (InDevReview)
 
 - Owner requested closure of previous tasks and a staged [integration roadmap](product/simplification.md) on `refactor/product-simplification` from `8699ee4`. Prior review entries are administratively closed. Original evidence and limitations remain historical. BACKLOG-005 closed unimplemented. Remaining remote discovery and lifecycle scope moves to phases 7 and 9.
