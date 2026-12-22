@@ -68,3 +68,17 @@ Example: capacity falls from 10 to 8 with 10 occupied. Show excess 2. Keep all l
 - Review canChangeAscension, validateAscensionChangeLocked and canWriteAscension together. Allow ordinary gameplay edits only when client and security rules agree. Retain protected fields until the change is compatible.
 - Restrict GM-only lore to verified GM/Admin access. Show both sections to authorized readers. Ordinary users receive only public text, including search, preview, offline cache and exports. Clear restricted projections on logout or revocation.
 - Validate IDs, references, numeric formats, safe bounds, schemas and ownership. Keep structural failures distinct from advisory gameplay limits.
+
+## Automation inventory
+
+The linked tables separate observed behavior at f60cc65 from the intended A–F policy. Each operation can have more than one classification. A helper with no direct caller is a cleanup candidate, not evidence of a user-visible flow.
+
+| Phase | Read before implementation | First decision to preserve |
+|---|---|---|
+| 3 | [Divine controls](divine-automation.md#controls-and-operations) | Break implicit settlement on link and pillar edits. Keep current PD, unrelated links and manual vessel recovery. |
+| 4 | [Sheet editors](character-sheets.md#sheet-automation-inventory) and [Session actions](campaigns.md#session-automation-inventory) | Separate optional spending, effects and narrative outcomes. Do not silently refill a returning character or destroy a body region. |
+| 5 | [Values and equipment](character-sheets.md#values-inventory-and-body) | Retain placement, source-linked bonuses and calculated maxima. Remove incidental resource truncation. |
+| 6 | [Collaboration](campaigns.md#collaboration-and-access) and [Compendium](codex.md#reference-automation-inventory) | Keep server authorization and campaign-scoped spoiler access when unifying controls. |
+| 7–10 | [Write routes](synchronization.md#automation-write-routes) and [cross-layer constraints](synchronization.md#constraints-that-cross-layers) | Verify every intended effect is represented in the chosen operation and can be replayed once. |
+
+For each change inspect the editor and shortcut, pure operation, projection after restart, wire targets and rule checks. Preserve prior data until migration is proven. During phases 3–10 use manual evidence. Reserve automated regression cases for phase 11.

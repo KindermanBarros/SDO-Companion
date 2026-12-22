@@ -30,6 +30,8 @@ Trace AppSyncCoordinator, SdoApp, CharacterSheetScreen, SheetSyncStatus and Spar
 
 ### Phase 2 Classify all automation
 
+[Source-linked inventory and handoffs](requirements/simplification-product.md#automation-inventory)
+
 Follow each editor and Session shortcut through domain operations, repositories, serialization and Firestore Rules. For each behavior record the input, source of truth, category A–F, derived outputs, writes, side effects and planned treatment in the owning requirement. Include import, restore, undo and remote projection.
 
 **Exit.** Every restriction has an explicit disposition. Identify shared technical and gameplay checks before changing code.

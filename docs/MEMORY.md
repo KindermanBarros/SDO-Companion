@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-22 11:35 America/La_Paz — Simplification phase 2 (InDevReview)
+
+- Owner continued the staged refactor. [Automation inventory](product/requirements/simplification-product.md#automation-inventory) maps A–F decisions to sheet, Session, campaign, Compendium, divine and synchronization requirements at f60cc65. The [phase 1 CI run](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51094220544) passed. Device measurements remain outstanding.
+- Static review found implicit PD debits and link changes, threshold-based removal of channelled effects, power edits clamping five balances and a possible single-delta omission of related mutations. Verify the latter across clients before changing the protocol. Phase 3 starts with divine settlement and explicit recovery.
+- Documentation only. Checked source references, Markdown anchors, line limits and scoped diff. No app tests or runtime claims. Earlier test deferral remains in effect through phase 10.
+
 ## 2026-12-22 11:16 America/La_Paz — Simplification phase 1 (InDevReview)
 
 - Owner authorized [sync feedback and retries](product/simplification.md#phase-1-correct-synchronization-feedback-and-retries). Removed pulse/dirty/queue-based activity. Account and sheet indicators track bounded Firestore calls. A sheet event during full sync now requests a sheet refresh. Transaction attempts log counts separately from confirmed outcomes.
