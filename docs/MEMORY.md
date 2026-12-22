@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-22 11:16 America/La_Paz — Simplification phase 1 (InDevReview)
+
+- Owner authorized [sync feedback and retries](product/simplification.md#phase-1-correct-synchronization-feedback-and-retries). Removed pulse/dirty/queue-based activity. Account and sheet indicators track bounded Firestore calls. A sheet event during full sync now requests a sheet refresh. Transaction attempts log counts separately from confirmed outcomes.
+- Pending intents retain identity and optimistic projection. Store retry deadlines in the local error field across scheduling and process restarts. Five delayed retries, then manual sync. Preserve access-denied handling and receipt-first recovery. No schema or rules change.
+- Validation: scoped diff and source review. Integration CI owns Kotlin compilation, Detekt and lint. No automated tests per owner. No device or connected Firebase session here. Run the [manual baseline](product/requirements/synchronization.md#phase-1-manual-baseline) before claiming runtime acceptance. A repeating network loop remains unconfirmed.
+
 ## 2026-12-22 11:05 America/La_Paz — Simplification phase 0 (InDevReview)
 
 - Owner started [phase 0](product/simplification.md#phase-0-remove-existing-automated-tests-and-adapt-ci) on refactor/product-simplification. Pre-removal revision e9e8826476dcf1f9b95018e3fa4092d144abb014. Removed 91 Kotlin/Android suite files and five Firebase suites, dedicated runners, workflows, test dependencies, Kover and test commands. Retained independent agent tooling, production rules, CLI, migration utilities, previews and schemas.

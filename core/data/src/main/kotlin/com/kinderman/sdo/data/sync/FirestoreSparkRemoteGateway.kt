@@ -1,5 +1,6 @@
 package com.kinderman.sdo.data.sync
 
+import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -37,7 +38,12 @@ class FirestoreSparkRemoteGateway(
         val store = firestoreProvider()
         return try {
             store.runTransaction { tx ->
-                block(FirestoreTransactionContext(store, tx, clock))
+                val context = FirestoreTransactionContext(store, tx, clock)
+                try {
+                    block(context)
+                } finally {
+                    context.logAttempt(sheetId)
+                }
             }.await()
         } catch (error: FirebaseFirestoreException) {
             throw mapTransactionError(error)
@@ -70,6 +76,8 @@ class FirestoreSparkRemoteGateway(
             doc.id to normalizeFirestoreMap(doc.data.orEmpty())
         }
         val items = fetchItemBundles(itemsSnap)
+        val documents = 1 + fields.size + items.size + items.values.sumOf { it.fields.size }
+        Log.d("SDO_SYNC", "snapshot sheet=${sheetId.hashCode()} docs=$documents avatar=${avatarSnap?.exists()}")
         val mediaAvatar = avatarSnap?.takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
         return SparkSheetDocuments(
             root = rootData,
@@ -479,21 +487,43 @@ class FirestoreSparkRemoteGateway(
         private val tx: Transaction,
         private val clock: SparkClock,
     ) : SparkTransactionContext {
+        private var reads = 0
+        private var writes = 0
+        private var estimatedBytes = 0L
+
+        private fun readDocument(reference: DocumentReference): DocumentSnapshot {
+            reads++
+            return tx.get(reference)
+        }
+
+        private fun writeDocument(reference: DocumentReference, data: Map<String, Any?>) {
+            writes++
+            if (Log.isLoggable("SDO_SYNC", Log.VERBOSE)) {
+                estimatedBytes += data.toString().toByteArray().size
+            }
+            tx.set(reference, data)
+        }
+
+        fun logAttempt(sheetId: String) {
+            val size = if (Log.isLoggable("SDO_SYNC", Log.VERBOSE)) " estimatedBytes=$estimatedBytes" else ""
+            Log.d("SDO_SYNC", "transaction sheet=${sheetId.hashCode()} reads=$reads writes=$writes$size")
+        }
+
         private fun charRef(sheetId: String) = store.collection(FirestoreCollections.CHARACTERS).document(sheetId)
 
         override fun getRoot(sheetId: String): Map<String, Any?>? =
-            tx.get(charRef(sheetId)).takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
+            readDocument(charRef(sheetId)).takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getField(sheetId: String, fieldKey: String): Map<String, Any?>? =
-            tx.get(charRef(sheetId).collection(FirestoreCollections.CHARACTER_FIELDS).document(fieldKey))
+            readDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_FIELDS).document(fieldKey))
                 .takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getItem(sheetId: String, itemId: String): Map<String, Any?>? =
-            tx.get(charRef(sheetId).collection(FirestoreCollections.CHARACTER_ITEMS).document(itemId))
+            readDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_ITEMS).document(itemId))
                 .takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getItemField(sheetId: String, itemId: String, fieldKey: String): Map<String, Any?>? =
-            tx.get(
+            readDocument(
                 charRef(sheetId)
                     .collection(FirestoreCollections.CHARACTER_ITEMS)
                     .document(itemId)
@@ -502,15 +532,15 @@ class FirestoreSparkRemoteGateway(
             ).takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getOperation(sheetId: String, operationId: String): Map<String, Any?>? =
-            tx.get(charRef(sheetId).collection(FirestoreCollections.CHARACTER_OPERATIONS).document(operationId))
+            readDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_OPERATIONS).document(operationId))
                 .takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getCampaign(campaignId: String): Map<String, Any?>? =
-            tx.get(store.collection(FirestoreCollections.CAMPAIGNS).document(campaignId))
+            readDocument(store.collection(FirestoreCollections.CAMPAIGNS).document(campaignId))
                 .takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getMember(campaignId: String, uid: String): Map<String, Any?>? =
-            tx.get(
+            readDocument(
                 store.collection(FirestoreCollections.CAMPAIGNS)
                     .document(campaignId)
                     .collection(FirestoreCollections.CAMPAIGN_MEMBERS_SUBCOLLECTION)
@@ -518,23 +548,23 @@ class FirestoreSparkRemoteGateway(
             ).takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun getDelivery(deliveryId: String): Map<String, Any?>? =
-            tx.get(store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES).document(deliveryId))
+            readDocument(store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES).document(deliveryId))
                 .takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
 
         override fun setRoot(sheetId: String, data: Map<String, Any?>) {
-            tx.set(charRef(sheetId), data)
+            writeDocument(charRef(sheetId), data)
         }
 
         override fun setField(sheetId: String, fieldKey: String, data: Map<String, Any?>) {
-            tx.set(charRef(sheetId).collection(FirestoreCollections.CHARACTER_FIELDS).document(fieldKey), data)
+            writeDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_FIELDS).document(fieldKey), data)
         }
 
         override fun setItem(sheetId: String, itemId: String, data: Map<String, Any?>) {
-            tx.set(charRef(sheetId).collection(FirestoreCollections.CHARACTER_ITEMS).document(itemId), data)
+            writeDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_ITEMS).document(itemId), data)
         }
 
         override fun setItemField(sheetId: String, itemId: String, fieldKey: String, data: Map<String, Any?>) {
-            tx.set(
+            writeDocument(
                 charRef(sheetId)
                     .collection(FirestoreCollections.CHARACTER_ITEMS)
                     .document(itemId)
@@ -545,11 +575,11 @@ class FirestoreSparkRemoteGateway(
         }
 
         override fun setOperation(sheetId: String, operationId: String, data: Map<String, Any?>) {
-            tx.set(charRef(sheetId).collection(FirestoreCollections.CHARACTER_OPERATIONS).document(operationId), data)
+            writeDocument(charRef(sheetId).collection(FirestoreCollections.CHARACTER_OPERATIONS).document(operationId), data)
         }
 
         override fun setMember(campaignId: String, uid: String, data: Map<String, Any?>) {
-            tx.set(
+            writeDocument(
                 store.collection(FirestoreCollections.CAMPAIGNS)
                     .document(campaignId)
                     .collection(FirestoreCollections.CAMPAIGN_MEMBERS_SUBCOLLECTION)
@@ -559,7 +589,7 @@ class FirestoreSparkRemoteGateway(
         }
 
         override fun setDelivery(deliveryId: String, data: Map<String, Any?>) {
-            tx.set(store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES).document(deliveryId), data)
+            writeDocument(store.collection(FirestoreCollections.CAMPAIGN_DELIVERIES).document(deliveryId), data)
         }
 
         override fun serverTimestampToken(): Any = FieldValue.serverTimestamp()

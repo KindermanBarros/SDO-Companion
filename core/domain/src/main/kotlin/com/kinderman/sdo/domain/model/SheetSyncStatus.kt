@@ -15,9 +15,13 @@ data class SheetSyncStatus(
     val conflictCount: Int = 0,
     val accessDeniedCount: Int = 0,
     val pausedCount: Int = 0,
+    val transferringSheets: Set<String> = emptySet(),
+    val stalledSheets: Set<String> = emptySet(),
+    val queuedSheets: Set<String> = emptySet(),
+    val problemSheets: Set<String> = emptySet(),
 ) {
     val hasActionRequired: Boolean
-        get() = conflictCount > 0 || rejectedCount > 0 || accessDeniedCount > 0
+        get() = conflictCount > 0 || rejectedCount > 0 || accessDeniedCount > 0 || stalledSheets.isNotEmpty()
 
     val totalQueuedCount: Int
         get() = draftCount + pendingCount + sendingCount + conflictCount + rejectedCount + accessDeniedCount + pausedCount

@@ -26,7 +26,9 @@ internal class SparkRemotePullCoordinator(
         drainWithRetry(uid, null)
 
         val ownedCampaignIds = localStore.listOwnedActiveCampaignIds(uid)
-        val accessibleIds = state.remoteGateway.fetchAccessibleSheetIds(uid, ownedCampaignIds, session.isAdmin)
+        val accessibleIds = state.transfers.track(uid, "", "discover") {
+            state.remoteGateway.fetchAccessibleSheetIds(uid, ownedCampaignIds, session.isAdmin)
+        }
 
         // Bounded cloud reads: a sheet is only re-downloaded in full when it is new locally or its
         // head (root revision / latest receipt) moved; unchanged sheets cost two small reads.
@@ -74,11 +76,14 @@ internal class SparkRemotePullCoordinator(
         }
     }
 
+    private suspend fun readHead(accountId: String, sheetId: String) =
+        state.transfers.track(accountId, sheetId, "head") { state.remoteGateway.fetchSheetHead(sheetId) }
+
     suspend fun refreshDiscoveredSheet(accountId: String, sheetId: String) {
         val existing = localStore.getAccountSheet(accountId, sheetId)?.toSnapshot()
         var prefetchedHead: SparkSheetHead? = null
         if (existing != null && LAST_OPERATION_MARKER in existing.fieldRevisions) {
-            prefetchedHead = state.remoteGateway.fetchSheetHead(sheetId)
+            prefetchedHead = readHead(accountId, sheetId)
             if (isUnchangedHead(existing, prefetchedHead)) return
         }
         refreshSheetFromRemote(accountId, sheetId, prefetchedHead)
@@ -100,8 +105,10 @@ internal class SparkRemotePullCoordinator(
         prefetchedHead: SparkSheetHead? = null,
     ): AccountSheetSnapshot? {
         check(state.isAccountCurrent(accountId)) { "A conta ativa mudou durante a sincronizaÃ§Ã£o." }
-        val head = prefetchedHead ?: state.remoteGateway.fetchSheetHead(sheetId)
-        val docs = state.remoteGateway.fetchSheetDocuments(sheetId) ?: return null
+        val head = prefetchedHead ?: readHead(accountId, sheetId)
+        val docs = state.transfers.track(accountId, sheetId, "snapshot") {
+            state.remoteGateway.fetchSheetDocuments(sheetId)
+        } ?: return null
 
         val existingSheet = localStore.getAccountSheet(accountId, sheetId)
         val preservedLocalUri = existingSheet?.localPhotoUri.orEmpty()

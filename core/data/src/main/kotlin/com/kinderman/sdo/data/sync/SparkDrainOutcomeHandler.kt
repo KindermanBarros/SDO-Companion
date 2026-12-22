@@ -99,10 +99,13 @@ internal class SparkDrainOutcomeHandler(
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull()
             if (fetched == null) {
-                localStore.upsertIntent(
-                    intent.copy(status = SheetIntentStatus.PENDING, updatedAt = state.clock.nowMillis()).toRecord(),
-                )
-                false to true
+                val pending = if (state.online()) {
+                    SheetRetry.failure(intent, state.clock.nowMillis(), transient = true)
+                } else {
+                    intent.copy(status = SheetIntentStatus.PENDING)
+                }
+                localStore.upsertIntent(pending.toRecord())
+                false to !SheetRetry.paused(pending.error)
             } else {
                 localStore.withTransaction {
                     val current = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()

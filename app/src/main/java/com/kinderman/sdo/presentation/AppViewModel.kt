@@ -44,12 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class CharacterLoadState(
-    val initialLoading: Boolean = false,
-    val syncing: Boolean = false,
-    val cloudSyncing: Boolean = false,
-)
-
 internal enum class RemoteSyncTrigger { MANUAL, EDITING_IDLE, APP_FOREGROUND, APP_BACKGROUND, SHEET_CLOSED }
 
 internal fun shouldRunRemoteSync(automaticSync: Boolean, trigger: RemoteSyncTrigger): Boolean =
@@ -65,7 +59,6 @@ class AppViewModel(
     private val operationsRepository: OperationsRepository,
     private val connectivityMonitor: ConnectivityMonitor = AlwaysOnlineConnectivityMonitor,
     private val externalScope: CoroutineScope? = null,
-    cloudSyncPulseMs: Long = 800L,
     autosaveDebounceMs: Long = 0L,
     editingIdleSyncDelayMs: Long = 1_200L,
     private val deityRepository: DeityRepository? = null,
@@ -89,7 +82,6 @@ class AppViewModel(
         operationsRepository = operationsRepository,
         connectivityMonitor = connectivityMonitor,
         externalScope = null,
-        cloudSyncPulseMs = 800L,
         autosaveDebounceMs = 0L,
         editingIdleSyncDelayMs = 1_200L,
         deityRepository = deityRepository,
@@ -101,7 +93,6 @@ class AppViewModel(
     private val deleteCharacter = DeleteCharacter(repository)
     private val currentSession = MutableStateFlow<UserSession?>(null)
     private val _message = MutableStateFlow<String?>(null)
-    private val _loadState = MutableStateFlow(CharacterLoadState())
     private val _conflicts = MutableStateFlow<List<CharacterSyncConflict>>(emptyList())
     private val _invitePreview = MutableStateFlow<CampaignInvitePreview?>(null)
     private val _syncFailure = MutableStateFlow<String?>(null)
@@ -120,7 +111,6 @@ class AppViewModel(
     val syncFailure = _syncFailure.asStateFlow()
     val saveErrors = _saveErrors.asStateFlow()
     val message = _message.asStateFlow()
-    val loadState = _loadState.asStateFlow()
     val conflicts = _conflicts.asStateFlow()
     val invitePreview = _invitePreview.asStateFlow()
 
@@ -200,12 +190,10 @@ class AppViewModel(
         currentSession = currentSession,
         accessibleCampaignIds = accessibleCampaignIds,
         manageableCampaignIds = manageableCampaignIds,
-        loadState = _loadState,
         conflicts = _conflicts,
         syncFailure = _syncFailure,
         saveErrors = _saveErrors,
         message = _message,
-        cloudSyncPulseMs = cloudSyncPulseMs,
         autosaveDebounceMs = autosaveDebounceMs,
         editingIdleSyncDelayMs = editingIdleSyncDelayMs,
     )
@@ -228,7 +216,7 @@ class AppViewModel(
         runAction = ::runAction,
         runCharacterAction = ::runCharacterAction,
         isAutomaticSync = { syncCoordinator.automaticSync },
-        triggerFullSync = { syncCoordinator.startSync(initial = false) },
+        triggerFullSync = { syncCoordinator.startSync() },
         triggerCharacterSync = { syncCoordinator.startCharacterSync(it) },
     )
 
@@ -298,7 +286,7 @@ class AppViewModel(
         currentSession.value = session
         refreshDeityCacheOwner()
         if (shouldRunRemoteSync(syncCoordinator.automaticSync, RemoteSyncTrigger.APP_FOREGROUND)) {
-            syncCoordinator.startSync(initial = true)
+            syncCoordinator.startSync()
         }
     }
 
@@ -315,7 +303,6 @@ class AppViewModel(
         _invitePreview.value = null
         _syncFailure.value = null
         _saveErrors.value = emptyMap()
-        _loadState.value = CharacterLoadState()
     }
 
     fun save(character: Character) {
@@ -335,7 +322,7 @@ class AppViewModel(
         val session = currentSession.value ?: return
         scope.launch {
             runCatching { operationsRepository.apply(session, character, command) }
-                .onSuccess { if (it && syncCoordinator.automaticSync) syncCoordinator.startSync(initial = false) }
+                .onSuccess { if (it && syncCoordinator.automaticSync) syncCoordinator.startSync() }
                 .onFailure { _message.value = formatAppUserMessage(it, "Falha ao aplicar ação") }
         }
     }
@@ -359,7 +346,7 @@ class AppViewModel(
             }.onSuccess {
                 _invitePreview.value = null
                 _message.value = "Entrada na campanha concluída"
-                if (syncCoordinator.automaticSync) syncCoordinator.startSync(initial = false)
+                if (syncCoordinator.automaticSync) syncCoordinator.startSync()
             }.onFailure { error ->
                 _message.value = formatAppUserMessage(error, "Falha ao entrar na campanha")
             }
@@ -397,7 +384,7 @@ class AppViewModel(
     fun onAppForegrounded() {
         if (!appVisibility.started()) return
         if (shouldRunRemoteSync(syncCoordinator.automaticSync, RemoteSyncTrigger.APP_FOREGROUND)) {
-            syncCoordinator.startSync(initial = false)
+            syncCoordinator.startSync()
         }
     }
 
@@ -428,7 +415,7 @@ class AppViewModel(
                 )
             }.onSuccess {
                 _message.value = "Conflito resolvido"
-                if (syncCoordinator.automaticSync) syncCoordinator.startSync(initial = false)
+                if (syncCoordinator.automaticSync) syncCoordinator.startSync()
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 _message.value = formatAppUserMessage(error, "Falha ao resolver conflito")
@@ -442,7 +429,7 @@ class AppViewModel(
             runCatching { repository.retryAccessDeniedDraft(session, intentId) }
                 .onSuccess {
                     _message.value = "Reenvio do rascunho agendado"
-                    if (syncCoordinator.automaticSync) syncCoordinator.startSync(initial = false)
+                    if (syncCoordinator.automaticSync) syncCoordinator.startSync()
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
@@ -556,7 +543,7 @@ class AppViewModel(
             runCatching { action(session) }
                 .onSuccess {
                     if (success != null) _message.value = success
-                    if (syncCoordinator.automaticSync) syncCoordinator.startSync(initial = false)
+                    if (syncCoordinator.automaticSync) syncCoordinator.startSync()
                 }
                 .onFailure { _message.value = formatAppUserMessage(it, "Falha na operação") }
         }

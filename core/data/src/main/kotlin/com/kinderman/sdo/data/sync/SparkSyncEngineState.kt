@@ -60,6 +60,7 @@ internal data class SparkSyncEngineConfig(
     val clock: SparkClock,
     val currentUidProvider: () -> String?,
     val drainDebounceMs: Long,
+    val online: () -> Boolean,
 )
 
 internal class SparkEngineHooks {
@@ -76,6 +77,7 @@ internal class SparkSyncEngineState(
     val workScheduler: SparkWorkScheduler,
     config: SparkSyncEngineConfig,
 ) {
+    val online = config.online
     val clock: SparkClock = config.clock
     val currentUidProvider: () -> String? = config.currentUidProvider
     val drainDebounceMs: Long = config.drainDebounceMs
@@ -85,7 +87,7 @@ internal class SparkSyncEngineState(
     val scheduleLock = Any()
     var scheduledDrainJob: kotlinx.coroutines.Job? = null
     var pendingScheduledSheetIds: MutableSet<String>? = mutableSetOf()
-    val syncing = MutableStateFlow(false)
+    val transfers = SheetTransfers()
     val errors = MutableStateFlow<String?>(null)
     val connectionId: String = UUID.randomUUID().toString()
     val lastPresenceState = ConcurrentHashMap<String, Pair<String?, Long>>()
@@ -316,7 +318,8 @@ internal class SparkSyncEngineState(
         if (byteLen > SparkWireCodec.MAX_AVATAR_THUMBNAIL_BYTES) return
         if (lastUploadedAvatarHash[sheetId] == payloadFingerprint) return
         runCatching {
-            remoteGateway.writeMediaAvatar(sheetId, mediaDoc)
+            val uid = activeAccountId ?: return
+            transfers.track(uid, sheetId, "avatar") { remoteGateway.writeMediaAvatar(sheetId, mediaDoc) }
             lastUploadedAvatarHash[sheetId] = payloadFingerprint
         }
     }
@@ -336,12 +339,30 @@ internal class DefaultSparkSyncObserver(
     private val state: SparkSyncEngineState,
 ) : SparkSyncObserver {
 
+    private val problemStatuses = setOf(
+        SheetIntentStatus.ACCESS_DENIED.name,
+        SheetIntentStatus.CONFLICT.name,
+        SheetIntentStatus.REJECTED.name,
+    )
+
     override fun observeStatus(session: UserSession): Flow<SheetSyncStatus> = combine(
         state.localStore.observeIntents(session.uid),
-        state.syncing,
+        state.transfers.active,
         state.errors,
-    ) { records, isSyncing, lastErr ->
-        records.map(SheetIntentRecord::toDomain).toSyncStatus(isSyncing = isSyncing, lastError = lastErr)
+    ) { records, active, lastErr ->
+        val sheets = active.values.filter { it.first == session.uid }.map { it.second }.toSet()
+        val stalled = records.filter {
+            it.status == SheetIntentStatus.PENDING.name && SheetRetry.paused(it.error)
+        }.map { it.sheetId }.toSet()
+        records.map(SheetIntentRecord::toDomain)
+            .toSyncStatus(isSyncing = sheets.isNotEmpty(), lastError = lastErr)
+            .copy(
+                transferringSheets = sheets,
+                stalledSheets = stalled,
+                queuedSheets = records.filter { it.status != SheetIntentStatus.CONFIRMED.name }
+                    .map { it.sheetId }.toSet(),
+                problemSheets = records.filter { it.status in problemStatuses }.map { it.sheetId }.toSet(),
+            )
     }
 
     override fun observeIntents(session: UserSession): Flow<List<SheetIntent>> =

@@ -15,8 +15,11 @@ internal class SparkIntentTransactionExecutor(
     suspend fun executeIntentTransaction(uid: String, intent: SheetIntent): DrainTxOutcome {
         if (!state.isAccountCurrent(uid)) return DrainTxOutcome.Rejected("A conta ativa mudou.")
         val effectiveTargets = intent.effectiveTargets()
-        return state.remoteGateway.runTransaction(intent.sheetId) { ctx ->
-            runIntentTransaction(ctx, uid, intent, effectiveTargets)
+        val operation = "transaction op=${intent.operationId.hashCode()} ageMs=${state.clock.nowMillis() - intent.createdAt}"
+        return state.transfers.track(uid, intent.sheetId, operation) {
+            state.remoteGateway.runTransaction(intent.sheetId) { ctx ->
+                runIntentTransaction(ctx, uid, intent, effectiveTargets)
+            }
         }
     }
 

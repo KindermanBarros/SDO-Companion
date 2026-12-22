@@ -101,7 +101,8 @@ object DatabaseModule {
         @ApplicationContext context: Context,
         db: AppDatabase,
         @ApplicationScope scope: CoroutineScope,
-    ): SparkFirestoreSyncEngine = SparkFirestoreSyncEngine(context, db, scope)
+        connectivity: com.kinderman.sdo.domain.repository.ConnectivityMonitor,
+    ): SparkFirestoreSyncEngine = SparkFirestoreSyncEngine(context, db, connectivity, scope)
 
     @Provides
     @Singleton

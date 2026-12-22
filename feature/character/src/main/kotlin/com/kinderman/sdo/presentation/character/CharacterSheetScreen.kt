@@ -80,9 +80,12 @@ import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SdoTheme
 import com.kinderman.sdo.ui.SdoThemeVariant
 import com.kinderman.sdo.ui.SdoVisualMode
+import com.kinderman.sdo.ui.SyncIndicator
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 import kotlinx.coroutines.launch
+
+private val LocalSheetSync = androidx.compose.runtime.compositionLocalOf { SyncIndicator.SAVED }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +107,7 @@ fun CharacterSheetScreen(
     loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
     readOnly: Boolean = false,
     accessBadgeHandledByShell: Boolean = false,
+    syncIndicator: SyncIndicator = SyncIndicator.SAVED,
     saveError: String? = null,
     isCampaignHistorian: Boolean = false,
     isCampaignResponsible: Boolean = false,
@@ -138,6 +142,7 @@ fun CharacterSheetScreen(
         loadDeityDetail = loadDeityDetail,
         readOnly = readOnly,
         accessBadgeHandledByShell = accessBadgeHandledByShell,
+        syncIndicator = syncIndicator,
         saveError = saveError,
         isCampaignHistorian = isCampaignHistorian,
         isCampaignResponsible = isCampaignResponsible,
@@ -167,6 +172,7 @@ private fun CharacterSheetContent(
     loadDeityDetail: suspend (String, String?) -> DeityDetailView? = { _, _ -> null },
     readOnly: Boolean = false,
     accessBadgeHandledByShell: Boolean = false,
+    syncIndicator: SyncIndicator = SyncIndicator.SAVED,
     saveError: String? = null,
     isCampaignHistorian: Boolean = false,
     isCampaignResponsible: Boolean = false,
@@ -249,6 +255,7 @@ private fun CharacterSheetContent(
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalSheetSync provides syncIndicator,
         LocalSheetFieldCollaboration provides SheetFieldCollaboration(
             presence = fieldPresence,
             onFocus = onFieldFocus,
@@ -865,8 +872,14 @@ private fun SheetHeroIdentityRow(
 
 @Composable
 private fun SheetHeroFooterRow(character: Character, saveError: String?) {
-    val syncDescription = saveError ?: if (character.dirty) "Sincronizando alterações" else "Ficha sincronizada"
-    val syncTint = if (saveError == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val status = LocalSheetSync.current
+    val needsAttention = saveError != null || status == SyncIndicator.ATTENTION
+    val syncDescription = saveError ?: if (character.dirty && status == SyncIndicator.SAVED) {
+        "Alterações locais"
+    } else {
+        status.label
+    }
+    val syncTint = if (needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -874,7 +887,7 @@ private fun SheetHeroFooterRow(character: Character, saveError: String?) {
     ) {
         ComplianceMark()
         com.kinderman.sdo.ui.SdoRotatingSyncIcon(
-            syncing = character.dirty && saveError == null,
+            syncing = status == SyncIndicator.ACTIVE && !needsAttention,
             contentDescription = syncDescription,
             tint = syncTint,
         )

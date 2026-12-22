@@ -27,6 +27,7 @@ interface CharacterRepository {
         useRemote: Boolean,
         customValueJson: String? = null,
     ) = Unit
+    suspend fun resumeStalled(session: UserSession) = Unit
     suspend fun retryAccessDeniedDraft(session: UserSession, intentId: String) = Unit
     suspend fun discardDraft(session: UserSession, intentId: String) = Unit
     fun observeOfflineEditableIds(session: UserSession): Flow<Set<String>> = flowOf(emptySet())

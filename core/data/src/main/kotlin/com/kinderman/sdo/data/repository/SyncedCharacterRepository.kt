@@ -63,6 +63,10 @@ class SyncedCharacterRepository(
         syncEngine?.resolveIntentConflict(session, conflictId, useRemote, customValueJson)
     }
 
+    override suspend fun resumeStalled(session: UserSession) {
+        syncEngine?.resumeStalled(session)
+    }
+
     override suspend fun retryAccessDeniedDraft(session: UserSession, intentId: String) {
         syncEngine?.retryAccessDeniedDraft(session, intentId)
     }

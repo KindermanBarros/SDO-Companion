@@ -37,6 +37,7 @@ class WorkManagerSparkScheduler(private val context: Context) : SparkWorkSchedul
         if (accountId.isBlank() || accountId == DEMO_ACCOUNT_ID) return
         runCatching {
             val request = OneTimeWorkRequestBuilder<SparkSheetSyncWorker>()
+                .setInputData(androidx.work.workDataOf("accountId" to accountId))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -45,8 +46,8 @@ class WorkManagerSparkScheduler(private val context: Context) : SparkWorkSchedul
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
-                "spark-sheet-sync",
-                ExistingWorkPolicy.REPLACE,
+                "spark-sheet-sync-$accountId",
+                ExistingWorkPolicy.KEEP,
                 request,
             )
         }

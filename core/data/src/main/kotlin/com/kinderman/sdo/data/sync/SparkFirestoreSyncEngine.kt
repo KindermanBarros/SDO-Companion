@@ -66,6 +66,7 @@ class SparkFirestoreSyncEngine private constructor(
         clock: SparkClock = SystemSparkClock,
         currentUidProvider: () -> String? = { runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull() },
         drainDebounceMs: Long = 0L,
+        online: () -> Boolean = { true },
     ) : this(
         SparkEngineCollaborators.create(
             SparkSyncEngineState(
@@ -77,6 +78,7 @@ class SparkFirestoreSyncEngine private constructor(
                     clock = clock,
                     currentUidProvider = currentUidProvider,
                     drainDebounceMs = drainDebounceMs,
+                    online = online,
                 ),
             ),
         ),
@@ -85,6 +87,7 @@ class SparkFirestoreSyncEngine private constructor(
     constructor(
         context: Context,
         db: AppDatabase,
+        connectivity: com.kinderman.sdo.domain.repository.ConnectivityMonitor,
         scope: CoroutineScope,
         clock: SparkClock = SystemSparkClock,
     ) : this(
@@ -94,6 +97,7 @@ class SparkFirestoreSyncEngine private constructor(
         workScheduler = WorkManagerSparkScheduler(context),
         clock = clock,
         drainDebounceMs = 800L,
+        online = { connectivity.isOnline.value },
     )
 
     private val state get() = bundle.state
@@ -201,6 +205,8 @@ class SparkFirestoreSyncEngine private constructor(
         targetSheetId: String? = null,
         immediate: Boolean = true,
     ) = bundle.drainCoordinator.schedule(accountId, targetSheetId, immediate)
+
+    suspend fun resumeStalled(session: UserSession) = bundle.drainCoordinator.resumeStalled(session.uid)
 
     suspend fun drain(accountIdOverride: String? = null, targetSheetId: String? = null): Boolean =
         bundle.drainCoordinator.drain(accountIdOverride, targetSheetId)

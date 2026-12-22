@@ -31,12 +31,10 @@ internal class AppSyncCoordinator(
     private val currentSession: StateFlow<UserSession?>,
     private val accessibleCampaignIds: StateFlow<Set<String>>,
     private val manageableCampaignIds: StateFlow<Set<String>>,
-    private val loadState: MutableStateFlow<CharacterLoadState>,
     private val conflicts: MutableStateFlow<List<CharacterSyncConflict>>,
     private val syncFailure: MutableStateFlow<String?>,
     private val saveErrors: MutableStateFlow<Map<String, String>>,
     private val message: MutableStateFlow<String?>,
-    private val cloudSyncPulseMs: Long,
     private val autosaveDebounceMs: Long,
     private val editingIdleSyncDelayMs: Long,
 ) {
@@ -56,7 +54,6 @@ internal class AppSyncCoordinator(
     private val remoteSyncDebounceJobs = mutableMapOf<String, Job>()
     private val characterSyncJobs = mutableMapOf<String, Job>()
     private val characterSyncRerunPullRemote = mutableMapOf<String, Boolean>()
-    private var cloudSyncPulseJob: Job? = null
     private var syncJob: Job? = null
     private var syncRequested = false
     private var flushDraftsOnRerun = false
@@ -119,10 +116,18 @@ internal class AppSyncCoordinator(
     fun flushAndSync(trigger: RemoteSyncTrigger) {
         val session = currentSession.value ?: return
         cancelRemoteSyncDebounces()
+        android.util.Log.d("SDO_SYNC", "trigger=$trigger")
         scope.launch {
+            if (trigger == RemoteSyncTrigger.MANUAL && connectivityMonitor.isOnline.value) {
+                runCatching { repository.resumeStalled(session) }.onFailure {
+                    if (it is CancellationException) throw it
+                    syncFailure.value = "Falha ao retomar sincronização."
+                    return@launch
+                }
+            }
             val saved = localSaves.flush(session)
             if (saved && session == currentSession.value && shouldRunRemoteSync(automaticSync, trigger)) {
-                startSync(initial = false, flushDrafts = true)
+                startSync(flushDrafts = true)
             }
         }
     }
@@ -133,8 +138,6 @@ internal class AppSyncCoordinator(
         characterSyncJobs.values.forEach(Job::cancel)
         characterSyncJobs.clear()
         characterSyncRerunPullRemote.clear()
-        cloudSyncPulseJob?.cancel()
-        cloudSyncPulseJob = null
         syncJob?.cancel()
         syncJob = null
         syncRequested = false
@@ -151,7 +154,7 @@ internal class AppSyncCoordinator(
         if (!wasOnline && session != null && session.uid != AppViewModel.DEMO_USER_ID) {
             syncFailure.value = null
             lastSyncFailure = null
-            startSync(initial = false)
+            startSync()
         }
     }
 
@@ -159,18 +162,9 @@ internal class AppSyncCoordinator(
         if (!event.fromCloud) return
         val session = currentSession.value ?: return
         if (session.uid == AppViewModel.DEMO_USER_ID || !connectivityMonitor.isOnline.value) return
-        if (cloudSyncPulseMs > 0L) {
-            cloudSyncPulseJob?.cancel()
-            loadState.value = loadState.value.copy(cloudSyncing = true)
-            cloudSyncPulseJob = scope.launch {
-                delay(cloudSyncPulseMs)
-                if (!hasActiveSyncWork()) {
-                    loadState.value = loadState.value.copy(cloudSyncing = false)
-                }
-            }
-        }
+        android.util.Log.d("SDO_SYNC", "trigger=listener full=${event.fullSync} sheets=${event.characterIds.size}")
         if (event.fullSync) {
-            startSync(initial = false, fromCloud = true)
+            startSync()
         } else {
             event.characterIds.forEach { characterId ->
                 startCharacterSync(characterId, fromCloud = true)
@@ -182,7 +176,6 @@ internal class AppSyncCoordinator(
         val session = currentSession.value ?: return
         if (session.uid == AppViewModel.DEMO_USER_ID || characterId.isBlank()) return
         if (!connectivityMonitor.isOnline.value) {
-            loadState.value = CharacterLoadState()
             return
         }
         remoteSyncDebounceJobs.remove(characterId)?.cancel()
@@ -192,11 +185,10 @@ internal class AppSyncCoordinator(
         }
     }
 
-    fun startSync(initial: Boolean, fromCloud: Boolean = false, flushDrafts: Boolean = false) {
+    fun startSync(flushDrafts: Boolean = false) {
         val session = currentSession.value ?: return
         if (session.uid == AppViewModel.DEMO_USER_ID) return
         if (!connectivityMonitor.isOnline.value) {
-            loadState.value = CharacterLoadState()
             return
         }
         if (syncJob?.isActive == true) {
@@ -205,11 +197,6 @@ internal class AppSyncCoordinator(
             return
         }
         syncJob = scope.launch {
-            loadState.value = loadState.value.copy(
-                initialLoading = initial,
-                syncing = true,
-                cloudSyncing = loadState.value.cloudSyncing || fromCloud,
-            )
             try {
                 runCatching { executeFullSyncCycle(session, flushDrafts) }
                     .onSuccess(::reportSyncFailures)
@@ -249,17 +236,8 @@ internal class AppSyncCoordinator(
         }
     }
 
-    private fun hasActiveSyncWork(excludingJob: Job? = null): Boolean {
-        if (syncJob != null && syncJob !== excludingJob && syncJob?.isActive == true) return true
-        return characterSyncJobs.values.any { it !== excludingJob && it.isActive }
-    }
-
     private fun deferCharacterSyncIfBusy(characterId: String, fromCloud: Boolean): Boolean {
-        if (syncJob?.isActive == true) {
-            if (fromCloud) syncRequested = true else recordCharacterSyncRerun(characterId, fromCloud)
-            return true
-        }
-        if (characterSyncJobs[characterId]?.isActive == true) {
+        if (syncJob?.isActive == true || characterSyncJobs[characterId]?.isActive == true) {
             recordCharacterSyncRerun(characterId, fromCloud)
             return true
         }
@@ -272,10 +250,6 @@ internal class AppSyncCoordinator(
     }
 
     private suspend fun runCharacterSyncJob(session: UserSession, characterId: String, fromCloud: Boolean) {
-        loadState.value = loadState.value.copy(
-            syncing = true,
-            cloudSyncing = loadState.value.cloudSyncing || fromCloud,
-        )
         val thisJob = currentCoroutineContext()[Job]
         try {
             runCatching { repository.syncCharacter(session, characterId, pullRemote = fromCloud) }
@@ -284,28 +258,21 @@ internal class AppSyncCoordinator(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    android.util.Log.e("SDO_SYNC", "syncCharacter($characterId) failed", error)
+                    syncFailure.value = formatAppUserMessage(error, "Falha ao sincronizar ficha")
+                    android.util.Log.e("SDO_SYNC", "sheet=${characterId.hashCode()} failed: ${error.javaClass.simpleName}")
                 }
         } finally {
-            finishCharacterSyncJob(session, characterId, fromCloud, thisJob)
+            finishCharacterSyncJob(session, characterId, thisJob)
         }
     }
 
     private fun finishCharacterSyncJob(
         session: UserSession,
         characterId: String,
-        fromCloud: Boolean,
         thisJob: Job?,
     ) {
         if (characterSyncJobs[characterId] === thisJob) characterSyncJobs.remove(characterId)
         val rerunPull = characterSyncRerunPullRemote.remove(characterId)
-        val otherActive = hasActiveSyncWork(excludingJob = thisJob)
-        val keepCloudSyncing = cloudSyncPulseMs > 0L && cloudSyncPulseJob?.isActive == true
-        val clearCloudSyncing = fromCloud && !keepCloudSyncing && !otherActive
-        loadState.value = loadState.value.copy(
-            syncing = otherActive,
-            cloudSyncing = if (clearCloudSyncing) false else loadState.value.cloudSyncing,
-        )
         if (rerunPull != null && currentSession.value == session) {
             startCharacterSync(characterId, fromCloud = rerunPull)
         }
@@ -356,14 +323,11 @@ internal class AppSyncCoordinator(
     private fun finishFullSyncJob(thisJob: Job?) {
         if (syncJob !== thisJob) return
         syncJob = null
-        val otherActive = hasActiveSyncWork(excludingJob = thisJob)
-        val keepCloudSyncing = cloudSyncPulseJob?.isActive == true
-        loadState.value = CharacterLoadState(syncing = otherActive, cloudSyncing = keepCloudSyncing)
         if (syncRequested) {
             syncRequested = false
             val flushDrafts = flushDraftsOnRerun
             flushDraftsOnRerun = false
-            startSync(initial = false, flushDrafts = flushDrafts)
+            startSync(flushDrafts = flushDrafts)
         } else if (characterSyncRerunPullRemote.isNotEmpty()) {
             val reruns = characterSyncRerunPullRemote.toMap()
             characterSyncRerunPullRemote.clear()

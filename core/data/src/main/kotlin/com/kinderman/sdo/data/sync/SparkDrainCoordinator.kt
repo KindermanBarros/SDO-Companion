@@ -91,17 +91,30 @@ internal class SparkDrainCoordinator(
         }
     }
 
+    suspend fun resumeStalled(uid: String) = state.drainMutex.withLock {
+        if (!state.isAccountCurrent(uid)) return@withLock
+        localStore.withTransaction {
+            localStore.listActiveIntents(uid).filter { SheetRetry.paused(it.error) }.forEach {
+                localStore.upsertIntent(it.copy(error = "", updatedAt = state.clock.nowMillis()))
+            }
+        }
+    }
+
     suspend fun drain(accountIdOverride: String? = null, targetSheetId: String? = null): Boolean =
         state.drainMutex.withLock {
             clearScheduledDrain(targetSheetId)
             val uid = accountIdOverride ?: state.currentUidProvider() ?: return@withLock true
             if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return@withLock true
+            if (!state.online()) return@withLock false
             hooks.ensureAccountProjected(uid)
             if (!state.isAccountCurrent(uid)) return@withLock true
             val generation = state.sessionGeneration.get()
             val pending = prepareDrainQueue(uid, targetSheetId)
             if (pending.isEmpty()) return@withLock true
-            drainQueueInWaves(uid, generation, pending)
+            val now = state.clock.nowMillis()
+            val ready = pending.filterNot { SheetRetry.waiting(it, now) }
+            val needsWakeup = pending.any { !SheetRetry.paused(it.error) && SheetRetry.waiting(it, now) }
+            drainQueueInWaves(uid, generation, ready) && !needsWakeup
         }
 
     private suspend fun prepareDrainQueue(uid: String, targetSheetId: String?): List<SheetIntent> {
@@ -137,24 +150,19 @@ internal class SparkDrainCoordinator(
         generation: Long,
         pending: List<SheetIntent>,
     ): Boolean {
-        state.syncing.value = true
         var allTransientSucceeded = true
-        try {
-            val blockedOps = seedBlockedOperations(uid, pending)
-            val remainingQueue = ArrayDeque(pending)
-            var keepDraining = true
-            while (keepDraining && remainingQueue.isNotEmpty()) {
-                if (!state.isStillCurrent(uid, generation)) return true
-                val step = runSingleDrainWave(uid, generation, remainingQueue, blockedOps)
-                if (step.sessionInvalidated) return true
-                if (!step.allTransientSucceeded) allTransientSucceeded = false
-                keepDraining = step.shouldContinue
-            }
-            if (allTransientSucceeded) state.errors.value = null
-            return allTransientSucceeded
-        } finally {
-            state.syncing.value = false
+        val blockedOps = seedBlockedOperations(uid, pending)
+        val remainingQueue = ArrayDeque(pending)
+        var keepDraining = true
+        while (keepDraining && remainingQueue.isNotEmpty()) {
+            if (!state.isStillCurrent(uid, generation)) return true
+            val step = runSingleDrainWave(uid, generation, remainingQueue, blockedOps)
+            if (step.sessionInvalidated) return true
+            if (!step.allTransientSucceeded) allTransientSucceeded = false
+            keepDraining = step.shouldContinue
         }
+        if (allTransientSucceeded) state.errors.value = null
+        return allTransientSucceeded
     }
 
     private suspend fun runSingleDrainWave(
@@ -347,19 +355,24 @@ internal class SparkDrainCoordinator(
         blockedOps: MutableSet<String>,
     ): WaveItemOutcome = when (failure) {
         is SparkPermissionDeniedException -> handlePermissionDeniedFailure(uid, generation, intent, failure, blockedOps)
-        is SparkTransientNetworkException -> {
+        is CancellationException -> throw failure
+        else -> {
             state.recentLocalOperationIds.remove(intent.operationId)
-            localStore.upsertIntent(
-                intent.copy(
-                    status = SheetIntentStatus.PENDING,
-                    error = failure.message.orEmpty(),
-                    updatedAt = state.clock.nowMillis(),
-                ).toRecord(),
-            )
-            state.errors.value = failure.message
-            WaveItemOutcome(transientFailure = true)
+            val pending = pendingAfterFailure(intent, failure)
+            localStore.upsertIntent(pending.toRecord())
+            WaveItemOutcome(transientFailure = !SheetRetry.paused(pending.error))
         }
-        else -> throw failure
+    }
+
+    private fun pendingAfterFailure(intent: SheetIntent, failure: Throwable): SheetIntent {
+        if (!state.online()) return intent.copy(status = SheetIntentStatus.PENDING)
+        val transient = failure is SparkTransientNetworkException || failure is java.io.IOException
+        val pending = SheetRetry.failure(intent, state.clock.nowMillis(), transient)
+        android.util.Log.w(
+            "SDO_SYNC",
+            "operation=${intent.operationId.hashCode()} failure=${failure.javaClass.simpleName} retry=${pending.error}",
+        )
+        return pending
     }
 
     private suspend fun handlePermissionDeniedFailure(

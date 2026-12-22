@@ -28,3 +28,18 @@ Closing a sheet after losing connectivity still attempts to store edits that wer
 
 `fields/achievementsPayload` stores optional version-compatible achievement state with existing field revisions and owner/GM permissions. Empty or invalid payloads decode safely; writes are bounded below the Rules string limit.
 Session resource commands retain deltas when the stored ceiling matches the computed maximum. A stale or zero ceiling is repaired together with the current value using a revision-checked field SET, so valid recovery is accepted and concurrent updates surface a conflict. Spending, bounds, ownership, archive and lock policies remain enforced.
+
+## Phase 1 manual baseline
+
+Use a disposable authorized dev sheet. Capture time-bounded Logcat output with `adb logcat -v time SDO_SYNC:D '*:S'`. Enable `adb shell setprop log.tag.SDO_SYNC VERBOSE` only for estimated outgoing transaction payload size. Restore the prior setting afterward. Never attach sheet data or account IDs.
+
+| Scenario | Record and inspect |
+|---|---|
+| Open, idle 60 seconds, close | Count discovery, head and full reads, listener callbacks and unexpected writes. No idle rotation. |
+| Ten rapid adjustments | Sum transaction attempts, requested reads/writes and estimated bytes. Record final value and compare against phase 8 later. |
+| Offline save, force stop, reopen | Check authorized edits survive, no active spinner and no offline retry consumption. |
+| Reconnect and interrupt an acknowledgement | Correlate hashed operation and sheet tags, verify receipt lookup and a single applied adjustment. Check the second device remains independent. |
+| Persistent unavailability | Observe five retry deadlines, then Requer atenção. Tap sync for manual recovery. WorkManager may run later than the minimum delays. |
+| Denied collaborator | Confirm no automatic denial loop. Verify draft recovery after access restoration and preservation of unrelated edits. |
+
+Compare only equivalent initial states. Each transaction callback is an attempt. Counts are requested document operations, including aborted attempts. Snapshot counts describe returned documents. Payload size estimates exclude transport overhead. These diagnostics do not measure provider billing.

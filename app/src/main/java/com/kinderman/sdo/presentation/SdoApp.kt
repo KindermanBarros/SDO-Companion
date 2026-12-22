@@ -91,11 +91,11 @@ import com.kinderman.sdo.ui.LocalSdoUseNavigationRail
 import com.kinderman.sdo.ui.SdoContentDensity
 import com.kinderman.sdo.ui.SdoContentFrame
 import com.kinderman.sdo.ui.SdoGlobalSyncStatusPill
+import com.kinderman.sdo.ui.SyncIndicator
 import com.kinderman.sdo.ui.SdoNavigationBar
 import com.kinderman.sdo.ui.SdoNavigationItem
 import com.kinderman.sdo.ui.SdoNavigationRail
 import com.kinderman.sdo.ui.SdoPreferences
-import kotlinx.coroutines.delay
 
 private enum class AppSurface { DASHBOARD, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, SETTINGS }
 
@@ -115,7 +115,6 @@ private data class SdoShellData(
     val campaignInvites: List<CampaignInvite>,
     val campaignMembers: List<CampaignMember>,
     val owners: List<UserProfile>,
-    val loadState: CharacterLoadState,
     val offlineReadOnly: Boolean,
     val syncFailure: String?,
     val sheetSyncStatus: SheetSyncStatus,
@@ -130,8 +129,6 @@ private data class SdoShellData(
     val journalState: JournalUiState,
     val libraryState: LibraryUiState,
     val fieldPresence: Map<String, String>,
-    val isSyncingNow: Boolean,
-    val justUpdated: Boolean,
     val hasAccessDeniedDraft: Boolean,
 )
 
@@ -209,7 +206,6 @@ fun SdoApp(
     val campaignInvites by appViewModel.campaignInvites.collectAsStateWithLifecycle()
     val campaignMembers by appViewModel.campaignMembers.collectAsStateWithLifecycle()
     val owners by appViewModel.owners.collectAsStateWithLifecycle()
-    val characterLoadState by appViewModel.loadState.collectAsStateWithLifecycle()
     val offlineReadOnly by appViewModel.isOfflineReadOnly.collectAsStateWithLifecycle()
     val syncFailure by appViewModel.syncFailure.collectAsStateWithLifecycle()
     val sheetSyncStatus by appViewModel.sheetSyncStatus.collectAsStateWithLifecycle()
@@ -254,15 +250,6 @@ fun SdoApp(
         onClearSelectedId = { selectedId = null },
         onSetLibraryCampaignIds = libraryViewModel::setAccessibleCampaignIds,
         onClearFieldPresence = { id -> appViewModel.setFieldPresence(id, null, false) },
-    )
-
-    val isSyncingNow = isAppSyncingNow(characterLoadState, sheetSyncStatus)
-    val justUpdated = rememberJustUpdatedPulse(
-        uid = appSession?.uid,
-        isSyncingNow = isSyncingNow,
-        confirmedCount = sheetSyncStatus.confirmedCount,
-        offlineReadOnly = offlineReadOnly,
-        syncFailure = syncFailure,
     )
 
     SdoAppLifecycleEffects(
@@ -338,7 +325,6 @@ fun SdoApp(
             campaignInvites = campaignInvites,
             campaignMembers = campaignMembers,
             owners = owners,
-            loadState = characterLoadState,
             offlineReadOnly = offlineReadOnly,
             syncFailure = syncFailure,
             sheetSyncStatus = sheetSyncStatus,
@@ -353,8 +339,6 @@ fun SdoApp(
             journalState = journalState,
             libraryState = libraryState,
             fieldPresence = fieldPresence,
-            isSyncingNow = isSyncingNow,
-            justUpdated = justUpdated,
             hasAccessDeniedDraft = activeDeniedIntent != null,
         )
         val callbacks = buildSdoShellCallbacks(
@@ -640,42 +624,22 @@ private fun purgeDeletedCharacterFromBackStack(backStack: List<String>, deletedI
         },
     )
 
-private fun isAppSyncingNow(
-    loadState: CharacterLoadState,
-    sheetSyncStatus: SheetSyncStatus,
-): Boolean = loadState.syncing ||
-    loadState.cloudSyncing ||
-    sheetSyncStatus.isSyncing ||
-    sheetSyncStatus.sendingCount > 0 ||
-    sheetSyncStatus.pendingCount > 0
-
-@Composable
-private fun rememberJustUpdatedPulse(
-    uid: String?,
-    isSyncingNow: Boolean,
-    confirmedCount: Int,
-    offlineReadOnly: Boolean,
-    syncFailure: String?,
-): Boolean {
-    var lastSeenConfirmedCount by rememberSaveable(uid) { mutableStateOf<Int?>(null) }
-    var justUpdated by rememberSaveable(uid) { mutableStateOf(false) }
-    var wasSyncing by remember { mutableStateOf(false) }
-    LaunchedEffect(isSyncingNow, confirmedCount, offlineReadOnly, syncFailure) {
-        val previous = lastSeenConfirmedCount
-        lastSeenConfirmedCount = confirmedCount
-        val confirmedIncreased = previous != null && confirmedCount > previous
-        val finishedSync = wasSyncing && !isSyncingNow
-        wasSyncing = isSyncingNow
-        val healthyCompletion = !isSyncingNow && !offlineReadOnly && syncFailure == null
-        if ((finishedSync || confirmedIncreased) && healthyCompletion) {
-            justUpdated = true
-            delay(2_000L)
-            justUpdated = false
-        } else if (!healthyCompletion) {
-            justUpdated = false
-        }
+private fun SdoShellData.syncIndicator(sheetId: String? = null): SyncIndicator {
+    val status = sheetSyncStatus
+    val needsAttention = if (sheetId == null) {
+        status.hasActionRequired || syncFailure != null || saveErrors.isNotEmpty()
+    } else {
+        sheetId in status.stalledSheets || sheetId in status.problemSheets || saveErrors[sheetId] != null
     }
-    return justUpdated
+    val active = if (sheetId == null) status.isSyncing else sheetId in status.transferringSheets
+    val queued = if (sheetId == null) status.totalQueuedCount > 0 else sheetId in status.queuedSheets
+    return when {
+        needsAttention -> SyncIndicator.ATTENTION
+        offlineReadOnly -> SyncIndicator.OFFLINE
+        active -> SyncIndicator.ACTIVE
+        queued -> SyncIndicator.LOCAL
+        else -> SyncIndicator.SAVED
+    }
 }
 
 @Composable
@@ -831,10 +795,7 @@ private fun SdoShellTopStatusRow(
             )
         }
         SdoGlobalSyncStatusPill(
-            syncing = data.isSyncingNow,
-            justUpdated = data.justUpdated,
-            offline = data.offlineReadOnly,
-            hasError = data.sheetSyncStatus.hasActionRequired || data.syncFailure != null,
+            status = data.syncIndicator(),
             onClick = onSyncClick,
         )
     }
@@ -920,7 +881,7 @@ private fun SdoDashboardSurface(
         campaignMembers = data.campaignMembers,
         owners = data.owners,
         session = data.session,
-        cloudSyncing = data.loadState.cloudSyncing,
+        cloudSyncing = data.syncIndicator() == SyncIndicator.ACTIVE,
         compactCards = data.preferences.compactCards,
         collapseCampaignCards = data.preferences.collapseLongSections,
         showArchivedCampaigns = data.preferences.showArchivedCampaigns,
@@ -977,6 +938,7 @@ private fun SdoSheetSurface(
         character = selectedCharacter,
         characters = data.characters,
         saveError = data.saveErrors[selectedCharacter?.id],
+        syncIndicator = data.syncIndicator(selectedCharacter?.id),
         fieldPresence = data.fieldPresence,
         onFieldFocus = { field, focused ->
             if (nav.surface == AppSurface.SHEET || !focused) {

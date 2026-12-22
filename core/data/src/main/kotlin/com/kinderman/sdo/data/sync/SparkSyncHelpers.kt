@@ -39,12 +39,16 @@ interface SparkSyncEngineProvider {
 class SparkSheetSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = runCatching {
         val provider = applicationContext as SparkSyncEngineProvider
-        if (provider.sparkSyncEngine.drain()) Result.success() else Result.retry()
+        val uid = inputData.getString("accountId")
+        if (provider.sparkSyncEngine.drain(uid)) Result.success() else retryOrStop()
     }.getOrElse { error ->
         if (error is CancellationException) throw error
         Log.e("SDO_SYNC", "SparkSheetSyncWorker failed", error)
-        Result.retry()
+        retryOrStop()
     }
+
+    private fun retryOrStop(): Result =
+        if (runAttemptCount < 10) Result.retry() else Result.failure()
 }
 
 internal val sharedPlainGson = GsonBuilder().create()
@@ -414,7 +418,8 @@ private fun isPatchSetTarget(target: SparkTargetSpec): Boolean =
 
 private fun isCoalesceableIntent(intent: SheetIntent, dependedIds: Set<String>): Boolean {
     if (intent.status != SheetIntentStatus.PENDING || intent.type != OperationType.PATCH_FIELDS) return false
-    return intent.operationId !in dependedIds && intent.effectiveTargets().all(::isPatchSetTarget)
+    return intent.error.isEmpty() && intent.operationId !in dependedIds &&
+        intent.effectiveTargets().all(::isPatchSetTarget)
 }
 
 private fun isCoalesceableBatch(batch: SparkOperationBatch): Boolean =

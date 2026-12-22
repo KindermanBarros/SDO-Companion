@@ -159,45 +159,48 @@ fun SdoRotatingSyncIcon(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val transition = rememberInfiniteTransition(label = "sdo-sync-rotation")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "sdo-sync-angle",
-    )
+    val angle = if (syncing) {
+        rememberInfiniteTransition(label = "sdo-sync-rotation").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sdo-sync-angle",
+        )
+    } else {
+        null
+    }
     Icon(
         imageVector = Icons.Default.Sync,
         contentDescription = contentDescription,
         tint = tint,
-        modifier = modifier.graphicsLayer { rotationZ = if (syncing) angle else 0f },
+        modifier = modifier.graphicsLayer { rotationZ = angle?.value ?: 0f },
     )
+}
+
+enum class SyncIndicator(val label: String) {
+    SAVED("Salvo"),
+    LOCAL("Salvo no dispositivo"),
+    ACTIVE("Sincronizando"),
+    OFFLINE("Offline"),
+    ATTENTION("Requer atenção"),
 }
 
 @Composable
 fun SdoGlobalSyncStatusPill(
-    syncing: Boolean,
-    justUpdated: Boolean,
-    offline: Boolean,
-    hasError: Boolean,
+    status: SyncIndicator,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tint = when {
-        hasError -> MaterialTheme.colorScheme.error
-        offline -> MaterialTheme.colorScheme.onSurfaceVariant
-        syncing || justUpdated -> MaterialTheme.colorScheme.primary
+    val syncing = status == SyncIndicator.ACTIVE
+    val label = status.label
+    val tint = when (status) {
+        SyncIndicator.ATTENTION -> MaterialTheme.colorScheme.error
+        SyncIndicator.OFFLINE -> MaterialTheme.colorScheme.onSurfaceVariant
+        SyncIndicator.ACTIVE -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.secondary
-    }
-    val label = when {
-        syncing -> "SINCRONIZANDO"
-        justUpdated -> "ATUALIZADO"
-        offline -> "OFFLINE"
-        hasError -> "PENDENTE"
-        else -> "EM DIA"
     }
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
@@ -239,9 +242,9 @@ private fun CyberLoadingScreenPreview() {
 private fun SdoGlobalSyncStatusPillPreview() {
     SdoTheme {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SdoGlobalSyncStatusPill(syncing = false, justUpdated = false, offline = false, hasError = false, onClick = {})
-            SdoGlobalSyncStatusPill(syncing = true, justUpdated = false, offline = false, hasError = false, onClick = {})
-            SdoGlobalSyncStatusPill(syncing = false, justUpdated = false, offline = true, hasError = false, onClick = {})
+            SyncIndicator.entries.forEach { status ->
+                SdoGlobalSyncStatusPill(status = status, onClick = {})
+            }
         }
     }
 }

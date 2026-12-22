@@ -31,7 +31,9 @@ internal class SparkDependencyRebaser(
     private suspend fun isRemoteSheetAbsent(accountId: String, sheetId: String): Boolean {
         if (accountId == DEMO_ACCOUNT_ID) return true
         return try {
-            state.remoteGateway.runTransaction(sheetId) { it.getRoot(sheetId) == null }
+            state.transfers.track(accountId, sheetId, "check-root") {
+                state.remoteGateway.runTransaction(sheetId) { it.getRoot(sheetId) == null }
+            }
         } catch (_: SparkPermissionDeniedException) {
             false
         } catch (_: SparkTransientNetworkException) {
