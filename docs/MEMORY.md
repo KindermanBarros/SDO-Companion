@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-22 11:50 America/La_Paz — Simplification phase 3 (InDevReview)
+
+- Replaced implicit divine settlement and narrative gates with direct pillar, suppression and fate controls. Shared optional payments use existing Destiny and named scene history. Vessel grants survive deactivation. Tab visibility and life adjustments remain independent. Removed automatic channel penalties and effect removal.
+- Preserved payloads, access checks, promotion requirements and supported permanent ranges. Rollback previews its consequences and preserves current PD. Direct resource corrections no longer change related runtime fields in the Session delta path.
+- Static source, XML and diff review. Branch CI owns Android compilation, detekt and lint. [Device checks](product/requirements/divine-automation.md#manual-checks-for-phase-3) remain pending. Automated tests deferred per owner. Phase 4 covers generic ability execution and remaining gameplay restrictions.
+
 ## 2026-12-22 11:35 America/La_Paz — Simplification phase 2 (InDevReview)
 
 - Owner continued the staged refactor. [Automation inventory](product/requirements/simplification-product.md#automation-inventory) maps A–F decisions to sheet, Session, campaign, Compendium, divine and synchronization requirements at f60cc65. The [phase 1 CI run](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51094220544) passed. Device measurements remain outstanding.

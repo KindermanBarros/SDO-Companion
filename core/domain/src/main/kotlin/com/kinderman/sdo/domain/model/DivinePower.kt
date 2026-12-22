@@ -20,7 +20,6 @@ enum class DivineLinkTargetType(val label: String) {
     VESSEL("Receptáculo físico"),
 }
 
-/** List order is creation order; unsupported links suspend newest first. */
 @Serializable
 data class DivineLink(
     val id: String = "",
@@ -78,28 +77,22 @@ fun Character.divineLinkOverloadCost(): Int =
 
 fun Character.isConceptualDeity(): Boolean = derivedDivineEffects().usesConceptualPillars
 
-/** A deity's physical Receptáculo is valid only while alive (PV > 0) and the deity is ACTIVE. */
+/** Advisory only. The table chooses activation and visibility. */
 fun Character.isVesselAlive(): Boolean =
     life.current > 0 && divineRuntime.divineFate == DivineFate.ACTIVE
 
 /** True when tactical Receptáculo mechanics apply (always true for tactical tiers). */
 fun Character.isVesselOperational(): Boolean =
-    !isConceptualDeity() || (divineRuntime.vesselActive && isVesselAlive())
+    !isConceptualDeity() || divineRuntime.vesselActive
 
 /** True when Receptáculo tactical sheet tabs should be visible. */
 fun Character.showsVesselTabs(): Boolean =
-    !isConceptualDeity() || (isVesselOperational() && !divineRuntime.hideVesselTabs)
+    !isConceptualDeity() || !divineRuntime.hideVesselTabs
 
-/** Defeat is banishment, not death; metaphysical acts remain available. */
-fun Character.canPerformDivineActs(): Boolean =
-    divineRuntime.divineFate != DivineFate.SEALED &&
-        divineRuntime.divineFate != DivineFate.ERASED
-
-fun Character.canDelegateDivinePower(): Boolean = canPerformDivineActs()
-
-fun Character.divineLinkValidationError(link: DivineLink, sceneId: String): String? = when {
-    !canDelegateDivinePower() -> "A deidade não pode delegar poder neste estado."
-    link.id.isBlank() || sceneId.isBlank() -> "Informe o vínculo e a cena."
+fun divineLinkValidationError(link: DivineLink): String? = when {
+    link.id.isBlank() -> "Informe o vínculo."
+    (link.id == DIVINE_VESSEL_LINK_ID) != (link.targetType == DivineLinkTargetType.VESSEL) ->
+        "Identificador reservado ao Receptáculo."
     link.grantedAbilities.any { it.kind !in DivineLink.allowedGrantedKinds } ->
         "Apenas Poderes ou Magias podem ser entregues por um vínculo divino."
     else -> null
@@ -114,12 +107,12 @@ fun Character.eligibleCompanionTargets(characters: List<Character>): List<Charac
     }.sortedBy { it.name.lowercase() }
 }
 
-fun Character.canCastDomainAct(pdCost: Int): Boolean {
-    val effects = derivedDivineEffects()
-    return canPerformDivineActs() &&
-        !effects.domainActsBlockedByTabu &&
-        pdCost >= 0 &&
-        destiny.current >= pdCost
+fun Character.canPayDivineCost(cost: Int): Boolean =
+    cost >= 0 && destiny.current >= cost && divineRuntime.pdSpentInCurrentScene <= Int.MAX_VALUE - cost
+
+fun Character.divineOverloadDue(sceneId: String): Int {
+    val paid = divineRuntime.linkScenePayments[sceneId.trim()] ?: 0
+    return (divineLinkOverloadCost() - paid.coerceAtLeast(0)).coerceAtLeast(0)
 }
 
 fun Character.domainActAbilities(): List<Ability> = allCanonicalAbilitiesSafely().filter { ability ->
@@ -128,90 +121,4 @@ fun Character.domainActAbilities(): List<Ability> = allCanonicalAbilitiesSafely(
     }
     val cost = ability.cost as? AbilityCost.PowerCost
     cost != null && (cost.resource == SpendableResource.PD || cost.isDivineOrLuckBased)
-}
-
-fun Character.divineFateValidationError(
-    fate: DivineFate,
-    causeId: String,
-    establishedVulnerabilityId: String = "",
-): String? = when {
-    causeId.isBlank() -> "Informe a causa narrativa."
-    causeId in divineRuntime.divineFateCauseIds -> "Esta causa já foi aplicada."
-    divineRuntime.divineFate == DivineFate.ERASED -> "A essência foi apagada."
-    fate == DivineFate.ERASED -> "O apagamento exige conflito divino e acesso à essência."
-    fate == DivineFate.SEALED && establishedVulnerabilityId.isBlank() ->
-        "O selamento exige uma vulnerabilidade estabelecida."
-    else -> null
-}
-
-fun Character.divineSuppressionValidationError(
-    amount: Int,
-    causeId: String,
-    sceneId: String,
-): String? = when {
-    amount !in 1..2 -> "A supressão deve ser de 1 ou 2 pontos."
-    causeId.isBlank() || sceneId.isBlank() -> "Informe a causa e a cena."
-    causeId in divineRuntime.suppressionCauseIds -> "Esta causa já foi aplicada."
-    else -> null
-}
-
-fun Character.divineRestorationValidationError(
-    pillar: DivinePillarKind,
-    sceneId: String,
-    sessionId: String,
-    causeResolved: Boolean = false,
-): String? = when {
-    !causeResolved -> "O Mestre deve confirmar a resolução da causa."
-    sceneId.isBlank() || sessionId.isBlank() -> "Informe a cena e a sessão."
-    sceneId in divineRuntime.restorativeSceneIds -> "Esta cena já restaurou um Pilar."
-    sessionId in divineRuntime.restorationSessionIds -> "A restauração desta sessão já foi usada."
-    divineRuntime.pillarSuppression.get(pillar) == 0 -> "Este Pilar não está suprimido."
-    else -> null
-}
-
-fun Character.permanentDivinePillarValidationError(
-    pillar: DivinePillarKind,
-    delta: Int,
-    arcId: String,
-    milestoneId: String,
-    sceneId: String,
-): String? {
-    val cap = when (divineAscension.tier) {
-        DivineTier.LESSER_GOD -> 4
-        DivineTier.GREATER_GOD -> 5
-        else -> return "Apenas deuses Menores e Maiores usam progressão de Pilares."
-    }
-    val usedArcs = if (delta > 0) divineRuntime.growthArcIds else divineRuntime.lossArcIds
-    return when {
-        delta != 1 && delta != -1 -> "A mudança deve ser de 1 ponto."
-        arcId.isBlank() || milestoneId.isBlank() || sceneId.isBlank() ->
-            "Informe o arco, o marco narrativo e a cena."
-        arcId in usedArcs -> "A mudança deste arco já foi usada."
-        milestoneId in divineRuntime.pillarMilestoneIds -> "Este marco já foi usado."
-        divineAscension.pillars.get(pillar) + delta !in 0..cap ->
-            "A mudança excede os limites da categoria."
-        else -> null
-    }
-}
-
-fun Character.divineErasureValidationError(
-    target: Character,
-    causeId: String,
-    establishedVulnerabilityId: String,
-    contestResolved: Boolean = false,
-    trueEssenceAccessible: Boolean = false,
-    safeguardsOvercome: Boolean = false,
-): String? = when {
-    !contestResolved || !trueEssenceAccessible || !safeguardsOvercome ->
-        "Resolva o conflito, alcance a essência e supere suas salvaguardas."
-    !canPerformDivineActs() -> "A deidade não pode realizar atos neste estado."
-    divineAscension.tier != DivineTier.GREATER_GOD ||
-        target.divineAscension.tier != DivineTier.LESSER_GOD ->
-        "O apagamento exige um Deus Maior contra um Deus Menor."
-    destiny.current < 7 -> "O apagamento exige 7 PD."
-    causeId.isBlank() || establishedVulnerabilityId.isBlank() ->
-        "Informe a causa e a vulnerabilidade estabelecida."
-    target.divineRuntime.divineFate == DivineFate.ERASED ||
-        causeId in target.divineRuntime.divineFateCauseIds -> "Este apagamento já foi resolvido."
-    else -> null
 }

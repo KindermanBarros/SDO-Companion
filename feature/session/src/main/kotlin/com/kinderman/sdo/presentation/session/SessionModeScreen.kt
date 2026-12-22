@@ -502,7 +502,7 @@ private fun SessionDivineActsLinksPanel(
         DivineDomainActsCard(
             character = character,
             editable = editable,
-            onExecuteAct = { next ->
+            onPayAct = { next ->
                 error = null
                 onUpdateCharacter(next)
             },
@@ -640,8 +640,8 @@ private fun SessionQuickActionsCard(
         SessionLoadConditionBanner(character.loadCondition)
         Text(stringResource(R.string.session_quick_actions), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CharacterActionButton(stringResource(R.string.session_damage), !readOnly && vesselOperational, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage"), onDamage)
-            CharacterActionButton(stringResource(R.string.session_heal), !readOnly && vesselOperational, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal"), onHeal)
+            CharacterActionButton(stringResource(R.string.session_damage), !readOnly, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("session_damage"), onDamage)
+            CharacterActionButton(stringResource(R.string.session_heal), !readOnly, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_heal"), onHeal)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CharacterActionButton(stringResource(R.string.session_quick_items), true, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("session_quick_items"), onJumpToEquipment)
@@ -693,7 +693,7 @@ private fun SessionDeitySummaryBanner(character: Character, vesselOperational: B
                         if (vesselOperational) {
                             "Corpo físico ativo — dano, cura e combate tático disponíveis."
                         } else {
-                            "Corpo físico inativo — ative em Atos e Vínculos logo abaixo para combate tático."
+                            "Corpo físico inativo. Dano e cura continuam disponíveis para ajustes."
                         },
                     ),
                 ),

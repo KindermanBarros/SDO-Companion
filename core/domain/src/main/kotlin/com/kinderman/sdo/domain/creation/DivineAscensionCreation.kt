@@ -148,7 +148,6 @@ object DivineAscensionCreation {
         val newCeiling = updated.destinyMaximum
         return updated.copy(
             destiny = updated.destiny.copy(
-                current = updated.destiny.current.coerceIn(0, newCeiling),
                 maximum = newCeiling,
             ),
         )
@@ -339,7 +338,7 @@ object DivineAscensionCreation {
 
         val actAbilities = buildDomainActAbilities(draft)
         val mergedAbilities = mergeDomainActAbilities(ascended.allCanonicalAbilitiesSafely(), actAbilities)
-        val minGrantedPd = maxOf(ascended.destiny.current, target.pdPerSession).coerceIn(0, ascended.destinyMaximum)
+        val minGrantedPd = maxOf(ascended.destiny.current, target.pdPerSession.coerceIn(0, ascended.destinyMaximum))
         return ascended.copy(
             abilities = mergedAbilities,
             destiny = ascended.destiny.copy(current = minGrantedPd, maximum = ascended.destinyMaximum),

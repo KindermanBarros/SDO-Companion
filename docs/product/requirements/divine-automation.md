@@ -4,6 +4,14 @@
 
 Phase 3 changes gameplay. Phase 6 changes authorization. Keep those scopes separate. Source links pin the pre-change version. All outcomes below describe code paths, not device observations.
 
+## Phase 3 behavior
+
+The inventory below describes the earlier baseline. Current controls preserve the serialized runtime and prior scene IDs. Permanent pillars retain the supported 0–4 or 0–5 tier range. Persistent and scene reductions are editable independently. The effective calculation counts at most two points and shows a warning beyond that. No narrative IDs are required for edits.
+
+A named scene is needed only for the optional overload payment. Charge the positive difference between the current excess and prior payment, with no automatic refunds. If funds are insufficient, leave the sheet unchanged. Direct PD corrections never count as spending. Domain Act payment does not resolve the act. Session ability execution remains a separate command for phase 4.
+
+Vessel activation manages only the reserved link, retaining its grants while inactive. Visibility follows the saved switch. Fate is a reversible label. Corruption and channeling no longer remove effects, force exhaustion or prohibit use. Confirmed scene reset clears temporary suppression, Tabu, channeling and the scene counter, preserving named payments. Promotion authorization remains unchanged.
+
 ## State ownership
 
 - The ascension profile owns tier, identity and permanent pillars. The runtime owns suppression, links, marks, scene counters, vessel and fate. [DivineSheetPayloads L14](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/domain/src/main/kotlin/com/kinderman/sdo/domain/model/DivineSheetPayloads.kt#L14) splits passives from ascension while reading older combined data.
@@ -46,4 +54,6 @@ The power editor currently combines edit permission and ascension authority. [Sp
 1. Lower effective Presença from five to four with ten points occupied. Expect capacity eight, excess two, unchanged links, PD and payment history after reload.
 2. Set life to zero with an active vessel. Confirm navigation and manual recovery remain reachable. Record defeat without deleting a link.
 3. Raise corruption from 99 to 100 with a channelled condition and modifier. Keep both until explicitly removed. Correct PD without adding a scene payment.
-4. Edit a passive as an authorized owner, reconnect and verify profile and unrelated abilities. Check old combined payloads and a denied promotion separately.
+4. Pay two points in a named scene. Reopen in Session, use the same ID and verify zero due. Increase excess to three and verify one due. Confirm resetting the scene preserves the receipt and persistent suppression.
+5. Toggle the vessel with grants and verify the grants survive. Check visibility separately. Preview a tier rollback and cancel before confirming it on a disposable sheet.
+6. Edit a passive as an authorized owner, reconnect and verify profile and unrelated abilities. Check old combined payloads and a denied promotion separately.

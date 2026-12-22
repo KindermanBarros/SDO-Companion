@@ -36,6 +36,10 @@ import com.kinderman.sdo.domain.catalog.DivineDomainActPreset
 import com.kinderman.sdo.domain.model.Ability
 import com.kinderman.sdo.domain.model.AbilityCost
 import com.kinderman.sdo.domain.model.AbilityKind
+import com.kinderman.sdo.domain.creation.DivineAscensionCreation
+import com.kinderman.sdo.domain.model.Character
+import com.kinderman.sdo.domain.model.DivinePillarKind
+import com.kinderman.sdo.domain.model.allCanonicalAbilitiesSafely
 import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.Duration
 import com.kinderman.sdo.domain.model.DurationKind
@@ -378,13 +382,14 @@ private fun DivineDomainActPresetCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DivineRollbackDialog(
-    currentTier: DivineTier,
+    character: Character,
     targets: List<DivineTier>,
     onDismiss: () -> Unit,
     onConfirm: (DivineTier) -> Unit,
 ) {
-    var selected by rememberSaveable(currentTier) { mutableStateOf(targets.firstOrNull() ?: DivineTier.MORTAL) }
-    val summary = rollbackImpactSummary(selected)
+    val currentTier = character.divineAscension.tier
+    var selected by rememberSaveable(character.id, currentTier) { mutableStateOf(targets.firstOrNull() ?: DivineTier.MORTAL) }
+    val summary = rollbackImpactSummary(character, selected)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -392,7 +397,7 @@ internal fun DivineRollbackDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Reverter Ascensão Divina", color = MaterialTheme.colorScheme.error) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     "Selecione a categoria para a qual deseja reverter este personagem (atual: ${currentTier.label}).",
                     style = MaterialTheme.typography.bodySmall,
@@ -428,14 +433,24 @@ internal fun DivineRollbackDialog(
     )
 }
 
-private fun rollbackImpactSummary(targetTier: DivineTier): String = when (targetTier) {
-    DivineTier.MORTAL ->
-        "Remove a ascensão divina, Pilares, vínculos, passivas e atos divinos gerados na ascensão, restaurando a ficha mortal (5 PD)."
-    DivineTier.AVATAR, DivineTier.DEMIGOD ->
-        "Remove a escala conceitual (Pilares, passivas e atos divinos gerados na ascensão) e ajusta a reserva para ${targetTier.label} (5 PD)."
-    DivineTier.LESSER_GOD ->
-        "Reverte de Deus Maior para Deus Menor: rebalanceia Pilares para 8 pontos (máx. 4), remove a Restrição Material e ajusta o teto para 5 PD."
-    DivineTier.GREATER_GOD, DivineTier.PRIMORDIAL -> ""
+private fun rollbackImpactSummary(character: Character, targetTier: DivineTier): String {
+    val next = DivineAscensionCreation.rollbackAscension(character, targetTier)
+    val retained = next.allCanonicalAbilitiesSafely().map { it.id }.toSet()
+    val removed = character.allCanonicalAbilitiesSafely().filterNot { it.id in retained }
+    val pillars = next.divineAscension.pillars
+    return buildString {
+        appendLine("Destino após a mudança: ${next.destiny.current}/${next.destinyMaximum} PD.")
+        if (targetTier == DivineTier.LESSER_GOD) {
+            appendLine("Remove a restrição material e ajusta os pilares.")
+            appendLine(DivinePillarKind.entries.joinToString { "${it.label} ${pillars.get(it)}" })
+        } else {
+            appendLine("Limpa pilares, supressões e vínculos. Desativa o Receptáculo e redefine o estado da deidade.")
+            character.divineRuntime.links.forEach { appendLine("− ${it.displayName()}") }
+        }
+        val passives = character.divineAscension.passiveCapabilities - next.divineAscension.passiveCapabilities.toSet()
+        passives.forEach { appendLine("− Passiva: ${it.name}") }
+        removed.forEach { appendLine("− Habilidade: ${it.name}") }
+    }.trim()
 }
 
 @Composable

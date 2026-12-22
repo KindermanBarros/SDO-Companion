@@ -29,14 +29,14 @@
     <string name="character_divine_add_mark">Adicionar marca</string>
     <string name="character_divine_scene_pd">Destino gasto na cena: %1$d PD</string>
     <string name="character_divine_autonomy">CD do teste de autonomia: %1$d</string>
-    <string name="character_divine_blocked">Atos de Domínio bloqueados nesta cena.</string>
+    <string name="character_divine_blocked">Tabu violado nesta cena. A mesa decide se o ato pode ocorrer.</string>
     <string name="character_divine_domain_act">Realizar Ato de Domínio</string>
     <string name="character_divine_reset">Reiniciar cena divina</string>
     <string name="character_divine_recover">Recuperar 1 PD</string>
     <string name="character_divine_corruption">Corrupção Divina</string>
     <string name="character_divine_corruption_value">%1$d%% · %2$s</string>
     <string name="character_divine_resolve_corruption">Resolver corrupção</string>
-    <string name="character_divine_reset_confirm">Zera o gasto de Destino na cena e encerra o bloqueio por violação de Tabu.</string>
+    <string name="character_divine_reset_confirm">Zera os gastos de PD, a supressão temporária e os marcadores de Tabu e canalização da cena. Mantém vínculos e pagamentos registrados.</string>
     <string name="character_divine_recover_anchor">Registre o sacrifício de uma Âncora ou Santuário para recuperar 1 PD.</string>
     <string name="character_divine_recover_sanity">Gaste 10% da Sanidade máxima, arredondando para cima, para recuperar 1 PD.</string>
     <string name="character_divine_apply">Confirmar</string>
@@ -73,8 +73,8 @@
     <string name="character_divine_autonomy_unknown">Teste de autonomia necessário: CD 15 + Presença atual da patrona (não informada).</string>
     <string name="character_divine_pillar_current_permanent">%1$s: %2$d atual / %3$d permanente</string>
     <string name="character_divine_defeated">Manifestação banida; derrota não implica morte divina.</string>
-    <string name="character_divine_fate_blocked">Entidade selada ou apagada: canalização bloqueada.</string>
-    <string name="character_divine_pillar_milestones_only">Altere Pilares permanentes pelo fluxo de marcos do poder divino.</string>
+    <string name="character_divine_fate_blocked">Confira com a mesa os efeitos do estado da deidade.</string>
+    <string name="character_divine_pillar_milestones_only">Ajuste os valores permanentes em Pilares e estado da deidade.</string>
     <string name="character_divine_passives_presets_title">Presets de Passivas Divinas</string>
     <string name="character_divine_passives_editor_title">Passiva Divina</string>
 </resources>

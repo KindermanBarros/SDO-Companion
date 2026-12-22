@@ -34,8 +34,11 @@ import com.kinderman.sdo.domain.model.CharacterDivineRuntime
 import com.kinderman.sdo.domain.model.DivineLink
 import com.kinderman.sdo.domain.model.DivineLinkTargetType
 import com.kinderman.sdo.domain.model.DivineRules
-import com.kinderman.sdo.domain.model.canCastDomainAct
-import com.kinderman.sdo.domain.model.castDivineDomainAct
+import com.kinderman.sdo.domain.model.canPayDivineCost
+import com.kinderman.sdo.domain.model.divineOverloadDue
+import com.kinderman.sdo.domain.model.payDivineOverload
+import com.kinderman.sdo.ui.SdoField
+import com.kinderman.sdo.domain.model.payDivineCost
 import com.kinderman.sdo.domain.model.convertVitalityOrAnchorToDestiny
 import com.kinderman.sdo.domain.model.currentDivinePillars
 import com.kinderman.sdo.domain.model.derivedDivineEffects
@@ -63,14 +66,12 @@ import com.kinderman.sdo.ui.SdoSwitch
 import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.TelemetryTag
 
-private const val ACTIVE_SCENE_ID = "cena-atual"
-
 private fun vesselActivationStatus(
     character: Character,
     runtime: CharacterDivineRuntime,
     vesselAlive: Boolean,
 ): String = when {
-    !vesselAlive -> "Indisponível · PV ${character.life.current}/${character.lifeMaximum}"
+    !vesselAlive -> "Verifique o estado · PV ${character.life.current}/${character.lifeMaximum}"
     runtime.vesselActive -> "Ativo · PV ${character.life.current}/${character.lifeMaximum}"
     else -> "Desativado"
 }
@@ -83,12 +84,12 @@ private val vesselInfoItems = listOf(
     ),
     SdoInfoItem(
         title = "Condição do Corpo",
-        body = "Só pode permanecer ativo enquanto o corpo físico estiver vivo (PV > 0) e a deidade estiver ativa.",
+        body = "Confira os PV e o estado da deidade. A mesa decide se o corpo pode agir.",
         badge = "PV > 0",
     ),
     SdoInfoItem(
         title = "Combate & Magias",
-        body = "Habilita combate tático, equipamento e abas de ficha mortal enquanto encarnado.",
+        body = "A visibilidade das abas táticas é ajustada separadamente na ficha.",
     ),
 )
 
@@ -100,12 +101,12 @@ private fun domainActsInfoItems(dominio: Int, baseDc: Int) = listOf(
     ),
     SdoInfoItem(
         title = "Violação de Tabu",
-        body = "Quebrar o Tabu custa ${DivineRules.TABU_VIOLATION_PD_COST} PD imediatamente e bloqueia Atos de Domínio até o fim da cena.",
+        body = "A regra sugere ${DivineRules.TABU_VIOLATION_PD_COST} PD e pausa nos Atos até o fim da cena. A mesa decide.",
         badge = "TABU",
     ),
     SdoInfoItem(
         title = "Recuperação & Cena",
-        body = "Recupere PD convertendo Vitalidade/Âncora ou reinicie os gastos e bloqueios ao trocar de cena.",
+        body = "Recupere PD convertendo Vitalidade/Âncora ou reinicie os gastos e marcadores ao trocar de cena.",
     ),
 )
 
@@ -117,7 +118,7 @@ private val divineLinksInfoItems = listOf(
     ),
     SdoInfoItem(
         title = "Sobrecarga",
-        body = "Até +2 acima da capacidade ao custo de 1 PD por ponto excedente por cena; vínculos sem suporte ficam suspensos.",
+        body = "Sugestão: até 2 pontos extras, a 1 PD por ponto por cena. O pagamento é opcional e não altera vínculos.",
         badge = "LIMITE +2",
     ),
     SdoInfoItem(
@@ -173,7 +174,7 @@ fun DivineVesselActivationCard(
                                 .onFailure { onFailure(it.message) }
                         }
                     },
-                    enabled = editable && (vesselOperational || vesselAlive),
+                    enabled = editable,
                 )
             }
         }
@@ -190,7 +191,7 @@ fun DivineDomainActsCard(
     modifier: Modifier = Modifier,
     onOpenCatalog: (() -> Unit)? = null,
     onCreateManual: (() -> Unit)? = null,
-    onExecuteAct: ((Character) -> Unit)? = null,
+    onPayAct: ((Character) -> Unit)? = null,
 ) {
     val runtime = character.divineRuntime
     val effects = character.derivedDivineEffects()
@@ -238,12 +239,12 @@ fun DivineDomainActsCard(
             character = character,
             domainAbilities = domainAbilities,
             baseDc = baseDc,
-            onExecuteAct = onExecuteAct?.takeIf { editable },
+            onPayAct = onPayAct?.takeIf { editable },
         )
         if (editable) {
             DivineDomainSceneActions(
                 canRecover = character.destiny.current < character.destinyMaximum,
-                hasSceneActivity = runtime.tabuViolatedInScene ||
+                hasSceneActivity = runtime.scenePillarSuppression.totalPoints > 0 || runtime.tabuViolatedInScene ||
                     runtime.pdSpentInCurrentScene > 0 ||
                     runtime.channeledInCurrentScene,
                 onConfirmRecover = onConfirmRecover,
@@ -298,7 +299,7 @@ private fun DivineDomainActsList(
     character: Character,
     domainAbilities: List<Ability>,
     baseDc: Int,
-    onExecuteAct: ((Character) -> Unit)?,
+    onPayAct: ((Character) -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (domainAbilities.isEmpty()) {
@@ -314,9 +315,9 @@ private fun DivineDomainActsList(
                     act = act,
                     pdCost = pdCost,
                     baseDc = baseDc,
-                    canCast = character.canCastDomainAct(pdCost),
-                    onExecute = onExecuteAct?.let { execute ->
-                        { execute(character.castDivineDomainAct(pdCost)) }
+                    canPay = character.canPayDivineCost(pdCost),
+                    onPay = onPayAct?.let { execute ->
+                        { execute(character.payDivineCost(pdCost)) }
                     },
                 )
             }
@@ -330,8 +331,8 @@ private fun DivineDomainActItemCard(
     act: Ability,
     pdCost: Int,
     baseDc: Int,
-    canCast: Boolean,
-    onExecute: (() -> Unit)?,
+    canPay: Boolean,
+    onPay: (() -> Unit)?,
 ) {
     SdoInsetCard(accent = DivineGoldAccent, contentPadding = 12.dp, verticalSpacing = 6.dp) {
         FlowRow(
@@ -348,13 +349,13 @@ private fun DivineDomainActItemCard(
         if (act.effect.isNotBlank()) {
             Text(act.effect, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onExecute != null) {
+        if (onPay != null && pdCost > 0) {
             SdoButton(
-                onClick = onExecute,
-                enabled = canCast,
+                onClick = onPay,
+                enabled = canPay,
                 modifier = Modifier.fillMaxWidth().testTag("divine_execute_act_${act.id}"),
             ) {
-                Text("Executar Ato (-$pdCost PD)")
+                Text(if (canPay) "Descontar $pdCost PD" else "PD insuficientes para o desconto")
             }
         }
     }
@@ -404,6 +405,9 @@ fun DivineLinksSection(
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         DivineLinksHeader(load = load, capacity = capacity, overload = overload)
+        if (editable && overload > 0) {
+            DivineOverloadPayment(character, onChange)
+        }
         if (editable) {
             SdoButton(
                 onClick = { creatingLink = true },
@@ -456,19 +460,46 @@ fun DivineLinksSection(
     }
 }
 
+@Composable
+private fun DivineOverloadPayment(character: Character, onChange: (Character) -> Unit) {
+    var scene by rememberSaveable(character.id) { mutableStateOf("") }
+    val due = character.divineOverloadDue(scene)
+    val canPay = character.canPayDivineCost(due)
+    SdoField(
+        label = "Cena para pagamento opcional",
+        value = scene,
+        onValueChange = { scene = it },
+        supportingText = "Use o mesmo identificador para descontar o que já foi pago nesta cena.",
+        modifier = Modifier.fillMaxWidth(),
+    )
+    SdoOutlinedButton(
+        onClick = { onChange(character.payDivineOverload(scene)) },
+        enabled = scene.isNotBlank() && due > 0 && canPay,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            when {
+                due == 0 -> "Sobrecarga já paga nesta cena"
+                !canPay -> "Saldo insuficiente para pagar $due PD"
+                else -> "Pagar sobrecarga ($due PD)"
+            },
+        )
+    }
+}
+
 private fun applyDivineLinkUpdate(
     character: Character,
     link: DivineLink,
     onChange: (Character) -> Unit,
     onError: (String?) -> Unit,
 ) {
-    val validationError = character.divineLinkValidationError(link, ACTIVE_SCENE_ID)
+    val validationError = divineLinkValidationError(link)
     if (validationError != null) {
         onError(validationError)
         return
     }
     onError(null)
-    onChange(character.withDivineLink(link, ACTIVE_SCENE_ID))
+    onChange(character.withDivineLink(link))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -486,7 +517,7 @@ private fun DivineLinksHeader(load: Int, capacity: Int, overload: Int) {
         ) {
             TelemetryTag("VÍNCULOS · $load/$capacity", DivineGoldAccent)
             if (overload > 0) {
-                TelemetryTag("+$overload PD/CENA", MaterialTheme.colorScheme.error)
+                TelemetryTag("EXCESSO +$overload", MaterialTheme.colorScheme.error)
             }
         }
         SdoInfoButton(

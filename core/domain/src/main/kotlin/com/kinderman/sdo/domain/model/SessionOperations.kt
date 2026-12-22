@@ -292,15 +292,9 @@ private fun Character.useAbility(command: SessionCommand): Character {
 private fun Character.useCanonicalAbility(ability: Ability, command: SessionCommand): Character {
     require(ability.available) { "Esta habilidade não está disponível agora." }
     val isDivinePower = ability.isDivinePowerCost()
-    if (isDivinePower && derivedDivineEffects().usesConceptualPillars) {
-        require(!divineRuntime.tabuViolatedInScene) {
-            "Atos de Domínio estão bloqueados nesta cena por violação de Tabu."
-        }
-    }
     val prepared = if (ability.requiresChanneling(isDivinePower)) channelDivineOrArcanePower() else this
     val paid = prepared.payAbilityCost(ability)
-    val withDivineSpend = paid.recordDivinePowerSpend(isDivinePower, ability.cost.amount)
-    return ability.mechanicalEffect?.operations.orEmpty().foldIndexed(withDivineSpend) { index, current, operation ->
+    return ability.mechanicalEffect?.operations.orEmpty().foldIndexed(paid) { index, current, operation ->
         current.applyEffectOperation(
             operation.withChannelingDuration(ability.duration),
             idempotencyKey = "${command.idempotencyKey}:$index",
@@ -315,15 +309,6 @@ private fun Ability.isDivinePowerCost(): Boolean = (cost as? AbilityCost.PowerCo
 
 private fun Ability.requiresChanneling(isDivinePower: Boolean): Boolean =
     kind in setOf(AbilityKind.SPELL, AbilityKind.RUNE) || isDivinePower || duration?.requiresChanneling == true
-
-private fun Character.recordDivinePowerSpend(isDivinePower: Boolean, amount: Int): Character {
-    if (!isDivinePower || !derivedDivineEffects().usesConceptualPillars || amount <= 0) return this
-    return copy(
-        divineRuntime = divineRuntime.copy(
-            pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + amount,
-        ),
-    )
-}
 
 private fun Character.useLegacyMysticAbility(abilityIndex: Int): Character {
     val ability = mysticAbilities[abilityIndex]
@@ -397,6 +382,10 @@ internal fun Character.payCanonicalAbilityCost(type: AbilityCostType, amount: In
         AbilityCostType.SANITY -> SessionResource.SANITY
         AbilityCostType.NONE, AbilityCostType.DOSE -> error("Tipo de custo não consumível")
     }
+    if (resource == SessionResource.DESTINY && (isConceptualDeity() || divineAscension.tier == DivineTier.AVATAR)) {
+        require(canPayDivineCost(value)) { "Saldo insuficiente para o desconto de PD." }
+        return payDivineCost(value)
+    }
     return mutateResource(resource, -value)
 }
 
@@ -405,13 +394,14 @@ private fun Character.mutateResource(resource: SessionResource, delta: Int): Cha
     val maximum = resourceMaximum(resource)
     val total = value.current.toLong() + delta.toLong()
     if (delta < 0) require(total >= 0) { "Recurso insuficiente para esta ação." }
-    val changed = value.withSessionCurrent(total.coerceIn(0L, maximum.coerceAtLeast(0).toLong()).toInt(), maximum)
+    val ceiling = if (resource == SessionResource.DESTINY) maxOf(maximum, value.current) else maximum
+    val changed = value.withSessionCurrent(total.coerceIn(0L, ceiling.coerceAtLeast(0).toLong()).toInt(), ceiling)
     return when (resource) {
         SessionResource.LIFE -> copy(life = changed)
         SessionResource.SANITY -> copy(sanity = changed)
         SessionResource.ENERGY -> copy(energy = changed)
         SessionResource.ARCANE -> copy(arcane = changed)
-        SessionResource.DESTINY -> withTrackedDestiny(changed)
+        SessionResource.DESTINY -> withCorrectedDestiny(changed)
         SessionResource.EXHAUSTION -> copy(exhaustion = changed)
         SessionResource.CORRUPTION -> withDivineCorruption(changed)
     }

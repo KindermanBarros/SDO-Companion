@@ -44,13 +44,13 @@ Keep tactical sheets for mortals, heralds, avatars and demigods, and divine shee
 
 | [DivinePowerOperations](../../../core/domain/src/main/kotlin/com/kinderman/sdo/domain/model/DivinePowerOperations.kt) | Target |
 |---|---|
-| settleDivineLinks | Calculate load and recommended cost without mutation. Offer payment separately. Remove reverse-order deactivation and implicit scene charges. |
-| castDivineDomainAct | Preview cost and offer an independent deduction. Leave success to the table. |
+| divineOverloadDue and payDivineOverload | Calculate load and recommended cost without mutation. Offer payment separately. Remove reverse-order deactivation and implicit scene charges. |
+| payDivineCost | Preview cost and offer an independent deduction. Leave success to the table. |
 | withDivineLink and withRemovedDivineLink | Manage links explicitly. Apply benefits only for the selected active state. |
-| suppressDivinePillar, restoreDivinePillar, changePermanentDivinePillar | Edit directly and recalculate. Warn on recommended limits. |
+| withPillarSuppression and withPermanentPillar | Edit directly and recalculate. Warn on recommended limits. |
 | withVesselActive | Present eligibility guidance. Keep activation and deactivation explicit. |
 | Passive editors | Preserve editing, valid identities and deterministic contributions. |
-| withDivineFate and eraseLesserDeity | Record a manual outcome. Never cascade a destructive mutation to another character. |
+| Fate selector | Record a manual outcome. Never cascade a destructive mutation to another character. |
 
 Example: capacity falls from 10 to 8 with 10 occupied. Show excess 2. Keep all links and Destino unchanged. If a payment is requested, record it once. Reopening or switching screens must not repeat it.
 

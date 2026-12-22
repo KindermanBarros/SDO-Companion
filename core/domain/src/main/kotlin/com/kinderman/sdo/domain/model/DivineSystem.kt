@@ -661,10 +661,9 @@ fun Character.withDivineAscension(next: CharacterDivineAscension): Character {
     val sanitized = sanitizeDivineAscension(next)
     val updated = copy(divineAscension = sanitized)
     val newCeiling = updated.destinyMaximum
-    val grantedPd = destiny.current.coerceIn(0, newCeiling)
     return updated.copy(
         abilities = syncDivinePassiveAbilities(updated.allCanonicalAbilitiesSafely(), sanitized),
-        destiny = destiny.copy(current = grantedPd, maximum = newCeiling),
+        destiny = destiny.copy(maximum = newCeiling),
     )
 }
 
@@ -736,42 +735,6 @@ internal fun syncDivinePassiveAbilities(
     }
 }
 
-/** Spend PD on a Domain Act (base cost + optional extra PD investment). Blocked when Tabu was violated in scene. */
-fun Character.performDomainAct(baseCostPd: Int, extraPdInvested: Int = 0): Character {
-    require(!divineRuntime.tabuViolatedInScene) {
-        "Atos de Domínio estão bloqueados nesta cena por violação de Tabu."
-    }
-    require(baseCostPd >= 0 && extraPdInvested >= 0) { "Custos de Destino não podem ser negativos." }
-    require(baseCostPd <= destiny.current && extraPdInvested <= destiny.current - baseCostPd) {
-        "Pontos de Destino insuficientes."
-    }
-    val totalCost = baseCostPd + extraPdInvested
-    require(destiny.current >= totalCost) {
-        "Pontos de Destino insuficientes (necessário $totalCost PD, saldo atual ${destiny.current} PD)."
-    }
-    return channelDivineOrArcanePower().copy(
-        destiny = destiny.copy(current = destiny.current - totalCost, maximum = destinyMaximum),
-        divineRuntime = divineRuntime.copy(
-            pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + totalCost,
-            channeledInCurrentScene = true,
-        ),
-    )
-}
-
-/** Violate Tabu: immediately deducts up to 2 PD and blocks Domain Acts for the remainder of the scene (`Deidades e Avatares.md:42`). */
-fun Character.violateDivineTabu(): Character {
-    val nextPd = (destiny.current - DivineRules.TABU_VIOLATION_PD_COST).coerceAtLeast(0)
-    val spent = destiny.current - nextPd
-    return copy(
-        destiny = destiny.copy(current = nextPd, maximum = destinyMaximum),
-        divineRuntime = divineRuntime.copy(
-            tabuViolatedInScene = true,
-            pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + spent,
-        ),
-    )
-}
-
-/** Scene reset clears scene-scoped Tabu Domain Act lock and scene PD counter (`Deidades e Avatares.md:42`). */
 fun Character.resetDivineScene(): Character = copy(
     divineRuntime = divineRuntime.copy(
         scenePillarSuppression = DivinePillars(),
@@ -781,14 +744,6 @@ fun Character.resetDivineScene(): Character = copy(
         channeledInCurrentScene = false,
     ),
 )
-
-/** Recover per-session PD allowance up to [destinyMaximum] (`Deidades e Avatares.md:13-20`). */
-fun Character.grantSessionDestinyAllowance(): Character {
-    val allowance = derivedDivineEffects().pdPerSession
-    val cap = destinyMaximum
-    val nextCurrent = (destiny.current + allowance).coerceAtMost(cap)
-    return copy(destiny = destiny.copy(current = nextCurrent, maximum = cap))
-}
 
 /**
  * Avatar+ recovery (`Deidades e Avatares.md:52`): spend 10% of max Sanity (rounded up, min 1) for tactical
@@ -849,38 +804,12 @@ fun Character.withRemovedDivineMark(markId: String): Character =
         ),
     )
 
-/** Apply an absolute Destiny edit while preserving cumulative Avatar expenditure. */
-fun Character.withTrackedDestiny(value: ResourceValue): Character {
-    val next = value.copy(current = value.current.coerceIn(0, destinyMaximum), maximum = destinyMaximum)
-    val spent = (destiny.current - next.current).coerceAtLeast(0)
-    return copy(
-        destiny = next,
-        divineRuntime = if (divineAscension.tier == DivineTier.AVATAR) {
-            divineRuntime.copy(pdSpentInCurrentScene = divineRuntime.pdSpentInCurrentScene + spent)
-        } else divineRuntime,
-    )
-}
+/** A balance correction never counts as spending. */
+fun Character.withCorrectedDestiny(value: ResourceValue): Character =
+    copy(destiny = value.copy(current = value.current.coerceAtLeast(0), maximum = destinyMaximum))
 
-/** Register voluntary channeling, including zero-cost uses, once per scene. */
-fun Character.channelDivineOrArcanePower(): Character {
-    require(divineRuntime.divineFate != DivineFate.SEALED && divineRuntime.divineFate != DivineFate.ERASED) {
-        "Entidade selada ou apagada n\u00e3o pode canalizar poder."
-    }
-    require(corruption.current < 100) { "Ruptura impede canalização voluntária." }
-    val exhausted = corruption.current >= 75 && !divineRuntime.channeledInCurrentScene
-    return copy(
-        exhaustion = if (exhausted) exhaustion.copy(current = exhaustion.current + 1) else exhaustion,
-        divineRuntime = divineRuntime.copy(channeledInCurrentScene = true),
-    )
-}
+fun Character.channelDivineOrArcanePower(): Character =
+    copy(divineRuntime = divineRuntime.copy(channeledInCurrentScene = true))
 
-/** Absolute corruption update shared by exposure, session commands, and manual edits. */
-fun Character.withDivineCorruption(value: ResourceValue): Character {
-    val updated = copy(corruption = value.copy(current = value.current.coerceIn(0, 100), maximum = 100))
-    if (updated.corruption.current < 100) return updated
-    return updated.copy(
-        activeModifiers = updated.activeModifiers.filterNot { it.duration?.requiresChanneling == true },
-    ).withCanonicalConditions(
-        updated.canonicalConditions().filterNot { it.duration?.requiresChanneling == true },
-    )
-}
+fun Character.withDivineCorruption(value: ResourceValue): Character =
+    copy(corruption = value.copy(current = value.current.coerceIn(0, 100), maximum = 100))

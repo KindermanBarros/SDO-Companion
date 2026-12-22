@@ -512,7 +512,7 @@ private fun DivineRuntimeActions(
     effects: DerivedDivineEffects,
     onOpenDialog: (DivineDialog) -> Unit,
 ) {
-    val hasSceneActivity = runtime.tabuViolatedInScene ||
+    val hasSceneActivity = runtime.scenePillarSuppression.totalPoints > 0 || runtime.tabuViolatedInScene ||
         runtime.pdSpentInCurrentScene > 0 ||
         runtime.channeledInCurrentScene
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -585,7 +585,7 @@ private fun DivineDialogHost(
             }
         }
         DivineDialog.ROLLBACK -> if (canChangeAscension) {
-            DivineRollbackDialogHost(character, ascension, onDismiss, onChange)
+            DivineRollbackDialogHost(character, onDismiss, onChange)
         }
         DivineDialog.RESET -> DivineConfirmation(
             R.string.character_divine_reset,
@@ -608,14 +608,13 @@ private fun DivineDialogHost(
 @Composable
 private fun DivineRollbackDialogHost(
     character: Character,
-    ascension: CharacterDivineAscension,
     onDismiss: () -> Unit,
     onChange: ((Character) -> Character) -> Unit,
 ) {
     val targets = DivineAscensionCreation.availableRollbackTargets(character)
     if (targets.isEmpty()) return
     DivineRollbackDialog(
-        currentTier = ascension.tier,
+        character = character,
         targets = targets,
         onDismiss = onDismiss,
         onConfirm = { targetTier ->

@@ -51,7 +51,7 @@ import com.kinderman.sdo.domain.model.resolveAvailableDeityOptions
 import com.kinderman.sdo.domain.model.withDivineAscension
 import com.kinderman.sdo.domain.model.withDivineCorruption
 import com.kinderman.sdo.domain.model.withHideVesselTabs
-import com.kinderman.sdo.domain.model.withTrackedDestiny
+import com.kinderman.sdo.domain.model.withCorrectedDestiny
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInfoButton
 import com.kinderman.sdo.ui.SdoInfoItem
@@ -128,7 +128,7 @@ internal fun CharacterDivineEssenceTab(
     val canManageRollback = canChangeAscension && editable && rollbackTargets.isNotEmpty()
     if (showRollbackDialog && canManageRollback) {
         DivineRollbackDialog(
-            currentTier = ascension.tier,
+            character = character,
             targets = rollbackTargets,
             onDismiss = { showRollbackDialog = false },
             onConfirm = { targetTier ->
@@ -179,7 +179,7 @@ internal fun divinePillarInfoItems(): List<SdoInfoItem> =
         SdoInfoItem(title = rank, body = meaning, badge = "ESCALA")
     }
 
-private fun divineFateBadgeLabel(fate: DivineFate): String = when (fate) {
+internal fun divineFateBadgeLabel(fate: DivineFate): String = when (fate) {
     DivineFate.ACTIVE -> "ATIVA"
     DivineFate.DEFEATED -> "DERROTADA"
     DivineFate.SEALED -> "SELADA"
@@ -260,7 +260,7 @@ private fun DivineEssenceIdentityHeader(
 @Composable
 private fun DivineEssenceTabuCard(tabu: String, blocked: Boolean) {
     val accent = if (blocked) MaterialTheme.colorScheme.error else DivinePinkAccent
-    val tag = if (blocked) "TABU VIOLADO NA CENA · ATOS BLOQUEADOS" else "TABU SAGRADO"
+    val tag = if (blocked) "TABU VIOLADO NA CENA" else "TABU SAGRADO"
     SdoInsetCard(accent = accent) {
         TelemetryTag(tag, accent)
         Text(tabu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
@@ -361,6 +361,9 @@ private fun DivineEssenceResourcesCard(
             accent = DivineGoldAccent,
             subtitle = "+${effects.pdPerSession}/sessão · Cena: ${runtime.pdSpentInCurrentScene} PD",
         )
+        if (character.destiny.current > character.destinyMaximum) {
+            Text("Saldo acima do máximo recomendado.", color = MaterialTheme.colorScheme.error)
+        }
         if (editable) {
             ResourceCurrentControls(
                 label = stringResource(R.string.session_destiny),
@@ -368,7 +371,7 @@ private fun DivineEssenceResourcesCard(
                 maximum = character.destinyMaximum,
                 accent = DivineGoldAccent,
                 enabled = true,
-            ) { onChange(character.withTrackedDestiny(character.destiny.copy(current = it))) }
+            ) { onChange(character.withCorrectedDestiny(character.destiny.copy(current = it))) }
         }
         DivineMetricBar(
             label = "CORRUPÇÃO",
@@ -399,7 +402,7 @@ private fun vesselVisibilityTag(
     runtime: CharacterDivineRuntime,
     vesselAlive: Boolean,
 ): String = when {
-    !vesselAlive -> "RECEPTÁCULO · INDISPONÍVEL"
+    !vesselAlive -> "RECEPTÁCULO · VERIFIQUE PV E ESTADO"
     !runtime.vesselActive -> "RECEPTÁCULO · DESATIVADO"
     runtime.hideVesselTabs -> "RECEPTÁCULO · OCULTO"
     else -> "RECEPTÁCULO · PV ${character.life.current}/${character.lifeMaximum}"
@@ -444,7 +447,7 @@ private fun DivineVesselVisibilityCard(
                 SdoSwitch(
                     checked = !runtime.hideVesselTabs,
                     onCheckedChange = { visible -> if (editable) onChange(character.withHideVesselTabs(!visible)) },
-                    enabled = editable && vesselOperational,
+                    enabled = editable,
                 )
             }
         }
@@ -464,7 +467,7 @@ private val divineActionLayersInfoItems = listOf(
     ),
     SdoInfoItem(
         title = "Receptáculo Físico",
-        body = "Magias e combate tático apenas enquanto o corpo físico estiver ativo e vivo (PV > 0).",
+        body = "A mesa decide quando o corpo físico pode agir.",
         badge = "CAMADA 3",
     ),
 )
@@ -472,7 +475,7 @@ private val divineActionLayersInfoItems = listOf(
 private val divineActsLinksOverviewInfo = listOf(
     SdoInfoItem(
         title = "Receptáculo & Abas Táticas",
-        body = "Ativar o corpo físico consome 2 Presença e habilita combate e magias da ficha mortal.",
+        body = "O corpo ativo ocupa 2 de capacidade. Escolha a visibilidade das abas na ficha.",
     ),
     SdoInfoItem(
         title = "Atos de Domínio",
@@ -530,6 +533,7 @@ internal fun CharacterDivineActsLinksTab(
         DivineDomainActsCard(
             character = character,
             editable = editable,
+            onPayAct = onChange,
             onOpenCatalog = { showActCatalog = true },
             onCreateManual = { showManualAct = true },
             onConfirmRecover = { confirmRecover = true },

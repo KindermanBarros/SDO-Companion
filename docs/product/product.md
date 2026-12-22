@@ -20,8 +20,8 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 | 0 | [Remove existing automated tests and adapt CI](simplification.md#phase-0-remove-existing-automated-tests-and-adapt-ci) | InDevReview |
 | 1 | [Correct synchronization feedback and retries](simplification.md#phase-1-correct-synchronization-feedback-and-retries) | InDevReview · device baseline pending |
 | 2 | [Classify all automation](simplification.md#phase-2-classify-all-automation) · [Inventory](requirements/simplification-product.md#automation-inventory) | InDevReview |
-| 3 | [Simplify divine mechanics](simplification.md#phase-3-simplify-divine-mechanics) | ToDo · next |
-| 4 | [Remove excessive gameplay restrictions](simplification.md#phase-4-remove-excessive-gameplay-restrictions) | ToDo |
+| 3 | [Simplify divine mechanics](simplification.md#phase-3-simplify-divine-mechanics) | InDevReview · device checks pending |
+| 4 | [Remove excessive gameplay restrictions](simplification.md#phase-4-remove-excessive-gameplay-restrictions) | ToDo · next |
 | 5 | [Unify calculations and managed values](simplification.md#phase-5-unify-calculations-and-managed-values) | ToDo |
 | 6 | [Unify navigation and capabilities](simplification.md#phase-6-unify-navigation-and-capabilities) | ToDo |
 | 7 | [Consolidate synchronization ownership](simplification.md#phase-7-consolidate-synchronization-ownership) | ToDo |

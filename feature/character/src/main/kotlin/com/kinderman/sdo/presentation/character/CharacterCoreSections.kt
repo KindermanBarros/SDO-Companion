@@ -29,7 +29,7 @@ import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.derivedDivineEffects
 import com.kinderman.sdo.domain.model.withDivineCorruption
-import com.kinderman.sdo.domain.model.withTrackedDestiny
+import com.kinderman.sdo.domain.model.withCorrectedDestiny
 import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.catalog.withRaceSelection
 import com.kinderman.sdo.ui.SectionHeader
@@ -139,7 +139,7 @@ internal fun ResourceSection(character: Character, enabled: Boolean, onChange: (
             ) { onChange(character.copy(energy = it)) }
         }
         ManualResourceEditor("DESTINO", character.destiny.copy(maximum = character.destinyMaximum), MaterialTheme.colorScheme.secondary, enabled, fixedMaximum = character.destinyMaximum) {
-            onChange(character.withTrackedDestiny(it))
+            onChange(character.withCorrectedDestiny(it))
         }
         if (!conceptual) {
             ManualResourceEditor("EXAUSTÃO", character.exhaustion, MaterialTheme.colorScheme.error, enabled) { onChange(character.copy(exhaustion = it)) }
@@ -221,7 +221,7 @@ private fun ResourceSummary(current: Int, maximum: Int, accent: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column {
             Text("ATUAL", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text(current.coerceIn(0, safeMaximum).toString(), color = accent, style = MaterialTheme.typography.titleLarge)
+            Text(current.coerceAtLeast(0).toString(), color = if (current > safeMaximum) MaterialTheme.colorScheme.error else accent, style = MaterialTheme.typography.titleLarge)
         }
         Column {
             Text("MÁXIMO", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
@@ -236,7 +236,10 @@ internal fun ResourceCurrentControls(label: String, current: Int, maximum: Int, 
         SdoIconButton(enabled = enabled && current > 0, onClick = { onCurrent((current - 1).coerceAtLeast(0)) }) {
             Icon(Icons.Default.Remove, "Diminuir $label", tint = accent)
         }
-        ChoiceField("Atual", current.coerceIn(0, maximum), (0..maximum).toList(), enabled, Modifier.weight(1f)) { onCurrent(it) }
+        val options = (0..maximum).toList()
+        ChoiceField("Atual", current.coerceAtLeast(0), if (current > maximum) options + current else options, enabled, Modifier.weight(1f)) {
+            onCurrent(it)
+        }
         SdoIconButton(enabled = enabled && current < maximum, onClick = { onCurrent((current + 1).coerceAtMost(maximum)) }) {
             Icon(Icons.Default.Add, "Aumentar $label", tint = accent)
         }
