@@ -11,8 +11,8 @@
 
 ## Planned changes
 
-### CAMPAIGN-PLAN-004 — Real-time shared battle grid (`BACKLOG-005`, `ToDo`)
+### CAMPAIGN-PLAN-004 — Real-time shared battle grid (`BACKLOG-005`, closed by owner, unimplemented)
 
 - Shared grid and freehand board drawing in Session Mode using isolated RTDB `grid/{campaignId}/{gridId}` (`acl/{uid}`).
 - Coin-token character movement using `SHEET-PLAN-001` avatars, movement distance calculation, and high/low terrain elevation.
-- Open refinement items before implementation: SDO grid scale/diagonal rules, terrain mechanics, token move permissions, drawing tools, and persistence lifecycle.
+- Unresolved design questions at closure: SDO grid scale/diagonal rules, terrain mechanics, token move permissions, drawing tools, and persistence lifecycle.

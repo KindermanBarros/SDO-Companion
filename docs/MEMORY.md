@@ -2,7 +2,13 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
-## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (InDevReview)
+## 2026-12-22 10:56 America/La_Paz — Product simplification planning (InDevReview)
+
+- Owner requested closure of previous tasks and a staged [integration roadmap](product/simplification.md) on `refactor/product-simplification` from `8699ee4`. Prior review entries are administratively closed. Original evidence and limitations remain historical. BACKLOG-005 closed unimplemented. Remaining remote discovery and lifecycle scope moves to phases 7 and 9.
+- [Backlog](product/product.md#product-backlog) lists phases 0–12. Start phase 0 separately. Remove existing tests first, defer test authoring and execution through phase 10, rebuild in phase 11 and validate in phase 12. Retain automatic equipment management, field-level sync, receipts and recovery.
+- Planning only. Scope includes documentation, sequence, exit criteria and prior task closure. No application, tests, CI, data, deployments or security rules changed. No runtime acceptance implied.
+
+## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (closed by owner)
 
 - 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. Initial diagnosis was read-only.
 - 2026-12-20 10:51 America/La_Paz. Owner authorized production repair. Atomic Firestore commit at 10:50 restored 8 ability and 13 power properties from receipt history, with update-time preconditions and a new operation receipt. Readback verified both revision-19 maps and unchanged effect documents. Fresh production data passed the temporary empty-store JVM sync test (1 passed, no uploads). Removed temporary data and test. Player device verification pending.
@@ -11,22 +17,22 @@ Centralizes active task states (`InProgress` / `InDevReview`), durable project i
 - SparkIntentTransactionExecutor preserves packed metadata across edits. SparkRemotePullCoordinator surfaces failed downloads after processing accessible sheets and revocations. RED reproduced dropped fields and silent failure. GREEN with :core:data:testDebugUnitTest (125 tests, zero skipped), :core:data:detekt and :app:compileProdDebugKotlin (exit 0). Player device acceptance pending.
 - 2026-12-20 11:49 America/La_Paz. [Release workflow](https://github.com/KindermanBarros/SDO-Companion/actions/runs/50645746761) published [v0.63.1](https://github.com/KindermanBarros/SDO-Companion/releases/tag/v0.63.1) at 9e6a357 after independent review. Verified the downloaded `sdo-companion-v0.63.1.apk` (11,436,801 bytes, SHA-256 `e3467ac3ca6cb205fa9abbb58d737322e61f81c49e08eac576df71075683740f`), production package, version code 63001, signing certificate and CI Firebase configuration. Authenticated CI covered the Nexus 6 API 35 emulator. The exact recovery journey on a physical player device remains unverified.
 
-## Active & Recent Deliveries (`InDevReview`)
+## Previous deliveries (closed by owner)
 
-### Unified equipment system for Inventory, Body, hands and custom items (`InDevReview`)
+### Unified equipment system for Inventory, Body, hands and custom items (`closed by owner`)
 Updated: 2026-12-18 11:00 America/La_Paz on `lab/canonical-ability-edits`.
 - Unified Inventory (`10`) and Body (`11—12`) around a single SOLID/DRY domain engine in `:core:domain`: `ItemCategoryCapabilities` (OCP), `EquipmentRegions` (typed `BodyRegionSlot` parsing & presets, eliminating substring false positives), `EquipmentLoadout` (O(N) single-pass index of worn regions, hands, containers, and quick-access items), `EquipmentOperations` (atomic mutations keeping `bodyState`, `bodyRegions`, and `inventory` synchronized), and `CustomItemSpec` (shared create-from-scratch and post-creation edit model preserving `targetRegions`, `handsRequiredOverride`, `range`, `agilityLimit`, `backpackCapacity`, and custom effects).
 - Differentiated `HandLeft`, `HandRight`, and two-handed wielding without conflicting with worn gauntlets (`EQUIPPED` vs. `WIELDED`), and supported slinging shields on the back (`Torso`, `EQUIPPED`, inactive PG) vs. wielding them in a hand (`WIELDED`, active PG). Preserved Room and Spark wire compatibility by packing optional fields into `InventoryItem` `meta`.
 - Decomposed the 2,260-line `InventoryItemModal.kt` into focused components (`EquipmentCatalogTab.kt`, `EquipmentForgeBuilder.kt`, `EquipmentEnhancementsAndAshTabs.kt`, `CustomItemEditorDialog.kt`, `EquipmentActionDialogs.kt`, `EquipmentInfoGuide.kt`), added `SdoSectionHeaderWithInfo` / `SdoInfoButton` `(i)` guides across Inventory, Body, and Item Creator, and aligned `SessionPlayerActions` with `equipmentLoadout()`.
 - Validation: `:core:domain:detekt`, `:core:data:detekt`, `:feature:character:detekt`, `:feature:session:detekt` (0 issues), `:core:domain:test` (56 equipment/character/sync tests incl. 5 new `EquipmentOperationsTest` cases), `:core:data:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, and `:app:compileDevDebugKotlin` passed. Physical-device/emulator UI acceptance remains pending. Applied skills: Android Code Review, Android Architecture, Android Implementation, Android UI Layer, and Karpathy Guidelines.
 
-### Attribute-based knowledge rewards and required governing attribute (`InDevReview`)
+### Attribute-based knowledge rewards and required governing attribute (`closed by owner`)
 Updated: 2026-12-18 10:31 America/La_Paz on `lab/canonical-ability-edits`.
 - Milestone rewards now match the governing attribute directly or through the reward's source knowledge, including custom knowledge names. Category-specific reward kinds still apply. Sheet collection membership resolves legacy/manual category metadata. Entries without an identifiable attribute are excluded instead of receiving an inferred category by guesswork.
 - New manual knowledge starts without an attribute; the editor displays an explicit selection prompt and disables level changes until an attribute with an available level is selected. Missing attributes on older catalog entries can be repaired. Direct level changes, milestone requests/resolution, and special-knowledge level-up rewards enforce the governing attribute and permanent level ceiling.
 - Existing category-filter test fixtures now declare their governing attribute. Dev Debug Kotlin compilation and domain/character Detekt passed. Test execution and emulator verification remain deferred by owner preference. Applied skills: Android Implementation and Android UI Layer.
 
-### Aptitudes attribute limits, milestone dialogs and compact layout (`InDevReview`)
+### Aptitudes attribute limits, milestone dialogs and compact layout (`closed by owner`)
 Updated: 2026-12-18 10:20 America/La_Paz on `lab/canonical-ability-edits`.
 - Owner defined permanent attribute ceilings as 5 for Avatars and 10 for all other categories, including mortals. Selectors include racial bonuses (e.g. 1..5 with +1 for an Avatar) while storing only the allocated base. Creation validation shares the limits and retains its 10-point base budget. Equipment/temporary effects are separate from permanent selection limits.
 - Milestone dialogs now own their form/error state, reset picker selection per character/knowledge/milestone, prevent repeated reward application before recomposition, and retain pending choices on validation errors. Read-only sheets do not open mutation dialogs. Knowledge level requests now respect their governing permanent attribute before creating milestone prompts.
@@ -34,38 +40,38 @@ Updated: 2026-12-18 10:20 America/La_Paz on `lab/canonical-ability-edits`.
 - Dev Debug Kotlin compilation and domain/designsystem/character Detekt passed. Tests, fresh screenshots and runtime crash reproduction remain deferred by owner preference. The existing emulator crash buffer had no milestone-specific trace, so the source-level repairs still require device acceptance.
 - Applied skills: Android Implementation and Android UI Layer.
 
-### Aptitudes tab responsibility and duplication review (`InDevReview`)
+### Aptitudes tab responsibility and duplication review (`closed by owner`)
 Updated: 2026-12-18 10:07 America/La_Paz on `lab/canonical-ability-edits`.
 - Reviewed attributes, special knowledge, protections, and creation-wizard callers. Extracted focused attribute/protection editors, the knowledge list, and milestone dialogs from the mixed core/phase files. Removed the unused legacy knowledge editor.
 - All three knowledge categories now use one rendering path and the existing `KnowledgeCategory` enum. Domain helpers own category-to-collection mapping. Shared editor options replace repeated parameter forwarding. Creation and sheet editors use `AptitudeEditLimits`, computing point budgets once per section instead of per knowledge row. Knowledge totals are reused in the expanded card.
 - Preserved current UI copy, stored representations, progression rules, and save callbacks. Knowledge-category editor state is keyed by character/category; attribute expansion resets when its character changes. No subtype or persistence dependency violation was found in this boundary.
 - Validation: Dev Debug Kotlin compilation and domain/character/app Detekt passed. Tests and emulator/screenshots remain deferred by owner preference. Applied skills: Android Code Review and Android Implementation.
 
-### Canonical ability edits and Session favorites (`InDevReview`)
+### Canonical ability edits and Session favorites (`closed by owner`)
 Updated: 2026-12-18 09:47 America/La_Paz on `lab/canonical-ability-edits`, based on the fetched `origin/main` (`5d6d0eb`) by owner choice.
 - Applied the owner-provided patch. The domain guards published and racial ability mechanics, preserves favorite and availability during a mechanical edit, and increments the revision only when the ability changes. Session Mode enqueues a favorite autosave only when the domain returns a changed sheet.
 - The 249 domain tests (including five patch cases), Dev Debug Kotlin compilation, and Detekt for domain, character, and app passed. The fetched base has the same tree as the initial validation base. Emulator verification and screenshots were deferred at the owner's request.
 - Applied skills: Android Implementation, Android CLI, and Testing Setup.
 
-### Reusable info modal & low-verbosity deity UI redesign (`InDevReview`)
+### Reusable info modal & low-verbosity deity UI redesign (`closed by owner`)
 Updated: 2026-12-17 22:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Added reusable `SdoInfoDialog.kt` (`SdoInfoItem`, `SdoInfoButton`, `SdoInfoDialog`, `SdoSectionHeaderWithInfo`) in `:core:designsystem` with `Icons.Outlined.Info`, >= 48dp touch targets, and Standard + Cybergrunge styling so any screen can move rules/explanations into a 1-tap modal.
 - Redesigned deity UI surfaces to remove inline walls of text and surface rules via `(i)` triggers: `DivineActsAndLinksPanel`, `DivineLinkEditorDialog`, `CharacterDivineHubTabs`, `CharacterDivinePassivesSection`, `CharacterDivineSection`, `DivineAscensionWizard` (Steps 1–4 + 0–5 pillar scale & per-pillar modals), and `SessionModeScreen` (`SessionDeitySummaryBanner` + `SessionDivineActsLinksPanel`).
 - Fixed duplicate `statusBars` vertical height below `SdoShellTopStatusRow` on non-sheet surfaces (`Dashboard`, `Session`, `Historian`, `Library`, `Settings`, `Journal`) by consuming `WindowInsets.statusBars` (and `WindowInsets.navigationBars` when bottom nav is shown) on `SdoContentFrame` in `SdoApp.kt`, tightening top row padding to `2.dp`, and aligning the sync pill to the right (`Arrangement.End`) outside sheets.
 - **Validation**: `detekt` across all 13 modules (0 issues, 0 baselines), `:core:domain:test`, `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, `:app:testDevDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 warnings), `:app:assembleDevDebug`, `:app:assembleDevDebugAndroidTest`, `:app:assembleProdDebugAndroidTest`, partial `DivineCardsAndWizardInstrumentedTest` (5/8 incl. Standard + Cybergrunge `(i)` modals before owner requested stopping emulator run to build CI-signed APK), and `.agents/gates/validate-harness.ps1`.
 
-### Editable player divine passives (`InDevReview`)
+### Editable player divine passives (`closed by owner`)
 Updated: 2026-12-17 13:07 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025).
 - Owner clarified that players configure passives and ordinary adjustments on their own sheets. Split the editable passives list from the protected promotion profile at the Spark wire boundary, preserve legacy reads and the existing Room representation, and restore the player editors.
 
-### Player sheet editors and GM controls (`InDevReview`)
+### Player sheet editors and GM controls (`closed by owner`)
 Updated: 2026-12-17 13:00 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025).
 - Owner follow-up: players should be able to edit their own player-managed sheet fields and should not see GM/admin-only controls.
 - The sheet incorrectly required GM permission to enter an unlocked ascension wizard or show an Avatar/Demigod's regular divine controls. Permanent divine passive editors appeared for ordinary owners despite the server limiting those writes to GM/admin.
 - Owners can now use a GM-unlocked wizard and edit their current Destiny and Corruption in Divine Essence without activating the Receptáculo. The sheet leaves passive effects visible to the player and restricts permanent passive editors, promotion cancellation, rollback, and advanced power controls to authorized GM/admin sessions.
 - Reproduced the missing Avatar control on the previous APK. Dev Debug app and instrumented assemblies, Dev Debug lint, character Detekt, and four focused UI cases passed on API 37 across both themes. The player completed the unlocked wizard, edited Corruption, and saw only the permitted controls. The two-account sync test and Firebase authorization evidence above cover the unchanged persistence and rules.
 
-### Achievement removal and deity controls (`InDevReview`)
+### Achievement removal and deity controls (`closed by owner`)
 Updated: 2026-12-17 12:52 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164, BACKLOG-025, BACKLOG-027).
 - Owner follow-up: remove achievements from a sheet, validate edit permissions, remove the Tabu registration action, keep Domain Act execution in Session Mode, and make wizard Pillar explanations collapsible.
 - Achievement removal uses the existing sheet draft and revisioned Spark save path. Removing an earned catalog entry revokes the award and clears its adornment. Custom removal also deletes the sheet-specific definition.
@@ -75,7 +81,7 @@ Updated: 2026-12-17 12:52 America/La_Paz on `lab/deity-system-library-inventory-
 - The authenticated two-account Android integration test passed against local Firebase emulators. The player created and updated their sheet, edited its inventory after linking it to an active campaign, received the GM's Session update, and created and deleted their own campaign journal entry.
 - Applied skills: Android Implementation, Security and Hardening, and Android CLI.
 
-### Deity top bar, Domain Act cards, Receptáculo navigator & remodeled Vínculos in Sheet/Session (`InDevReview`)
+### Deity top bar, Domain Act cards, Receptáculo navigator & remodeled Vínculos in Sheet/Session (`closed by owner`)
 Updated: 2026-12-17 00:18 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Addressed all 4 real-device bug findings from Galaxy S24 Ultra (`RQCX40616TD`) on the same PR #164 branch (0 commits behind `origin/main`):
   1. **Top bar vertical spacing & status alignment**: replaced the separate right-aligned sync pill row in `SdoApp` with `SdoShellTopStatusRow` (pairing sheet access badge `sheetAccessSubtitle` with `SdoGlobalSyncStatusPill` on the same row on `AppSurface.SHEET`, and centering the sync pill on all other surfaces); removed duplicate `statusBars` insets (`WindowInsets(0)`) and the squished subtitle under the character name in `CharacterSheetScreen`.
@@ -87,14 +93,14 @@ Updated: 2026-12-17 00:18 America/La_Paz on `lab/deity-system-library-inventory-
      - Wired `DIVINE_ACTS_LINKS` into `SessionModeScreen` (for conceptual deities) with companion picker, manual NPC creation, catalog/manual Power & Spell grants, Receptáculo toggle, and direct Domain Act execution persisted via `callbacks.onAutosave`.
 - **Validation**: `detekt` across all 13 modules (0 issues, 0 baselines), `:core:domain:test` (incl. `DivinePowerTest` companion/NPC link + `POWER`/`SPELL` JSON round-trip & `RUNE` rejection), `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:feature:library:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, `:app:testDevDebugUnitTest`, `:app:testProdDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 warnings), `:app:assembleDevDebug`, `:app:assembleDevDebugAndroidTest`, `:app:assembleProdDebugAndroidTest`, `DivineCardsAndWizardInstrumentedTest` (8/8 across Standard & Cybergrunge including Session Mode Acts/Links + Companion/NPC links + Receptáculo navigator) + `DivinePowerInstrumentedTest` (2/2) on `emulator-5554` with visual inspection of all screenshots, and `.agents/gates/validate-harness.ps1` passed. Pre-existing non-deity failures in `SessionModeResponsiveTest` (4/22) remain unrelated; physical-device acceptance remains owner-owned.
 
-### Deity card layout fixes & Divine Ascension Wizard UX redesign (`InDevReview`)
+### Deity card layout fixes & Divine Ascension Wizard UX redesign (`closed by owner`)
 Updated: 2026-12-16 18:55 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Consolidated the sheet local persistence boundary commits (`f4ddc74`, `91cb13c`) onto `lab/deity-system-library-inventory-fixes` per owner request so PR #164 contains all pending changes cleanly against `origin/main` (`4b95079`, 0 commits behind).
 - **Deity card dimensions & whitespace**: forwarded `CardColors.containerColor` into `CyberGrungePanel` and removed double padding in `DashboardScreen`'s `CharacterAccessCard`; moved `DeityDetailButton` inside `HistorianDashboardScreen`'s `CatalogReferenceCard` (skipping generic `CompendiumDetails` for deities) and made `DeityDetailButton` full-width in both Library and Historian with divine accents; flattened triple-nested `CharacterDivineMarksConditionPanel` and nested Tabu cards in `CharacterDivineHubTabs`; enforced symmetrical 2x2 pillar grids in `CharacterDivineSection` and `CharacterDivinePowerSection`; fixed `DivinePassivePresetPickerDialog` nested scrolling and dead Apply button; made empty pillar/metric bar tracks visible on `surfaceVariant` and switched `DivineMetricBar` headers to `FlowRow` to prevent Cybergrunge mid-word breaks.
 - **Divine Ascension Wizard UX**: added `DivineAscensionTemplates` (6 curated Nulvara archetypes) and `DivinePillarGuide` (0–5 rank scale, mechanical formulas, and per-pillar summaries) in `:core:domain`; aligned `DivineAscensionWizard` header, theme tokens, budget bar, and cancel confirmation with `CharacterCreationWizard`; replaced duplicate suggestion boxes on Step 1 with an explicit `Usar template` / `Personalizar` toggle and compact `Sugestões (20)` header triggers; added live DC/link impact, collapsible 0–5 scale guide, and per-rank descriptions on Step 2; moved catalog/manual actions to the top of Step 3 with collapsed summary cards (`EDITAR` / `REMOVER`) matching `PhaseOnePowerSection` and a collapsible optional Herald Gift toggle; polished Step 4 review with avatar and symmetrical 2x2 pillar bars.
 - **Validation**: `detekt` across all 13 modules (0 issues, 0 baselines), `:core:domain:test` (incl. `DivineAscensionTemplatesTest`), `:core:designsystem:testDebugUnitTest`, `:core:ui:testDebugUnitTest`, `:core:data:testDebugUnitTest`, `:feature:library:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, `:app:testDevDebugUnitTest`, `:app:testProdDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 warnings), `:app:assembleProdDebugAndroidTest`, `DivineCardsAndWizardInstrumentedTest` (6/6 across Standard & Cybergrunge) + `DivinePowerInstrumentedTest` (2/2) on Galaxy S24 Ultra API 37 emulator with visual screenshot review, and `.agents/gates/validate-harness.ps1` passed. Physical-device acceptance remains owner-owned.
 
-### Sheet local persistence boundary (`InDevReview`)
+### Sheet local persistence boundary (`closed by owner`)
 Updated: 2026-12-14 23:15 America/La_Paz on `lab/modular-sheet-local-persistence`.
 - Isolated the local draft queue, debounce and serialized Room writes in `LocalSheetSaves`. A failed write retains the latest draft for retry during the active session. An older completion cannot acknowledge a newer draft or publish a result after an account switch.
 - The app's repository save stages sheet operations without starting a drain. The coordinator requests synchronization after local persistence, and WorkManager retries transient drain failures. The separate avatar media path keeps its existing behavior.
@@ -102,7 +108,7 @@ Updated: 2026-12-14 23:15 America/La_Paz on `lab/modular-sheet-local-persistence
 - Validation: reproduced offline close dropping its draft and manual sync starting before the replacement draft. All 183 app and data JVM tests passed, including the regression for staging without a drain and scheduling a retry once an explicit drain fails. App and data Detekt, app Prod Debug lint and both Dev Debug assemblies passed. The two-account Firebase emulator test and both tenth-note/Undo/Redo Android tests passed on API 37 after retrying an emulator startup timeout. Standalone data lint reported four existing network-state permission diagnostics. The consuming app declares this permission in its manifest.
 - Prepared against modular PR #164 at `f8fbd2e`. Publishing the independent PR against `main` remains queued behind integration of #164, per the approved order. Partial remote discovery and process-restart recovery remain separate slices.
 
-### Sheet hotfix integration into the modular app (`InDevReview`)
+### Sheet hotfix integration into the modular app (`closed by owner`)
 Updated: 2026-12-14 22:11 America/La_Paz on `lab/deity-system-library-inventory-fixes`.
 - The owner approved PR #169 and it merged into `main` at `4b95079`. Integrated that revision into PR #164 and resolved moved files using the corresponding modular hotfix from `c454d15`.
 - The Room 37 exports from `main` and the modular branch have matching entities and identity hashes. The existing 37-to-38 migration owns the schema transition.
@@ -127,7 +133,7 @@ Updated: 2026-12-11 09:40 America/La_Paz (closed by owner).
 - **Compose, regex & dead-code fixes**: Replaced mutable `arrayListOf` inside `mutableStateOf` (`SdoApp`, `InventoryItemModal`), wrapped restarting-effect lambdas with `rememberUpdatedState` (`CharacterSheetScreen`, `DeityDetailDialog`) and reused content slots with `movableContentOf` (`CharacterFields`, `SdoAdaptiveComponents`, `SdoPreferenceComponents`), converted 10 boxed `mutableStateOf(Int)` calls to `mutableIntStateOf`, simplified backtracking regexes in `tools/generate_deity_catalog.py` and `firebase/migration/spark-converter.mjs`, merged duplicate `SparkFirestoreSyncEngine` drain branches, removed unused private helpers (`activeEquippedItems`, `buildChainedIntentsFromBatches`), extracted repeated literals, and applied KTX extensions.
 - **Evidence**: `:core:domain:test`, `:core:domain:detekt`, `:app:detekt`, `:app:testDevDebugUnitTest` (incl. 7/7 Konsist tests), `:app:testProdDebugUnitTest`, `:app:lintProdDebug` (0 errors, 0 hints), `python tools/generate_deity_catalog.py --check` (16/16), and `node --test firebase/tests/migration.test.mjs` (9/9) all passed. Remaining legacy complexity hotspots are baselined for incremental burn-down.
 
-### Deity review corrections, Presence capacity, weakening and growth (`BACKLOG-026`, `InDevReview`)
+### Deity review corrections, Presence capacity, weakening and growth (`BACKLOG-026`, `closed by owner`)
 Updated: 2026-11-24 22:55 America/La_Paz on `lab/deity-system-library-inventory-fixes` (PR #164).
 - Owner authorized completing the numerical rules on 2026-11-24. Fixed inventory stack quantity/load, full structured GM detail, ascension budgets and Destiny refund, Avatar spending and secured actual patron Presence, and Corruption channeling restrictions.
 - Permanent Pillars and current strength are separate. Shared capacity is twice current Presence; Anchors cost 1 and Avatars cost 2. Overload is limited to 2, costs 1 PD per excess point per scene, and suspends newest unaffordable links without debt. Scene IDs prevent duplicate charges.
@@ -141,7 +147,7 @@ Updated: 2026-11-24 22:55 America/La_Paz on `lab/deity-system-library-inventory-
 - Reconciled with `main` (`cc176fe` Compose previews) on `lab/deity-system-library-inventory-fixes`, mirrored `sdo-companion` -> `sdo-companion-dev` (`10,358` docs including 16 `deityGmCatalog` records), and opened PR #164.
 - Validation passed on merged branch: `:core:domain:test`, `:app:testDevDebugUnitTest`, `:app:testProdDebugUnitTest`, `:app:assembleDevDebug`, `:app:lintProdDebug`, `npm --prefix firebase run test:rules` (74/74), all four catalog generators, presentation design-system import boundary, and `.agents/gates/validate-harness.ps1`. Physical-device runtime verification and Compose preview rendering remain unverified.
 
-### Deity system, compact Library/Inventory filters & inventory/character-creation fixes (`BACKLOG-025`, `InDevReview`)
+### Deity system, compact Library/Inventory filters & inventory/character-creation fixes (`BACKLOG-025`, `closed by owner`)
 Updated: 2026-11-23 23:03 America/La_Paz on `lab/deity-system-library-inventory-fixes`.
 - **Owner rule confirmation**: **Greater Gods (`Deus Maior`) have a base Destiny limit (`destinyBaseCeiling`) of `10 PD`** (implemented in `DivineSystem.kt:438`; Mortal/Avatar/Demigod/Lesser God base ceiling remains `5 PD`, plus `destiny.adjustment` + modifiers).
 - **Completed (Pipeline, Domain, Data/Persistence Room v37, Sync & Firestore Rules)**:
@@ -163,12 +169,12 @@ Updated: 2026-11-23 23:03 America/La_Paz on `lab/deity-system-library-inventory-
 - **Evidence**. Dev Debug assembly passed. Domain tests passed (194), both Android unit suites passed (189 each), and Firebase emulator Rules tests passed (65). Prod Debug lint, all four catalog generators, the presentation import check, and the harness gate passed. Galaxy S24 Ultra emulator smoke verified the Deidades filter returns 16 records and local player details show public lore. Authenticated GM UI, divine sheet controls, and inventory picker still need runtime acceptance.
 - **Deployment**. The GM catalog still needs to be seeded in the target Firebase project and the revised Firestore Rules deployed before online GM lore is available there.
 
-### Compose previews (`InDevReview`)
+### Compose previews (`closed by owner`)
 Updated: 2026-11-23 22:22 America/La_Paz.
 - Added Android Studio previews for presentation screens and shared controls, including light and dark theme previews where applicable.
 - Dev Debug assembly passed. Android Studio preview rendering remains unverified.
 
-### Nulvara achievements and sheet-card adornments (BACKLOG-027, InDevReview)
+### Nulvara achievements and sheet-card adornments (BACKLOG-027, closed by owner)
 Updated: 2026-12-09 01:02 America/La_Paz on lab/nulvara-achievements.
 - Direct owner request: deliver separately from deity PR #164; add Achievements as the final tab inside the Character Sheet (`18 — CONQUISTAS`), at least 20 spoiler-free achievements in each of five rarities (100 total), preserve the 50 supplied achievements, unlock sheet-card icons, and support choosing a phone SVG during manual creation.
 - Owner confirmed self or GM awards, per-sheet ownership, and custom achievements with name, description and icon (including phone SVG). Following owner feedback, moved Achievements from a global bottom-nav tab to the final Character Sheet tab (`SheetPage.ACHIEVEMENTS`) and aligned the section and dashboard card adornment with the SDO design system (`TechPanel`, `SectionHeader`, `SdoInsetCard`, `TelemetryTag`, `AchievementEmblemBadge`, `SdoFilterChip`).
@@ -176,13 +182,13 @@ Updated: 2026-12-09 01:02 America/La_Paz on lab/nulvara-achievements.
 - Session regression (`BACKLOG-028`, `InDevReview`): resource recovery rejected stale/zero stored ceilings despite a positive computed UI maximum, and multi-target `SESSION_ACTION` deltas used zeroed persisted ceilings. Repaired both using computed `resourceMaximum(...)` and revision-checked SET when ceilings change.
 - This branch starts from main (Room v36) and adds v37 for achievements. Deity PR #164 independently uses v37; its eventual integration requires migration/schema reconciliation rather than silently overwriting either schema.
 
-### Player body-region expansion crash (`InDevReview`)
+### Player body-region expansion crash (`closed by owner`)
 Owner request; updated 2026-11-28 21:30 America/La_Paz. Removed intrinsic-height measurement and dependent fillMaxHeight from the failure/protection row in BodyRegionSection. Expanding a region composes IntegerField -> HudTextField -> AdaptiveSingleLineText -> BoxWithConstraints, which cannot answer intrinsic-size queries. Normal Row measurement retains weights, bottom alignment and existing mutations/read-only guards.
 Regression: four Compose scenarios navigate to CORPO as UserRole.USER and expand/collapse every canonical region at 360dp, in Standard/Cybergrunge and editable/read-only modes; first expanded region is captured per scenario. Added to CharacterSheetAccessInstrumentedTest, already selected by Adaptive UI runtime CI.
 Validation: local focused connectedDevDebugAndroidTest was blocked downloading Gradle before execution. Remote checks on 507d863 passed: Android PR verification (46211637760), Adaptive UI runtime including the sheet-access suite (46211637546), authenticated Firebase tests (46211637563), and signed dev debug build (46211637578). PR #165 was merged by the owner as 6d09cf1. Physical-device acceptance remains unverified.
 Publication requested 2026-11-28 23:06 America/La_Paz. The merge-triggered release run 46216468365 skipped packaging/publication because the commit subject lacked the required conventional prefix. Prepare a signed-off fix-prefixed publication commit with a source comment documenting the intrinsic-layout constraint; executable source remains unchanged. Use the existing main push release workflow and verify its signed production APK and published asset.
 
-### Admin field-update `ACCESS_DENIED` fixes, condition `summary` unification & admin Rules ACLs (`BACKLOG-024`, `InDevReview`)
+### Admin field-update `ACCESS_DENIED` fixes, condition `summary` unification & admin Rules ACLs (`BACKLOG-024`, `closed by owner`)
 Updated: 2026-11-20 14:25 America/La_Paz on `main`.
 - **Nested-`null` `baseValue` & partial-convergence receipt fixes (`SparkFirestoreSyncEngine`, `SparkWireCodec`)**:
   - Fixed `PERMISSION_DENIED` (`SheetIntentStatus.ACCESS_DENIED`) on updates to 424 migrated production item fields containing nested `null` map entries (`abil_*`, `inv_*`, `cond_*`, `istate_*`) by preserving raw Firestore `remoteDoc["value"]` verbatim in `operations/{opId}.targets[].baseValue` and serializing wire JSON with `serializeNulls()`.

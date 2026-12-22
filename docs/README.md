@@ -6,6 +6,7 @@ Single documentation root. Load only the file needed for the active task.
 |---|---|
 | Project-wide agent rules | [AGENTS](../AGENTS.md) |
 | Product scope & backlog | [Product](product/product.md) and [requirements](product/requirements/README.md) |
+| Product simplification | [Phased roadmap](product/simplification.md) |
 | Architecture baseline | [Architecture](engineering/ARCHITECTURE.md) |
 | Module & package map | [Project context](engineering/PROJECT_CONTEXT.md) |
 | Firebase wire & security boundary | [Firebase contract](engineering/Architecture/firebase_contract.md) and [deploy guide](firebase-deploy.md) |

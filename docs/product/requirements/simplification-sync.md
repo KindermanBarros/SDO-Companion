@@ -1,0 +1,72 @@
+# Field synchronization and recovery
+
+[Roadmap](../simplification.md) · [Existing requirements](synchronization.md) · [Wire contract](../../engineering/Architecture/firebase_contract.md) · [Security rules](../../../firebase/firestore.rules)
+
+Retain Kotlin, Compose, Room, StateFlow, Hilt, Firestore Spark and WorkManager. Keep the domain independent of Firebase. Reuse the existing field protocol. No mandatory paid services or new backend.
+
+## Boundaries
+
+| Owner | Responsibility |
+|---|---|
+| Sheet editor | Apply explicit actions and deterministic management. Commit focused text on blur/flush and protect drafts through lifecycle changes. |
+| Room repository | Persist projected values and pending changes atomically by account in account_sheets, sheet_intents and sheet_conflicts. Observe Room for UI. |
+| AppSyncCoordinator | Forward lifecycle, manual, connectivity and cloud events. Preserve automatic sync preferences. |
+| SparkFirestoreSyncEngine | Own scheduling, per-sheet serialization, bounded cross-sheet parallelism, acknowledgements and retries. |
+| SparkSheetMutationCoordinator | Compare authoritative inputs and enqueue safe changes. Retain authorization checks. |
+| SparkWireBatchBuilder and SparkSyncHelpers | Consolidate compatible pending edits and respect operation budgets. |
+| SparkIntentTransactionExecutor | Protect revision checks, receipts, conflict detection and idempotent application. |
+| SparkRemotePullCoordinator and FirestoreSparkRemoteGateway | Discover changes, fetch affected documents and recover incomplete projections. |
+| WorkManager | Resume eligible durable work through the same engine. Avoid a second independent sender. |
+
+## Phase 1 diagnosis
+
+Inspect [SdoApp](../../../app/src/main/java/com/kinderman/sdo/presentation/SdoApp.kt#L643-L650), [CharacterSheetScreen](../../../feature/character/src/main/kotlin/com/kinderman/sdo/presentation/character/CharacterSheetScreen.kt#L877) and [AppSyncCoordinator](../../../app/src/main/java/com/kinderman/sdo/presentation/AppSyncCoordinator.kt#L158-L177) at the baseline commit. Pending counts, dirty flags and cloud pulses can animate without network activity. A network loop remains unverified.
+
+Trace trigger, anonymized sheet identifier, operation ID, enqueue/start/end time, attempts, result, requested reads, writes, bytes and listener callbacks. Exclude sheet contents and account secrets. Distinguish app estimates from provider usage.
+
+| State | Rule |
+|---|---|
+| Salvo | Local commit succeeded and required cloud changes are acknowledged |
+| Salvo no dispositivo | Durable edits await upload or retry |
+| Sincronizando | Animate only during an actual transfer attempt. Clear on success, failure, cancellation, disconnect and timeout. |
+| Offline | Connectivity unavailable. Show pending count separately and preserve authorized offline editing via offlineEditableIds. |
+| Requer atenção | Persistent rejection, unresolved conflict, denied access or exhausted retries. Offer appropriate recovery. |
+
+Local persistence failure overrides success messages. Show a separate save error and preserve the unsaved edit. Keep conflicts visible even when another sheet is transferring.
+
+- Wait for connectivity offline. Retry transient failures with jitter, initially 5 s, 15 s, 1 min, 5 min and 15 min subject to scheduler limits. Persist attempts across restarts. Stop after the budget. Manual retry resumes eligible work.
+- For timeout with unknown outcome, check the receipt before resubmission. Pause access failures until authorization changes. Never loop on invalid data or conflicts.
+- Combine duplicate requests and schedule a further pass only for newer work. A cache echo, local acknowledgement or remote projection must never create a new edit. Scope listeners to account and active sheet. Cancel cleanly on logout.
+
+## Outgoing field updates
+
+1. Keep stable entity IDs, base revisions, operation ID, ordering, dependencies, timestamps and status. Reuse current intents. Persist before delaying network work.
+2. Synchronize base attributes, explicit adjustments, current resources, equipment references, item properties, effects, links and pillar inputs. Derive totals locally only when all supported clients can reproduce them. Keep stored ceilings required by resource commands.
+3. Start with 300–500 ms for equipment, 500–1,000 ms for resources and attributes, 1–2 s for text or bulk edits. Cap continuous deferral, flush on explicit sync and schedule background recovery. Tune from measurements.
+4. Consolidate compatible unsent PATCH_FIELDS assignments without dependents. A → B → C becomes C. Elide a return to acknowledged state only when no intervening operation relies on it. Preserve in-flight changes.
+5. Combine relative deltas only if identity, target, ceiling, order, rounding, clamping and receipts permit equivalent results. Keep SET and ADJUST distinct. Preserve revision-checked ceiling repairs and existing create/delete ordering.
+6. Keep target budgeting in sync with validTargets in Firestore Rules. The current upper bound is seven with tighter restrictions for some kinds. One batch can still incur several billed document writes. Retain atomic receipts and preconditions. Use a simpler write only if equivalent guarantees are demonstrated.
+7. Acknowledge only the sent version. If 35 is being uploaded and the local value becomes 30, keep 30 pending. Never replay an acknowledged adjustment.
+
+## Inbound changes and concurrency
+
+- Preserve bounded dashboard listeners and receipt observation for open sheets. Reuse the latest known head. Gather all changed targets since the confirmed revision, including tombstones, parent records, dependencies and item fields.
+- Check continuity and authorization. Read only needed documents when complete. Merge revisions monotonically in Room, overlay newer pending edits and advance the cursor only after successful persistence.
+- Fall back to full fetch for first load, missing history, incompatible schemas, uncertain deletion or inconsistent snapshots. Never replace a complete property map with a partial fragment. Distinguish explicit removal from an absent key.
+- Merge unrelated fields and distinct inventory IDs independently. Deduplicate identical assignments. Preserve both versions for divergent text, conflicting slots, deletion versus editing and ambiguous SET versus ADJUST.
+- From 40 life, independent −5 and −3 adjustments yield 32. Undo the first adjustment to obtain 37. A retry must leave the result unchanged. If a later absolute edit intervenes, request resolution.
+- Retain conflict recovery, operation history and original IDs. Never interpret denied access as consent to erase pending work. Isolate revoked records from unauthorized display.
+
+## Compatibility and cost checks
+
+Use the [production recovery record](../../MEMORY.md) as a failure model. Recreate missing ability names and costs with synthetic data. Verify packed property completeness, effect documents, null defaults, ownership, campaign links, locks and restricted information after upgrade and empty-store recovery.
+
+| Scenario | Target |
+|---|---|
+| Untouched sheet opened then closed | Zero edit writes or self-triggered transfers |
+| Ten compatible rapid taps | Aim for one or two consolidated operations. Count documents and retries separately. |
+| One small remote edit | Avoid full fetch when receipt coverage permits |
+| Offline → restart → reconnect → offline | Preserve all pending edits and account isolation |
+| Repeated pull of unchanged data | No uploads and no duplicate effects |
+
+Compare against phase 1 before removing compatibility paths. Keep production unchanged during evaluation. If an upgrade fails, stop rollout, preserve pending data and restore a compatible reader before resuming. Never use a destructive database reset.
