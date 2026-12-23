@@ -593,16 +593,19 @@ internal fun applyRemoteConflictFallbackSnapshot(
     )
 }
 
+private fun AccountSheetSnapshot.cursorTime(): Long = fieldRevisions[LAST_OPERATION_MARKER] ?: 0L
+
 internal fun mergeRemoteSnapshotMonotonically(
     existing: AccountSheetSnapshot?,
     snapshot: AccountSheetSnapshot,
 ): AccountSheetSnapshot? {
     if (existing == null) return snapshot
     val realKeys = (existing.fieldRevisions.keys + snapshot.fieldRevisions.keys)
-        .filterNot { it == LAST_OPERATION_MARKER }
+        .filterNot { it == LAST_OPERATION_MARKER || it.startsWith(RECEIPT_PREFIX) }
     val remoteHasNewer = hasNewerRevision(snapshot, existing, realKeys, checkDeleted = true)
     val existingHasNewer = hasNewerRevision(existing, snapshot, realKeys, checkDeleted = false)
     if (!remoteHasNewer && existingHasNewer) return null
+    if (!remoteHasNewer && existing.cursorTime() > snapshot.cursorTime()) return null
     if (!existingHasNewer) return snapshot
 
     val snapDocs = snapshotToSparkDocs(snapshot)

@@ -1,5 +1,6 @@
 package com.kinderman.sdo.data.sync
 
+import android.util.LruCache
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.domain.model.AccountSheetSnapshot
 import com.kinderman.sdo.domain.model.CharacterSyncConflict
@@ -21,6 +22,12 @@ internal class SparkRemotePullCoordinator(
     private val state: SparkSyncEngineState,
     private val hooks: SparkEngineHooks,
 ) {
+    // Keep exact remote properties, including unknown keys, separate from Room's editable projection.
+    private data class Baseline(val head: SparkSheetHead, val documents: SparkSheetDocuments)
+    private val baselines = LruCache<Pair<String, String>, Baseline>(8)
+
+    fun clearBaselines() = baselines.evictAll()
+
     private val localStore get() = state.localStore
 
     private val refreshMutex = Mutex()
@@ -116,10 +123,11 @@ internal class SparkRemotePullCoordinator(
         existing: AccountSheetSnapshot,
         head: SparkSheetHead?,
     ): Boolean {
-        if (head == null || existing.sheetRevision != head.rootRevision || existing.sheetDeleted != head.deleted) {
+        if (head == null || !head.compatible) return false
+        if (existing.sheetRevision != head.rootRevision || existing.sheetDeleted != head.deleted) {
             return false
         }
-        return existing.fieldRevisions[LAST_OPERATION_MARKER] == head.latestOperationAtMs
+        return existing.fieldRevisions[RECEIPT_PREFIX + head.latestOperationId] == head.latestOperationAtMs
     }
 
     suspend fun fetchRemoteSnapshot(
@@ -133,6 +141,15 @@ internal class SparkRemotePullCoordinator(
             state.remoteGateway.fetchSheetDocuments(sheetId)
         } ?: return null
 
+        return decodeSnapshot(accountId, sheetId, head, docs)
+    }
+
+    private suspend fun decodeSnapshot(
+        accountId: String,
+        sheetId: String,
+        head: SparkSheetHead?,
+        docs: SparkSheetDocuments,
+    ): AccountSheetSnapshot {
         val existingSheet = localStore.getAccountSheet(accountId, sheetId)
         val preservedLocalUri = existingSheet?.localPhotoUri.orEmpty()
         val localNoteOrder = localStore.getCharacter(sheetId)?.personalNotes.orEmpty()
@@ -158,7 +175,10 @@ internal class SparkRemotePullCoordinator(
                 asLong(fDoc["revision"])?.let { fieldRevisions["item:$itemId/field:$fieldKey"] = it }
             }
         }
-        head?.let { fieldRevisions[LAST_OPERATION_MARKER] = it.latestOperationAtMs }
+        head?.let {
+            fieldRevisions[LAST_OPERATION_MARKER] = it.latestOperationAtMs
+            fieldRevisions[RECEIPT_PREFIX + it.latestOperationId] = it.latestOperationAtMs
+        }
         val sheetRev = asLong(docs.root["revision"]) ?: 1L
         return AccountSheetSnapshot(
             accountId = accountId,
@@ -179,24 +199,58 @@ internal class SparkRemotePullCoordinator(
         prefetchedHead: SparkSheetHead? = null,
     ): Boolean {
         if (!state.isAccountCurrent(accountId)) return false
-        val snapshot = fetchRemoteSnapshot(accountId, sheetId, prefetchedHead)
-        if (snapshot == null) {
+        val head = prefetchedHead ?: readHead(accountId, sheetId)
+        val docs = incrementalDocuments(accountId, sheetId, prefetchedHead)
+            ?: state.transfers.track(accountId, sheetId, "snapshot") {
+                state.remoteGateway.fetchSheetDocuments(sheetId)
+            }
+        if (docs == null) {
             deleteMissingRemoteSheetIfClean(accountId, sheetId)
             return false
         }
         if (!state.isAccountCurrent(accountId)) return false
-        localStore.withTransaction {
-            val existing = localStore.getAccountSheet(accountId, sheetId)?.toSnapshot()
-            val merged = mergeRemoteSnapshotMonotonically(existing, snapshot)
-            if (merged != null) {
-                localStore.upsertAccountSheet(merged.toRecord())
-            }
-            state.reprojectSheetLocked(accountId, sheetId)
+        val snapshot = decodeSnapshot(accountId, sheetId, head, docs)
+        val accepted = persistSnapshot(snapshot)
+        if (accepted && head != null && state.isAccountCurrent(accountId)) {
+            baselines.put(accountId to sheetId, Baseline(head, docs))
         }
-        return true
+        return accepted
+    }
+
+    private suspend fun incrementalDocuments(
+        uid: String,
+        sheetId: String,
+        head: SparkSheetHead?,
+    ): SparkSheetDocuments? {
+        val base = baselines.get(uid to sheetId) ?: return null
+        if (head == null || !head.compatible || !base.head.compatible) return null
+        if (head.deleted || base.head.deleted) return null
+        if (head.rootRevision != base.head.rootRevision || base.head.latestOperationId.isBlank()) return null
+        if (!base.matchesRoot(head.rootRevision)) return null
+        return state.transfers.track(uid, sheetId, "changes") {
+            state.remoteGateway.fetchSheetChanges(sheetId, base.head, head, base.documents)
+        }
+    }
+
+    private fun Baseline.matchesRoot(revision: Long): Boolean {
+        val root = documents.root
+        if (asLong(root["revision"]) != revision || root["deleted"] != false) return false
+        return asInt(root["protocolVersion"]) == SparkWireCodec.PROTOCOL_VERSION &&
+            asInt(root["schemaVersion"]) == SparkWireCodec.SCHEMA_VERSION
+    }
+
+    private suspend fun persistSnapshot(snapshot: AccountSheetSnapshot): Boolean = localStore.withTransaction {
+        val uid = snapshot.accountId
+        if (!state.isAccountCurrent(uid)) return@withTransaction false
+        val existing = localStore.getAccountSheet(uid, snapshot.sheetId)?.toSnapshot()
+        val merged = mergeRemoteSnapshotMonotonically(existing, snapshot) ?: return@withTransaction false
+        localStore.upsertAccountSheet(merged.toRecord())
+        state.reprojectSheetLocked(uid, snapshot.sheetId)
+        merged === snapshot
     }
 
     private suspend fun deleteMissingRemoteSheetIfClean(accountId: String, sheetId: String) {
+        baselines.remove(accountId to sheetId)
         localStore.withTransaction {
             if (!state.isAccountCurrent(accountId)) return@withTransaction
             val hasPending = localStore.listIntentsForSheet(accountId, sheetId)

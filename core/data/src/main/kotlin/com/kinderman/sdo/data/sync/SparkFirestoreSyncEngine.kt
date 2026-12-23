@@ -124,6 +124,7 @@ class SparkFirestoreSyncEngine private constructor(
             if (!state.isAccountCurrent(accountId) || state.activeAccountId == accountId) return@withLock
             state.sessionGeneration.incrementAndGet()
             state.activeAccountId?.takeIf { it != accountId }?.let { bundle.drainCoordinator.cancelWaiting(it) }
+            bundle.remotePullCoordinator.clearBaselines()
             state.activeAccountId = accountId
             runCatching {
                 bundle.legacyReconciler.reconcileLegacyData(accountId)
@@ -137,6 +138,7 @@ class SparkFirestoreSyncEngine private constructor(
      * while clearing active session state and the `characters` table projection.
      */
     fun onLogout(uid: String) {
+        bundle.remotePullCoordinator.clearBaselines()
         bundle.drainCoordinator.cancelWaiting(uid)
         state.workScheduler.cancel(uid)
         state.scope.launch {

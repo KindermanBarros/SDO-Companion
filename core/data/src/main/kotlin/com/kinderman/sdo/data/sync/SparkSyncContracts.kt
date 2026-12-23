@@ -88,8 +88,10 @@ data class SparkSheetHead(
     val deleted: Boolean,
     val latestOperationAtMs: Long,
     val latestOperationId: String = "",
+    val compatible: Boolean = false,
 )
 
+internal const val RECEIPT_PREFIX = "@receipt:"
 internal const val ROOT_QUERY_LIMIT = 100L
 internal const val LAST_OPERATION_MARKER = "@lastOperationAt"
 
@@ -99,6 +101,12 @@ interface SparkRemoteGateway {
 
     /** Root document + latest receipt only (two small reads) so unchanged sheets are never re-downloaded. */
     suspend fun fetchSheetHead(sheetId: String): SparkSheetHead?
+    suspend fun fetchSheetChanges(
+        sheetId: String,
+        previous: SparkSheetHead,
+        head: SparkSheetHead,
+        base: SparkSheetDocuments,
+    ): SparkSheetDocuments?
     suspend fun fetchAccessibleSheetIds(
         uid: String,
         ownedActiveCampaignIds: Set<String>,

@@ -11,6 +11,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.firestore
 import com.kinderman.sdo.data.repository.FirestoreCollections
@@ -76,8 +77,12 @@ class FirestoreSparkRemoteGateway(
             doc.id to normalizeFirestoreMap(doc.data.orEmpty())
         }
         val items = fetchItemBundles(itemsSnap)
-        val documents = 1 + fields.size + items.size + items.values.sumOf { it.fields.size }
-        Log.d("SDO_SYNC", "snapshot sheet=${sheetId.hashCode()} docs=$documents avatar=${avatarSnap?.exists()}")
+        logSheetRead(sheetId, "snapshot", buildList {
+            add(rootData)
+            addAll(fields.values)
+            items.values.forEach { add(it.document); addAll(it.fields.values) }
+            add(avatarSnap?.data)
+        })
         val mediaAvatar = avatarSnap?.takeIf { it.exists() }?.data?.let(::normalizeFirestoreMap)
         return SparkSheetDocuments(
             root = rootData,
@@ -89,7 +94,7 @@ class FirestoreSparkRemoteGateway(
 
     private suspend fun fetchRootSnapshotOrNull(charRef: DocumentReference): DocumentSnapshot? {
         val snapshot = try {
-            charRef.get().await()
+            charRef.get(Source.SERVER).await()
         } catch (error: FirebaseFirestoreException) {
             if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
                 error.code == FirebaseFirestoreException.Code.NOT_FOUND
@@ -104,13 +109,13 @@ class FirestoreSparkRemoteGateway(
     private suspend fun fetchSheetSubcollections(
         charRef: DocumentReference,
     ): Triple<QuerySnapshot, QuerySnapshot, DocumentSnapshot?> = coroutineScope {
-        val fieldsJob = async { charRef.collection(FirestoreCollections.CHARACTER_FIELDS).get().await() }
-        val itemsJob = async { charRef.collection(FirestoreCollections.CHARACTER_ITEMS).get().await() }
+        val fieldsJob = async { charRef.collection(FirestoreCollections.CHARACTER_FIELDS).get(Source.SERVER).await() }
+        val itemsJob = async { charRef.collection(FirestoreCollections.CHARACTER_ITEMS).get(Source.SERVER).await() }
         val avatarJob = async {
             runCatching {
                 charRef.collection(FirestoreCollections.CHARACTER_MEDIA)
                     .document(FirestoreCollections.AVATAR_DOCUMENT)
-                    .get()
+                    .get(Source.SERVER)
                     .await()
             }.getOrNull()
         }
@@ -124,7 +129,7 @@ class FirestoreSparkRemoteGateway(
                     val itemData = normalizeFirestoreMap(itemDoc.data.orEmpty())
                     val itemFieldsSnap = itemDoc.reference
                         .collection(FirestoreCollections.CHARACTER_FIELDS)
-                        .get()
+                        .get(Source.SERVER)
                         .await()
                     val itemFields = itemFieldsSnap.documents.associateTo(linkedMapOf()) { fieldDoc ->
                         fieldDoc.id to normalizeFirestoreMap(fieldDoc.data.orEmpty())
@@ -141,7 +146,7 @@ class FirestoreSparkRemoteGateway(
         var cursor: DocumentSnapshot? = null
         do {
             val page = (cursor?.let { query.startAfter(it) } ?: query)
-                .limit(ROOT_QUERY_LIMIT).get().await().documents
+                .limit(ROOT_QUERY_LIMIT).get(Source.SERVER).await().documents
             ids += page.map(DocumentSnapshot::getId)
             cursor = page.lastOrNull()
         } while (page.size == ROOT_QUERY_LIMIT.toInt())
@@ -162,11 +167,9 @@ class FirestoreSparkRemoteGateway(
             return pagedSheetIds(characters)
         }
         val campaigns = store.collection(FirestoreCollections.CAMPAIGNS)
-        val remoteOwnedCampaignIds = runCatching {
-            campaigns.whereEqualTo("ownerId", uid).get().await().documents
-                .filter { it.getString("state") == CampaignState.ACTIVE.name }
-                .mapTo(linkedSetOf(), DocumentSnapshot::getId)
-        }.getOrDefault(emptySet())
+        val remoteOwnedCampaignIds = campaigns.whereEqualTo("ownerId", uid).get(Source.SERVER).await().documents
+            .filter { it.getString("state") == CampaignState.ACTIVE.name }
+            .mapTo(linkedSetOf(), DocumentSnapshot::getId)
         val effectiveCampaignIds = (ownedActiveCampaignIds + remoteOwnedCampaignIds)
             .filter(String::isNotBlank)
             .toSet()
@@ -176,17 +179,21 @@ class FirestoreSparkRemoteGateway(
                 pagedSheetIds(characters.whereEqualTo("ownerId", uid))
             }
             val gmJobs = effectiveCampaignIds.map { cid ->
-                async {
-                    runCatching {
-                        pagedSheetIds(characters.whereEqualTo("campaignId", cid))
-                    }.getOrDefault(emptySet())
-                }
+                async { campaignSheetIds(characters.whereEqualTo("campaignId", cid)) }
             }
             val result = linkedSetOf<String>()
             result += ownJob.await()
             gmJobs.awaitAll().forEach { result += it }
             result
         }
+    }
+
+    private suspend fun campaignSheetIds(query: Query): Set<String> = try {
+        pagedSheetIds(query)
+    } catch (error: FirebaseFirestoreException) {
+        // A transport failure is not evidence that access was revoked.
+        if (error.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw error
+        emptySet()
     }
 
     override suspend fun writeMediaAvatar(sheetId: String, mediaDoc: Map<String, Any?>) {
@@ -424,6 +431,14 @@ class FirestoreSparkRemoteGateway(
         return !initialized.compareAndSet(false, true)
     }
 
+    override suspend fun fetchSheetChanges(
+        sheetId: String,
+        previous: SparkSheetHead,
+        head: SparkSheetHead,
+        base: SparkSheetDocuments,
+    ): SparkSheetDocuments? = firestoreProvider().collection(FirestoreCollections.CHARACTERS)
+        .document(sheetId).readSheetChanges(previous, head, base)
+
     override suspend fun fetchSheetHead(sheetId: String): SparkSheetHead? {
         if (sheetId.isBlank()) return null
         val charRef = firestoreProvider().collection(FirestoreCollections.CHARACTERS).document(sheetId)
@@ -431,16 +446,19 @@ class FirestoreSparkRemoteGateway(
         val latest = charRef.collection(FirestoreCollections.CHARACTER_OPERATIONS)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(1)
-            .get()
+            .get(Source.SERVER)
             .await()
             .documents
             .firstOrNull()
+        logSheetRead(sheetId, "head", listOf(root.data, latest?.data))
         val latestMs = asLong(normalizeFirestoreValue(latest?.get("createdAt"))) ?: 0L
         return SparkSheetHead(
             rootRevision = root.getLong("revision") ?: 0L,
             deleted = root.getBoolean("deleted") == true,
             latestOperationAtMs = latestMs,
             latestOperationId = latest?.id.orEmpty(),
+            compatible = root.getLong("protocolVersion") == SparkWireCodec.PROTOCOL_VERSION.toLong() &&
+                root.getLong("schemaVersion") == SparkWireCodec.SCHEMA_VERSION.toLong(),
         )
     }
 

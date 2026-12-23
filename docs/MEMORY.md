@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 9 (InDevReview)
+
+- Use server receipt coverage and consecutive revisions to read changed sheet and item fields into complete account-scoped document sets. Keep full recovery for structural or ambiguous changes. Persist receipt identity alongside time and ignore cursor metadata in field merges.
+- Bound history, targets and memory. Keep transport errors distinct from campaign access loss. Add read counts and verbose payload estimates. No schema migration or rules deployment.
+- Scoped review and commit hook. Branch CI covers compilation and static analysis. No new automated tests per owner. [Projection and cost comparison](product/requirements/simplification-sync.md#phase-9-incremental-reads-and-manual-comparison) pending. Next is phase 10 cleanup.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 8 (InDevReview)
 
 - Fixed upload windows start after local saves. Extend ordinary field batching to the shared seven/five target budget, including partial fits and first writes to default fields. Keep distinct predecessors and session command receipts separate.
