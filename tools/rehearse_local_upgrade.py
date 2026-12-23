@@ -39,10 +39,13 @@ def screen(stage, login=False):
         nodes = list(ElementTree.fromstring(xml).iter("node"))
         labels = [(node.get("text", "") + node.get("content-desc", "")).upper() for node in nodes]
         for node, label in zip(nodes, labels):
-            if login and "MODO LOCAL" in label:
+            prompt = node.get("package") == "android" and label.strip() == "GOT IT"
+            local = login and node.get("package") == APP and "MODO LOCAL // OFFLINE" in label
+            if prompt or local:
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
                 shell("input", "tap", str((x + right) // 2), str((y + bottom) // 2))
-                login = False
+                if local:
+                    login = False
                 break
         else:
             if any(node.get("package") == APP for node in nodes) and "MODO LOCAL // OFFLINE" not in labels:
@@ -92,6 +95,7 @@ def main():
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert APP not in shell("pm", "list", "packages", APP)
     OUT.mkdir(exist_ok=True)
+    shell("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
     adb("install", "before.apk")
