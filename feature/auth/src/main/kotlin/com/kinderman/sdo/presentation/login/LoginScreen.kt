@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import com.kinderman.sdo.ui.SdoButton
@@ -70,7 +72,7 @@ fun LoginScreen(
     var showDevEmailDialog by remember { mutableStateOf(false) }
     HudBackground(modifier = modifier) {
         Column(
-            Modifier.align(Alignment.Center).padding(22.dp),
+            Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             androidx.compose.foundation.layout.Row(

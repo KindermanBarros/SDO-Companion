@@ -43,9 +43,11 @@ def screen(stage, login=False):
             local = login and node.get("package") == APP and "MODO LOCAL // OFFLINE" in label
             if prompt or local:
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                if local and stage == "restore":
+                    capture("landscape-login")
                 shell("input", "tap", str((x + right) // 2), str((y + bottom) // 2))
                 if local:
-                    login = False
+                    print(stage, "local mode selected", flush=True)
                 break
         else:
             dashboard = any(node.get("package") == APP and label.strip() in {"FICHAS", "MINHAS FICHAS"}
@@ -54,7 +56,7 @@ def screen(stage, login=False):
                 capture(stage)
                 print(stage, "dashboard visible", flush=True)
                 return
-            if login and "AUTH_GATE" in labels:
+            if login and any("AUTH_GATE" in label for label in labels):
                 shell("input", "swipe", "520", "850", "520", "240", "400")
     capture(stage)
     raise RuntimeError(f"{stage}: dashboard unavailable")
@@ -121,21 +123,20 @@ def main():
     check_pending()
     adb("install", "-r", "after.apk")
     launch("upgrade")
-    shell("settings", "put", "system", "accelerometer_rotation", "0")
-    rotate("1")
-    screen("rotation")
     shell("input", "keyevent", "KEYCODE_HOME")
     shell("svc", "wifi", "enable")
     shell("svc", "data", "enable")
     launch("resume")
     check_pending()
-    rotate("0")
     adb("install", "-r", "-d", "before.apk")
     launch("rollback")
     check_pending()
     adb("uninstall", APP)
     adb("install", "after.apk")
     launch("fresh")
+    shell("settings", "put", "system", "accelerometer_rotation", "0")
+    rotate("1")
+    screen("rotation")
     read_db()
     restore(backup)
     launch("restore")
