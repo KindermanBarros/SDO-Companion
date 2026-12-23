@@ -27,8 +27,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 private const val SYNC_ENGINE_UNAVAILABLE = "SparkFirestoreSyncEngine indisponível."
 
@@ -40,7 +38,6 @@ class SyncedCharacterRepository(
     private val syncEngine: SparkFirestoreSyncEngine? = null,
     private val dispatchers: AppDispatchers? = null,
 ) : CharacterRepository {
-    private val syncMutex = Mutex()
 
     private fun <T> Flow<T>.applyDefaultDispatcher(): Flow<T> =
         dispatchers?.default?.let(::flowOn) ?: this
@@ -165,29 +162,26 @@ class SyncedCharacterRepository(
         engine.delete(session, character)
     }
 
-    override suspend fun sync(session: UserSession): List<CharacterSyncConflict> = syncMutex.withLock {
-        syncEngine?.sync(session) ?: emptyList()
+    override suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
+        syncEngine?.sync(session, beforeSheets)
+
+    override fun endSession(session: UserSession) {
+        syncEngine?.onLogout(session.uid)
     }
 
-    override suspend fun syncCharacter(session: UserSession, characterId: String): List<CharacterSyncConflict> =
-        syncCharacter(session, characterId, pullRemote = true)
+    override fun scheduleUpload(session: UserSession, characterId: String, immediate: Boolean) {
+        if (characterId.isNotBlank()) syncEngine?.schedule(session.uid, characterId, immediate)
+    }
 
-    override suspend fun syncCharacter(
-        session: UserSession,
-        characterId: String,
-        pullRemote: Boolean,
-    ): List<CharacterSyncConflict> =
-        syncMutex.withLock {
-            syncEngine?.syncCharacter(session, characterId, pullRemote = pullRemote) ?: emptyList()
-        }
+    override suspend fun refreshCharacter(session: UserSession, characterId: String) {
+        syncEngine?.refreshCharacter(session.uid, characterId)
+    }
 
     override suspend fun resolveConflict(
         session: UserSession,
         conflict: CharacterSyncConflict,
         remoteFieldIds: Set<String>,
     ) {
-        syncMutex.withLock {
-            syncEngine?.resolveLegacyConflict(session, conflict, remoteFieldIds)
-        }
+        syncEngine?.resolveLegacyConflict(session, conflict, remoteFieldIds)
     }
 }

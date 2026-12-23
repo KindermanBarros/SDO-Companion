@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 7 (InDevReview)
+
+- Removed app upload timers, rerun queues and the repository sync mutex. Engine scheduling keys include account and sheet. Sheet listeners request reads only and ignore local operation receipts. The worker forwards its account and attempt to the engine.
+- Serialize writes per sheet, retain bounded parallelism across sheets and keep pending Room records on logout. The app still flushes drafts and supplies campaign, owner and operations refreshes to the full pass.
+- Scoped review and commit hook. Branch CI covers compilation and static analysis. No automated tests per owner. [Device and account checks](product/requirements/simplification-sync.md#phase-7-scheduling-and-manual-checks) pending. Phase 8 covers field batching.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 6 (InDevReview)
 
 - Shared destinations for sheets, campaigns, compendium and settings. Session stays in the sheet. Management and templates use the campaign opened by an authorized account.

@@ -10,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 
 internal data class WaveItemOutcome(
     val sessionInvalidated: Boolean = false,
-    val madeProgress: Boolean = false,
     val transientFailure: Boolean = false,
     val sheetToRefresh: String? = null,
 )
@@ -30,11 +29,11 @@ internal class SparkDrainOutcomeHandler(
     ): WaveItemOutcome = when (outcome) {
         is DrainTxOutcome.Committed -> {
             handleCommittedOutcome(uid, intent, outcome)
-            WaveItemOutcome(madeProgress = true)
+            WaveItemOutcome()
         }
         is DrainTxOutcome.AlreadyCommitted -> {
-            val (progressed, transientFailure) = handleAlreadyCommittedOutcome(uid, intent, outcome, blockedOps)
-            WaveItemOutcome(madeProgress = progressed, transientFailure = transientFailure)
+            val transientFailure = handleAlreadyCommittedOutcome(uid, intent, outcome, blockedOps)
+            WaveItemOutcome(transientFailure = transientFailure)
         }
         is DrainTxOutcome.IdempotencyMismatch -> {
             markIntentRejectedLocked(uid, intent, outcome.reason, blockedOps)
@@ -93,7 +92,7 @@ internal class SparkDrainOutcomeHandler(
         intent: SheetIntent,
         outcome: DrainTxOutcome.AlreadyCommitted,
         blockedOps: MutableSet<String>,
-    ): Pair<Boolean, Boolean> = when (outcome.receipt.verifyAgainst(intent)) {
+    ): Boolean = when (outcome.receipt.verifyAgainst(intent)) {
         IdempotencyMatchResult.MATCHED_COMMITTED -> {
             val fetched = runCatching { remotePullCoordinator.fetchRemoteSnapshot(uid, intent.sheetId) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -105,7 +104,7 @@ internal class SparkDrainOutcomeHandler(
                     intent.copy(status = SheetIntentStatus.PENDING)
                 }
                 localStore.upsertIntent(pending.toRecord())
-                false to !SheetRetry.paused(pending.error)
+                !SheetRetry.paused(pending.error)
             } else {
                 localStore.withTransaction {
                     val current = localStore.getAccountSheet(uid, intent.sheetId)?.toSnapshot()
@@ -122,7 +121,7 @@ internal class SparkDrainOutcomeHandler(
                     dependencyRebaser.rebindDependentsLocked(intent, outcome.receipt.targets)
                     state.reprojectSheetLocked(uid, intent.sheetId)
                 }
-                true to false
+                false
             }
         }
         IdempotencyMatchResult.HASH_MISMATCH,
@@ -134,7 +133,7 @@ internal class SparkDrainOutcomeHandler(
                 reason = "Idempotency mismatch: operationId reused with different payload.",
                 blockedOps = blockedOps,
             )
-            false to false
+            false
         }
     }
 

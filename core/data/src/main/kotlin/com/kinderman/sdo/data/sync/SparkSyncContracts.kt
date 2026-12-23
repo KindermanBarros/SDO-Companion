@@ -30,13 +30,19 @@ object SystemSparkClock : SparkClock {
 
 interface SparkWorkScheduler {
     fun schedule(accountId: String)
+    fun cancel(accountId: String)
 }
 
 class WorkManagerSparkScheduler(private val context: Context) : SparkWorkScheduler {
+    override fun cancel(accountId: String) {
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork("spark-sheet-sync-$accountId") }
+    }
+
     override fun schedule(accountId: String) {
         if (accountId.isBlank() || accountId == DEMO_ACCOUNT_ID) return
         runCatching {
             val request = OneTimeWorkRequestBuilder<SparkSheetSyncWorker>()
+                .setInitialDelay(15, TimeUnit.SECONDS)
                 .setInputData(androidx.work.workDataOf("accountId" to accountId))
                 .setConstraints(
                     Constraints.Builder()
@@ -116,6 +122,7 @@ interface SparkRemoteGateway {
     fun observeSheetReceipts(
         sheetId: String,
         ownUid: String,
+        isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent>
 }
 

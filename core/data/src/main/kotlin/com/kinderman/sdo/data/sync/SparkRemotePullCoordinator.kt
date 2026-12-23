@@ -12,6 +12,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 internal class SparkRemotePullCoordinator(
     private val state: SparkSyncEngineState,
@@ -19,11 +23,40 @@ internal class SparkRemotePullCoordinator(
 ) {
     private val localStore get() = state.localStore
 
-    suspend fun sync(session: UserSession): List<CharacterSyncConflict> {
+    private val refreshMutex = Mutex()
+    private val pending = mutableMapOf<Pair<String, String?>, Any>()
+    private val downloads = Semaphore(6)
+
+    // Collapse signals waiting for the same read. Once reading starts a newer signal
+    // may represent a later revision, so reserve at most one subsequent read.
+    private suspend fun <T> refresh(uid: String, sheetId: String?, action: suspend () -> T): T? {
+        val key = uid to sheetId
+        val token = Any()
+        synchronized(pending) {
+            if (key in pending) return null
+            pending[key] = token
+        }
+        try {
+            return refreshMutex.withLock {
+                synchronized(pending) { pending.remove(key, token) }
+                if (state.isAccountCurrent(uid) && state.online()) action() else null
+            }
+        } finally {
+            synchronized(pending) { pending.remove(key, token) }
+        }
+    }
+
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
+        refresh(session.uid, null) {
+            if (beforeSheets()) syncSheets(session) else null
+        }
+
+    private suspend fun syncSheets(session: UserSession): List<CharacterSyncConflict> {
         val uid = session.uid
         if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return emptyList()
         hooks.ensureAccountProjected(uid)
         drainWithRetry(uid, null)
+        if (!state.isAccountCurrent(uid)) return emptyList()
 
         val ownedCampaignIds = localStore.listOwnedActiveCampaignIds(uid)
         val accessibleIds = state.transfers.track(uid, "", "discover") {
@@ -32,10 +65,10 @@ internal class SparkRemotePullCoordinator(
 
         // Bounded cloud reads: a sheet is only re-downloaded in full when it is new locally or its
         // head (root revision / latest receipt) moved; unchanged sheets cost two small reads.
-        val downloads = coroutineScope {
+        val results = coroutineScope {
             accessibleIds.map { sheetId ->
                 async {
-                    runCatching { refreshDiscoveredSheet(uid, sheetId) }
+                    runCatching { downloads.withPermit { refreshDiscoveredSheet(uid, sheetId) } }
                         .onFailure { if (it is CancellationException) throw it }
                 }
             }.awaitAll()
@@ -44,7 +77,7 @@ internal class SparkRemotePullCoordinator(
         // Remove clean sheets that are no longer accessible (e.g. unlinked by player).
         if (!state.isAccountCurrent(uid)) return emptyList()
         pruneInaccessibleCleanSheets(uid, accessibleIds)
-        downloads.forEach { it.getOrThrow() }
+        results.forEach { it.getOrThrow() }
         return emptyList()
     }
 
@@ -54,20 +87,9 @@ internal class SparkRemotePullCoordinator(
             .forEach { deleteMissingRemoteSheetIfClean(uid, it.sheetId) }
     }
 
-    suspend fun syncCharacter(
-        session: UserSession,
-        characterId: String,
-        pullRemote: Boolean = true,
-    ): List<CharacterSyncConflict> {
-        val uid = session.uid
-        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || characterId.isBlank()) return emptyList()
-        if (!state.isAccountCurrent(uid)) return emptyList()
-        hooks.ensureAccountProjected(uid)
-        drainWithRetry(uid, characterId)
-        if (pullRemote) {
-            refreshDiscoveredSheet(uid, characterId)
-        }
-        return emptyList()
+    suspend fun refreshCharacter(uid: String, sheetId: String) {
+        if (sheetId.isBlank() || uid.isBlank() || uid == DEMO_ACCOUNT_ID) return
+        refresh(uid, sheetId) { refreshDiscoveredSheet(uid, sheetId) }
     }
 
     private suspend fun drainWithRetry(accountId: String, sheetId: String?) {
@@ -79,7 +101,8 @@ internal class SparkRemotePullCoordinator(
     private suspend fun readHead(accountId: String, sheetId: String) =
         state.transfers.track(accountId, sheetId, "head") { state.remoteGateway.fetchSheetHead(sheetId) }
 
-    suspend fun refreshDiscoveredSheet(accountId: String, sheetId: String) {
+    private suspend fun refreshDiscoveredSheet(accountId: String, sheetId: String) {
+        if (!state.isAccountCurrent(accountId)) return
         val existing = localStore.getAccountSheet(accountId, sheetId)?.toSnapshot()
         var prefetchedHead: SparkSheetHead? = null
         if (existing != null && LAST_OPERATION_MARKER in existing.fieldRevisions) {
@@ -188,7 +211,7 @@ internal class SparkRemotePullCoordinator(
     fun observeOpenSheet(sheetId: String): Flow<Unit> = flow {
         val uid = state.currentUidProvider() ?: return@flow
         if (!state.isAccountCurrent(uid) || uid == DEMO_ACCOUNT_ID) return@flow
-        state.remoteGateway.observeSheetReceipts(sheetId, ownUid = uid).collect {
+        state.remoteGateway.observeSheetReceipts(sheetId, uid) { it in state.recentLocalOperationIds }.collect {
             refreshOpenSheetSafely(uid, sheetId)
             emit(Unit)
         }
@@ -197,10 +220,10 @@ internal class SparkRemotePullCoordinator(
     private suspend fun refreshOpenSheetSafely(uid: String, sheetId: String) {
         runCatching {
             if (!state.isAccountCurrent(uid)) return@runCatching
-            refreshDiscoveredSheet(uid, sheetId)
+            refreshCharacter(uid, sheetId)
         }.onFailure { error ->
             if (error is CancellationException) throw error
-            state.errors.value = error.message
+            if (state.isAccountCurrent(uid)) state.errors.value = error.message
         }
     }
 }

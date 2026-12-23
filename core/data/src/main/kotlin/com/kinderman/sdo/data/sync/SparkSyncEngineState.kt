@@ -84,9 +84,6 @@ internal class SparkSyncEngineState(
 
     val drainMutex = Mutex()
     val accountMutex = Mutex()
-    val scheduleLock = Any()
-    var scheduledDrainJob: kotlinx.coroutines.Job? = null
-    var pendingScheduledSheetIds: MutableSet<String>? = mutableSetOf()
     val transfers = SheetTransfers()
     val errors = MutableStateFlow<String?>(null)
     val connectionId: String = UUID.randomUUID().toString()

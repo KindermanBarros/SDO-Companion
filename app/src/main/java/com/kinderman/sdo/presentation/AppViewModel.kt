@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal enum class RemoteSyncTrigger { MANUAL, EDITING_IDLE, APP_FOREGROUND, APP_BACKGROUND, SHEET_CLOSED }
+internal enum class RemoteSyncTrigger { MANUAL, APP_FOREGROUND, APP_BACKGROUND, SHEET_CLOSED }
 
 internal fun shouldRunRemoteSync(automaticSync: Boolean, trigger: RemoteSyncTrigger): Boolean =
     trigger == RemoteSyncTrigger.MANUAL || automaticSync
@@ -60,7 +60,6 @@ class AppViewModel(
     private val connectivityMonitor: ConnectivityMonitor = AlwaysOnlineConnectivityMonitor,
     private val externalScope: CoroutineScope? = null,
     autosaveDebounceMs: Long = 0L,
-    editingIdleSyncDelayMs: Long = 1_200L,
     private val deityRepository: DeityRepository? = null,
     dispatchers: AppDispatchers? = null,
 ) : ViewModel() {
@@ -83,7 +82,6 @@ class AppViewModel(
         connectivityMonitor = connectivityMonitor,
         externalScope = null,
         autosaveDebounceMs = 0L,
-        editingIdleSyncDelayMs = 1_200L,
         deityRepository = deityRepository,
         dispatchers = dispatchers,
     )
@@ -195,7 +193,6 @@ class AppViewModel(
         saveErrors = _saveErrors,
         message = _message,
         autosaveDebounceMs = autosaveDebounceMs,
-        editingIdleSyncDelayMs = editingIdleSyncDelayMs,
     )
 
     val ops: AppOperationsCoordinator = AppOperationsCoordinator(
@@ -236,9 +233,10 @@ class AppViewModel(
         }
             .flatMapLatest { (session, ids, online) ->
                 if (session == null || session.uid == DEMO_USER_ID || !online) emptyFlow()
-                else repository.observeRemoteChanges(session, ids).catch { /* Ignore listener errors */ }
+                else repository.observeRemoteChanges(session, ids)
+                    .catch { /* Ignore listener errors */ }
+                    .onEach { event -> syncCoordinator.handleRemoteSyncEvent(session, event) }
             }
-            .onEach(syncCoordinator::handleRemoteSyncEvent)
             .launchIn(scope)
     }
 
@@ -296,6 +294,7 @@ class AppViewModel(
 
     fun clearSession() {
         resetTransientState()
+        currentSession.value?.takeUnless { it.uid == DEMO_USER_ID }?.let(repository::endSession)
         currentSession.value = null
         refreshDeityCacheOwner()
         _message.value = null

@@ -70,3 +70,16 @@ Use the [production recovery record](../../MEMORY.md) as a failure model. Recrea
 | Repeated pull of unchanged data | No uploads and no duplicate effects |
 
 Compare against phase 1 before removing compatibility paths. Keep production unchanged during evaluation. If an upgrade fails, stop rollout, preserve pending data and restore a compatible reader before resuming. Never use a destructive database reset.
+
+## Phase 7 scheduling and manual checks
+
+The engine owns sheet upload timers, serialized drains, queued refreshes and retry decisions. A waiting upload may be replaced for the same account and sheet. A running transaction is allowed to finish. A full pass includes campaign, owner and operations refresh through the caller's session-bound callback. A later notification can queue one follow-up read per key. Receipt and root events for a sheet request reads only. A wave admits at most six independent sheets and one operation per sheet.
+
+WorkManager keeps one connected job per account with a 15-second initial delay. It reopens the same Room queue and respects the existing per-intent retry deadlines. The delay is a minimum. A stopped worker or logout must leave durable intents recoverable.
+
+Verify with two disposable accounts and the transfer log in an isolated project.
+
+- Open and close an untouched sheet. Check that no edit or upload appears. Verify that a second device using the same account can still deliver edits.
+- Edit twice while reconnecting. Trigger foreground refresh and the worker during upload. Compare operation IDs, receipts and final fields. Check that acknowledging a local edit causes no echo upload.
+- Pause automatic synchronization, edit and reconnect. Verify the draft persists locally and that manual synchronization resumes it. Check persistent failure and recovery across a restart.
+- Sign out during a delayed upload and during a transfer. Log in as the other account. Verify no original-account writes or status updates under the new session, then sign back in and verify recovery.

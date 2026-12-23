@@ -6,8 +6,8 @@ import com.kinderman.sdo.data.local.toRecord
 import com.kinderman.sdo.domain.model.OperationType
 import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetIntentStatus
-import com.kinderman.sdo.domain.model.TargetKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,66 +28,42 @@ internal class SparkDrainCoordinator(
     private val localStore get() = state.localStore
     private val outcomeHandler = SparkDrainOutcomeHandler(state, dependencyRebaser, remotePullCoordinator)
 
-    fun schedule(
-        accountId: String? = state.activeAccountId ?: state.currentUidProvider(),
-        targetSheetId: String? = null,
-        immediate: Boolean = true,
-    ) {
+    // Only waiting jobs are replaceable. A new edit must never cancel a running transaction.
+    private val waiting = mutableMapOf<Pair<String, String?>, Job>()
+
+    fun schedule(accountId: String?, targetSheetId: String?, immediate: Boolean) {
         val uid = accountId ?: return
-        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID) return
-        val effectiveDelay = if (immediate) 0L else state.drainDebounceMs
-        synchronized(state.scheduleLock) {
-            recordScheduledTargetLocked(targetSheetId)
-            state.scheduledDrainJob?.cancel()
-            state.scheduledDrainJob = launchScheduledDrain(uid, effectiveDelay)
+        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return
+        val key = uid to targetSheetId?.takeIf(String::isNotBlank)
+        val job = state.scope.launch(start = CoroutineStart.LAZY) {
+            if (!immediate) delay(state.drainDebounceMs)
+            val current = currentCoroutineContext()[Job]
+            synchronized(waiting) {
+                if (waiting[key] !== current) return@launch
+                waiting.remove(key)
+            }
+            runScheduledDrain(uid, key.second)
         }
-    }
-
-    private fun recordScheduledTargetLocked(targetSheetId: String?) {
-        if (targetSheetId.isNullOrBlank()) {
-            state.pendingScheduledSheetIds = null
-        } else {
-            state.pendingScheduledSheetIds?.add(targetSheetId)
+        synchronized(waiting) {
+            waiting.put(key, job)?.cancel()
         }
-    }
-
-    private fun launchScheduledDrain(uid: String, effectiveDelay: Long): Job = state.scope.launch {
-        val thisJob = currentCoroutineContext()[Job]
-        if (effectiveDelay > 0L) delay(effectiveDelay)
-        val sheetsToDrain = captureScheduledSheets(thisJob)
+        // WorkManager is a delayed process-death fallback for the durable outbox.
         state.workScheduler.schedule(uid)
-        val drainTarget = if (sheetsToDrain != null && sheetsToDrain.size == 1) sheetsToDrain.single() else null
-        runCatching {
-            drain(uid, targetSheetId = drainTarget)
-        }.onFailure { error ->
+        job.start()
+    }
+
+    private suspend fun runScheduledDrain(uid: String, sheetId: String?) {
+        if (!state.isAccountCurrent(uid)) return
+        runCatching { drain(uid, sheetId) }.onFailure { error ->
             if (error is CancellationException) throw error
-            state.errors.value = error.message
+            if (state.isAccountCurrent(uid)) state.errors.value = error.message
         }
     }
 
-    private fun captureScheduledSheets(thisJob: Job?): Set<String>? = synchronized(state.scheduleLock) {
-        val captured = state.pendingScheduledSheetIds?.toSet()
-        state.pendingScheduledSheetIds = mutableSetOf()
-        if (state.scheduledDrainJob === thisJob) {
-            state.scheduledDrainJob = null
-        }
-        captured
-    }
-
-    private fun clearScheduledDrain(targetSheetId: String?) {
-        synchronized(state.scheduleLock) {
-            if (targetSheetId == null) {
-                state.scheduledDrainJob?.cancel()
-                state.scheduledDrainJob = null
-                state.pendingScheduledSheetIds = mutableSetOf()
-                return
-            }
-            val pending = state.pendingScheduledSheetIds ?: return
-            pending.remove(targetSheetId)
-            if (pending.isEmpty()) {
-                state.scheduledDrainJob?.cancel()
-                state.scheduledDrainJob = null
-            }
+    fun cancelWaiting(uid: String, sheetId: String? = null) {
+        synchronized(waiting) {
+            val keys = waiting.keys.filter { it.first == uid && (sheetId == null || it.second == sheetId) }
+            keys.forEach { waiting.remove(it)?.cancel() }
         }
     }
 
@@ -102,13 +78,13 @@ internal class SparkDrainCoordinator(
 
     suspend fun drain(accountIdOverride: String? = null, targetSheetId: String? = null): Boolean =
         state.drainMutex.withLock {
-            clearScheduledDrain(targetSheetId)
             val uid = accountIdOverride ?: state.currentUidProvider() ?: return@withLock true
             if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return@withLock true
             if (!state.online()) return@withLock false
             hooks.ensureAccountProjected(uid)
             if (!state.isAccountCurrent(uid)) return@withLock true
             val generation = state.sessionGeneration.get()
+            cancelWaiting(uid, targetSheetId)
             val pending = prepareDrainQueue(uid, targetSheetId)
             if (pending.isEmpty()) return@withLock true
             drainEligible(uid, generation, pending)
@@ -175,16 +151,16 @@ internal class SparkDrainCoordinator(
         remainingQueue: ArrayDeque<SheetIntent>,
         blockedOps: MutableSet<String>,
     ): WaveLoopStep {
-        val prevBlockedCount = blockedOps.size
         val drainWave = collectNextDrainWave(uid, remainingQueue, blockedOps)
         if (drainWave.wave.isEmpty()) return WaveLoopStep(shouldContinue = false)
         val outcome = executeDrainWave(uid, generation, drainWave.wave, blockedOps)
         if (outcome.sessionInvalidated) return WaveLoopStep(sessionInvalidated = true)
         outcome.sheetsToRefresh.forEach { sheetId ->
             runCatching { remotePullCoordinator.refreshSheetFromRemote(uid, sheetId) }
+                .onFailure { if (it is CancellationException) throw it }
         }
-        val canContinue = drainWave.deferred.isNotEmpty() &&
-            (outcome.madeProgress || blockedOps.size != prevBlockedCount)
+        // Only unattempted intents return to the queue. An empty wave stops blocked dependencies.
+        val canContinue = drainWave.deferred.isNotEmpty()
         if (canContinue) {
             drainWave.deferred.forEach { remainingQueue.addLast(it) }
         }
@@ -214,7 +190,7 @@ internal class SparkDrainCoordinator(
         while (remainingQueue.isNotEmpty()) {
             val queuedIntent = remainingQueue.removeFirst()
             val intent = localStore.getIntent(uid, queuedIntent.operationId)?.toDomain()
-            if (intent != null) {
+            if (intent != null && (intent.status == SheetIntentStatus.PENDING || intent.status == SheetIntentStatus.SENDING)) {
                 classifyQueuedIntent(uid, intent, blockedOps, collector)
             }
         }
@@ -234,19 +210,11 @@ internal class SparkDrainCoordinator(
         val depReady = evaluateIntentDependency(uid, intent, blockedOps, collector)
         if (!depReady) return
 
-        val targetKeys = intent.effectiveTargets().map { "${intent.sheetId}:${it.canonicalTargetKey()}" }
-        val touchesSheetRoot = intent.type == OperationType.CREATE_SHEET ||
-            intent.effectiveTargets().any { it.kind == TargetKind.SHEET }
-        val collides = targetKeys.any { it in collector.waveTargetKeys } ||
-            (touchesSheetRoot && intent.sheetId in collector.waveSheetRootIds) ||
-            collector.wave.size >= MAX_WAVE_SIZE
-        if (collides) {
+        if (collector.wave.size >= MAX_WAVE_SIZE || !collector.sheetIds.add(intent.sheetId)) {
             collector.deferred += intent
-            return
+        } else {
+            collector.wave += intent
         }
-        collector.wave += intent
-        collector.waveTargetKeys += targetKeys
-        if (touchesSheetRoot) collector.waveSheetRootIds += intent.sheetId
     }
 
     private suspend fun rejectMigrateV2Intent(
@@ -312,7 +280,6 @@ internal class SparkDrainCoordinator(
                 async { intent to runCatching { txExecutor.executeIntentTransaction(uid, intent) } }
             }.awaitAll()
         }
-        var madeProgress = false
         var allTransientSucceeded = true
         val sheetsToRefresh = mutableSetOf<String>()
         for ((intent, result) in waveResults) {
@@ -320,12 +287,10 @@ internal class SparkDrainCoordinator(
             if (itemOutcome.sessionInvalidated) {
                 return WaveExecutionOutcome(sessionInvalidated = true)
             }
-            if (itemOutcome.madeProgress) madeProgress = true
             if (itemOutcome.transientFailure) allTransientSucceeded = false
             itemOutcome.sheetToRefresh?.let { sheetsToRefresh += it }
         }
         return WaveExecutionOutcome(
-            madeProgress = madeProgress,
             allTransientSucceeded = allTransientSucceeded,
             sheetsToRefresh = sheetsToRefresh,
         )
@@ -420,13 +385,11 @@ internal class SparkDrainCoordinator(
     private class WaveCollector {
         val wave = mutableListOf<SheetIntent>()
         val deferred = mutableListOf<SheetIntent>()
-        val waveTargetKeys = mutableSetOf<String>()
-        val waveSheetRootIds = mutableSetOf<String>()
+        val sheetIds = mutableSetOf<String>()
     }
 
     private data class WaveExecutionOutcome(
         val sessionInvalidated: Boolean = false,
-        val madeProgress: Boolean = false,
         val allTransientSucceeded: Boolean = true,
         val sheetsToRefresh: Set<String> = emptySet(),
     )

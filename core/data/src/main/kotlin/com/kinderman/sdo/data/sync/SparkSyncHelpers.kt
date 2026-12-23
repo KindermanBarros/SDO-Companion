@@ -1,7 +1,6 @@
 package com.kinderman.sdo.data.sync
 
 import android.content.Context
-import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.firebase.Timestamp
@@ -29,7 +28,6 @@ import com.kinderman.sdo.domain.model.applyPendingIntentsOnConfirmed
 import com.kinderman.sdo.domain.model.buildConflictResolutionIntent
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
 import com.kinderman.sdo.domain.model.normalizeCampaignId
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 interface SparkSyncEngineProvider {
@@ -37,18 +35,15 @@ interface SparkSyncEngineProvider {
 }
 
 class SparkSheetSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = runCatching {
-        val provider = applicationContext as SparkSyncEngineProvider
-        val uid = inputData.getString("accountId")
-        if (provider.sparkSyncEngine.drain(uid)) Result.success() else retryOrStop()
-    }.getOrElse { error ->
-        if (error is CancellationException) throw error
-        Log.e("SDO_SYNC", "SparkSheetSyncWorker failed", error)
-        retryOrStop()
+    override suspend fun doWork(): Result {
+        val uid = inputData.getString("accountId") ?: return Result.failure()
+        val engine = (applicationContext as SparkSyncEngineProvider).sparkSyncEngine
+        return when (engine.resumeBackground(uid, runAttemptCount)) {
+            SparkFirestoreSyncEngine.WakeResult.COMPLETE -> Result.success()
+            SparkFirestoreSyncEngine.WakeResult.RETRY -> Result.retry()
+            SparkFirestoreSyncEngine.WakeResult.STOP -> Result.failure()
+        }
     }
-
-    private fun retryOrStop(): Result =
-        if (runAttemptCount < 10) Result.retry() else Result.failure()
 }
 
 internal val sharedPlainGson = GsonBuilder().create()

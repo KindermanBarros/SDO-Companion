@@ -217,8 +217,11 @@ class SyncedOperationsRepository(
     private suspend fun pushDirtyDeliveries(session: UserSession, deliveries: CollectionReference) {
         // Accepted deliveries are committed atomically inside SparkFirestoreSyncEngine (ACCEPT_DELIVERY).
         // Drain pending Spark intents before checking delivery state so accepted deliveries settle cleanly.
-        syncEngine?.drain(session.uid)
-        dao.dirtyDeliveries().filter { it.createdBy == session.uid || it.recipientId == session.uid }.forEach { local ->
+        val dirty = dao.dirtyDeliveries().filter { it.createdBy == session.uid || it.recipientId == session.uid }
+        if (dirty.any { it.state == CampaignDeliveryState.ACCEPTED.name && it.recipientId == session.uid }) {
+            syncEngine?.drain(session.uid)
+        }
+        dirty.forEach { local ->
             if (local.state == CampaignDeliveryState.ACCEPTED.name && local.recipientId == session.uid) {
                 val remoteState = runCatching {
                     deliveries.document(local.id).get().await().getString("state")

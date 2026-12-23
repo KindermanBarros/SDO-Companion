@@ -43,13 +43,11 @@ interface CharacterRepository {
     suspend fun setHistorianLocked(session: UserSession, character: Character, locked: Boolean)
     suspend fun transferOwnership(session: UserSession, character: Character, owner: UserProfile)
     suspend fun delete(session: UserSession, character: Character)
-    suspend fun sync(session: UserSession): List<CharacterSyncConflict>
-    suspend fun syncCharacter(session: UserSession, characterId: String): List<CharacterSyncConflict> = sync(session)
-    suspend fun syncCharacter(
-        session: UserSession,
-        characterId: String,
-        pullRemote: Boolean,
-    ): List<CharacterSyncConflict> = syncCharacter(session, characterId)
+    /** Null when a queued request already covers this signal or the session changed. */
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>?
+    fun endSession(session: UserSession)
+    fun scheduleUpload(session: UserSession, characterId: String, immediate: Boolean)
+    suspend fun refreshCharacter(session: UserSession, characterId: String)
     suspend fun resolveConflict(
         session: UserSession,
         conflict: CharacterSyncConflict,

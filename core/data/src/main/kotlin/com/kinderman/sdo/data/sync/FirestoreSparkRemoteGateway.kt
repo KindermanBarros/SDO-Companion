@@ -447,6 +447,7 @@ class FirestoreSparkRemoteGateway(
     override fun observeSheetReceipts(
         sheetId: String,
         ownUid: String,
+        isLocalOperation: (String) -> Boolean,
     ): Flow<RemoteSyncEvent> = callbackFlow {
         val store = resolveObserverStore(sheetId, ownUid)
         if (store == null) {
@@ -464,6 +465,7 @@ class FirestoreSparkRemoteGateway(
                 val receiptId = snapshot?.serverReceiptId() ?: return@addSnapshotListener
                 if (receiptId == lastReceiptId) return@addSnapshotListener
                 lastReceiptId = receiptId
+                if (receiptId.isBlank() || isLocalOperation(receiptId)) return@addSnapshotListener
                 trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
             }
         awaitClose { registration.remove() }

@@ -8,7 +8,9 @@ import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SessionCommand
 import com.kinderman.sdo.domain.model.UserProfile
 import com.kinderman.sdo.domain.model.UserSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.withLock
 
@@ -119,11 +121,17 @@ class SparkFirestoreSyncEngine private constructor(
     suspend fun activateAccount(accountId: String) {
         if (accountId.isBlank() || !state.isAccountCurrent(accountId)) return
         state.accountMutex.withLock {
-            if (!state.isAccountCurrent(accountId)) return@withLock
+            if (!state.isAccountCurrent(accountId) || state.activeAccountId == accountId) return@withLock
             state.sessionGeneration.incrementAndGet()
+            state.activeAccountId?.takeIf { it != accountId }?.let { bundle.drainCoordinator.cancelWaiting(it) }
             state.activeAccountId = accountId
-            bundle.legacyReconciler.reconcileLegacyData(accountId)
-            state.projectAccountToCharactersLocked(accountId)
+            try {
+                bundle.legacyReconciler.reconcileLegacyData(accountId)
+                state.projectAccountToCharactersLocked(accountId)
+            } catch (error: Exception) {
+                state.activeAccountId = null
+                throw error
+            }
         }
     }
 
@@ -131,14 +139,25 @@ class SparkFirestoreSyncEngine private constructor(
      * Leaves durable `account_sheets`, `sheet_intents`, and `sheet_conflicts` untouched on logout
      * while clearing active session state and the `characters` table projection.
      */
-    suspend fun onLogout() {
-        state.accountMutex.withLock {
-            state.sessionGeneration.incrementAndGet()
-            state.activeAccountId = null
-            state.lastPresenceState.clear()
-            localStore.withTransaction {
-                localStore.allCharacters().forEach { localStore.purgeCharacter(it.id) }
+    fun onLogout(uid: String) {
+        bundle.drainCoordinator.cancelWaiting(uid)
+        state.workScheduler.cancel(uid)
+        state.scope.launch {
+            state.accountMutex.withLock {
+                if (state.activeAccountId == uid && state.currentUidProvider() == null) clearProjection(uid)
             }
+        }
+    }
+
+    private suspend fun clearProjection(uid: String) {
+        state.sessionGeneration.incrementAndGet()
+        state.activeAccountId = null
+        state.lastPresenceState.clear()
+        state.recentLocalOperationIds.clear()
+        state.lastUploadedAvatarHash.clear()
+        localStore.withTransaction {
+            // Never purge a legacy record whose account snapshot has yet to be created.
+            localStore.listAccountSheets(uid).forEach { localStore.purgeCharacter(it.sheetId) }
         }
         state.errors.value = null
     }
@@ -206,19 +225,32 @@ class SparkFirestoreSyncEngine private constructor(
         immediate: Boolean = true,
     ) = bundle.drainCoordinator.schedule(accountId, targetSheetId, immediate)
 
+    internal enum class WakeResult { COMPLETE, RETRY, STOP }
+
+    internal suspend fun resumeBackground(uid: String, attempt: Int): WakeResult {
+        if (uid.isBlank() || !state.isAccountCurrent(uid)) return WakeResult.COMPLETE
+        val complete = runCatching { drain(uid) }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            android.util.Log.e("SDO_SYNC", "Background drain failed", error)
+            false
+        }
+        return when {
+            complete || !state.isAccountCurrent(uid) -> WakeResult.COMPLETE
+            attempt < 10 -> WakeResult.RETRY
+            else -> WakeResult.STOP
+        }
+    }
+
     suspend fun resumeStalled(session: UserSession) = bundle.drainCoordinator.resumeStalled(session.uid)
 
     suspend fun drain(accountIdOverride: String? = null, targetSheetId: String? = null): Boolean =
         bundle.drainCoordinator.drain(accountIdOverride, targetSheetId)
 
-    suspend fun sync(session: UserSession): List<CharacterSyncConflict> =
-        bundle.remotePullCoordinator.sync(session)
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
+        bundle.remotePullCoordinator.sync(session, beforeSheets)
 
-    suspend fun syncCharacter(
-        session: UserSession,
-        characterId: String,
-        pullRemote: Boolean = true,
-    ): List<CharacterSyncConflict> = bundle.remotePullCoordinator.syncCharacter(session, characterId, pullRemote)
+    suspend fun refreshCharacter(uid: String, sheetId: String) =
+        bundle.remotePullCoordinator.refreshCharacter(uid, sheetId)
 
     suspend fun refreshSheetFromRemote(
         accountId: String,

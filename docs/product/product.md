@@ -24,8 +24,8 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 | 4 | [Remove excessive gameplay restrictions](simplification.md#phase-4-remove-excessive-gameplay-restrictions) | InDevReview · device checks pending |
 | 5 | [Unify calculations and managed values](simplification.md#phase-5-unify-calculations-and-managed-values) | InDevReview · device checks pending |
 | 6 | [Unify navigation and capabilities](simplification.md#phase-6-unify-navigation-and-capabilities) | InDevReview · device and isolated access checks pending |
-| 7 | [Consolidate synchronization ownership](simplification.md#phase-7-consolidate-synchronization-ownership) | ToDo · next |
-| 8 | [Optimize field batches](simplification.md#phase-8-optimize-field-batches) | ToDo |
+| 7 | [Consolidate synchronization ownership](simplification.md#phase-7-consolidate-synchronization-ownership) | InDevReview · device checks pending |
+| 8 | [Optimize field batches](simplification.md#phase-8-optimize-field-batches) | ToDo · next |
 | 9 | [Fetch remote changes incrementally](simplification.md#phase-9-fetch-remote-changes-incrementally) | ToDo |
 | 10 | [Remove obsolete paths and reconcile documentation](simplification.md#phase-10-remove-obsolete-paths-and-reconcile-documentation) | ToDo |
 | 11 | [Build the new automated suite](simplification.md#phase-11-build-the-new-automated-suite) | ToDo |

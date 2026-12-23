@@ -28,10 +28,10 @@ Confirmed target hardware: smartphone (owner confirmation). Specific models and 
 
 1. SdoApplication creates repositories and starts migration/catalog refresh in a process-lifetime IO scope.
 2. Auth session observation uses callbackFlow with listener removal on close.
-3. ViewModel scopes own observations, autosave and sync; foreground/background events trigger existing sync policy.
+3. ViewModel scopes own observations and local autosave. Foreground and background signals request synchronization from the engine.
 4. SdoApp retains surface selection and screen state with rememberSaveable and a saveable state holder.
 
-`LocalSheetSaves` holds the current account's unsaved sheet edits. The sheet repository commits edits to Room's outbox. `AppSyncCoordinator` requests a drain once the current drafts are stored. The engine hands transient drain failures to WorkManager.
+`LocalSheetSaves` holds the current account's unsaved sheet edits. The sheet repository commits edits to Room's outbox. `AppSyncCoordinator` requests a drain once the current drafts are stored. The engine coalesces queued reads and schedules uploads by account and sheet. WorkManager wakes the same engine for durable recovery.
 
 ## Where new code goes
 
