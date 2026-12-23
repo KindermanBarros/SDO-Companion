@@ -62,7 +62,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Run sheet regression tests
-        run: ./gradlew :core:domain:test :core:data:testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -eo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :core:domain:test :core:data:testDebugUnitTest --stacktrace 2>&1 | tee "$RUNNER_TEMP/sheet-tests.log"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -q 'Received status code 429' "$RUNNER_TEMP/sheet-tests.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 45))"
+          done
 
       - name: Upload JVM regression reports
         if: always()

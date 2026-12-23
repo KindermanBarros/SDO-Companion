@@ -38,8 +38,10 @@ def screen(stage, login=False):
         xml = adb("exec-out", "cat", "/sdcard/window.xml")
         nodes = list(ElementTree.fromstring(xml).iter("node"))
         labels = [(node.get("text", "") + node.get("content-desc", "")).upper() for node in nodes]
+        launcher_stalled = "QUICKSTEP ISN'T RESPONDING" in labels
         for node, label in zip(nodes, labels):
             prompt = node.get("package") == "android" and label.strip() == "GOT IT"
+            prompt = prompt or (launcher_stalled and node.get("package") == "android" and label.strip() == "WAIT")
             local = login and node.get("package") == APP and "MODO LOCAL // OFFLINE" in label
             if prompt or local:
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
