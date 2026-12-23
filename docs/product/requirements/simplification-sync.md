@@ -104,3 +104,18 @@ A head check compares root revision, deletion, receipt ID and server time. Older
 For a changed sheet, require the previous receipt in a server query bounded to 17 documents including the anchor. Replay revisions in server order, then read the newest version of each distinct field or item field, up to 12 targets. Check the operation ID and revision on every result. Overlay those documents on the complete remote property maps before decoding. The existing Room transaction merges revisions and replays local intents. Structural changes, unknown parents, absent history, revision gaps, unsupported versions, avatar changes and cache misses use full recovery. Transport failures must not prune clean sheets.
 
 On disposable accounts, compare a warm incremental pull with a fresh full pull after changing life, a packed ability and two inventory items. Compare values, all properties, revisions and tombstones. Repeat with an outstanding local edit, a missing anchor, a new item, a deleted item, a restart and two receipts within one millisecond. Check account switching and denied reads. Capture SDO_SYNC head, history, incremental and snapshot counts. Verbose estimatedBytes counts approximate document content, excluding framing. These are client diagnostics, not provider billing. Device measurements are pending.
+
+## Phase 12 release rehearsal
+
+Run [Compare pending sheet operations](../../../.github/workflows/queue-comparison.yml) to compare the phase 1 planner at f60cc65 with the candidate. A disposable checkout supplies the test dependency and adapts the earlier function signature. Both versions receive the same five pending fields and a second batch. The fixture asserts ordered target equality and counts distinct operation IDs after applying planned updates and deletions.
+
+| Synthetic input before any upload | Phase 1 operations | Candidate operations |
+|---|---:|---:|
+| Five sheet fields then two independent sheet fields | 2 | 1 |
+| Five sheet fields then one inventory subfield | 2 | 2 |
+
+[Comparison run](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51458122581). These are planner counts. They exclude transactions, acknowledgments, retries, reads, writes, payload sizes and billing. No phase 1 device trace is available. Capture both versions under the same conditions before making a cost claim.
+
+[Local Android release rehearsal](../../../.github/workflows/simplification-readiness.yml) uses fresh isolated emulators and dev variants with the same disposable debug key. Each emulator runs independently. Inspect the XML and screenshots for each stage and the crash buffer. The database fixture is a pending row belonging to an inactive synthetic account. Raw SQLite restoration in a stopped debug process checks file compatibility only. It does not validate a supported user backup flow, production signing, store downgrade or an authenticated outbox drain.
+
+Before release, use isolated authenticated accounts to exercise the phase 8 and 9 scenarios above, including access revocation and recovery. Compare final values and tombstones on both devices and after a fresh pull. Verify migration of packed legacy fields and restore a backup on a separate installation. Keep the prior build and a verified backup available. Stop rollout on missing data, repeated charges, cross-account disclosure or an unrecoverable pending edit.

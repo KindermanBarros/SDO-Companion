@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 12 (InDevReview)
+
+- Candidate da13b58 passed [Android checks and Firestore access](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51465388130) and [API 30/35 rehearsal](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51465388197). Both emulators opened the local dashboard after fresh install, offline upgrade from f60cc65, background/resume with network re-enabled, debug downgrade and raw DB restore. SQLite integrity and an inactive account's pending row survived. No crash buffer entries. Room 38, Spark v2 and Firestore rules unchanged from phase 1.
+- Screenshots exposed a clipped login and a false positive from matching the login subtitle. Made login scrollable and required the dashboard title and sign-out action. Both rotated to landscape. Final restore ran in landscape on API 35 and portrait on API 30. API 30 also exercised landscape login in [the earlier job](https://github.com/KindermanBarros/SDO-Companion/actions/runs/51463846673/job/159035745572).
+- [Queue evidence and remaining checks](product/requirements/simplification-sync.md#phase-12-release-rehearsal). Seven independent fields went from two queued operations to one. The item control stayed at two. No production cost estimate. Review still needs authenticated two-device recovery, real network counters, legacy data and supported backup/rollback acceptance. No merge, deployment or release.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 11 (InDevReview)
 
 - Baseline 52d1074. Added focused JVM, Room upgrade/reopen and isolated Firestore emulator coverage. No production or schema changes. CI archives JVM reports.

@@ -29,7 +29,7 @@ Android companion for creating and managing SDO RPG character sheets, running ca
 | 9 | [Fetch remote changes incrementally](simplification.md#phase-9-fetch-remote-changes-incrementally) | InDevReview · device comparison pending |
 | 10 | [Remove obsolete paths and reconcile documentation](simplification.md#phase-10-remove-obsolete-paths-and-reconcile-documentation) | InDevReview · manual checks pending |
 | 11 | [Build the new automated suite](simplification.md#phase-11-build-the-new-automated-suite) | InDevReview |
-| 12 | [Validate integration and release readiness](simplification.md#phase-12-validate-integration-and-release-readiness) | ToDo · next |
+| 12 | [Validate integration and release readiness](simplification.md#phase-12-validate-integration-and-release-readiness) | InDevReview · device and cloud checks pending |
 
 ### Previous scope
 
