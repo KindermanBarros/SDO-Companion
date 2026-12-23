@@ -7,7 +7,6 @@ import com.kinderman.sdo.domain.model.Campaign
 import com.kinderman.sdo.domain.model.CampaignInvitePreview
 import com.kinderman.sdo.domain.model.CampaignMember
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.DeityDetailView
 import com.kinderman.sdo.domain.model.SessionCommand
 import com.kinderman.sdo.domain.model.SheetSyncStatus
@@ -91,7 +90,6 @@ class AppViewModel(
     private val deleteCharacter = DeleteCharacter(repository)
     private val currentSession = MutableStateFlow<UserSession?>(null)
     private val _message = MutableStateFlow<String?>(null)
-    private val _conflicts = MutableStateFlow<List<CharacterSyncConflict>>(emptyList())
     private val _invitePreview = MutableStateFlow<CampaignInvitePreview?>(null)
     private val _syncFailure = MutableStateFlow<String?>(null)
     private val _saveErrors = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -109,7 +107,6 @@ class AppViewModel(
     val syncFailure = _syncFailure.asStateFlow()
     val saveErrors = _saveErrors.asStateFlow()
     val message = _message.asStateFlow()
-    val conflicts = _conflicts.asStateFlow()
     val invitePreview = _invitePreview.asStateFlow()
 
     val sheetSyncStatus = currentSession.flatMapLatest { session ->
@@ -188,7 +185,6 @@ class AppViewModel(
         currentSession = currentSession,
         accessibleCampaignIds = accessibleCampaignIds,
         manageableCampaignIds = manageableCampaignIds,
-        conflicts = _conflicts,
         syncFailure = _syncFailure,
         saveErrors = _saveErrors,
         message = _message,
@@ -204,7 +200,6 @@ class AppViewModel(
         currentSession = currentSession,
         characters = characters,
         campaigns = campaigns,
-        conflicts = _conflicts,
         invitePreview = _invitePreview,
         message = _message,
         ensureOnlineForMutation = ::ensureOnlineForMutation,
@@ -214,7 +209,6 @@ class AppViewModel(
         runCharacterAction = ::runCharacterAction,
         isAutomaticSync = { syncCoordinator.automaticSync },
         triggerFullSync = { syncCoordinator.startSync() },
-        triggerCharacterSync = { syncCoordinator.startCharacterSync(it) },
     )
 
     val deityDetailLoader: suspend (String, String?) -> DeityDetailView? = ::fetchDeityDetail
@@ -277,7 +271,6 @@ class AppViewModel(
     fun setSession(session: UserSession) {
         if (currentSession.value == session) return
         resetTransientState()
-        _conflicts.value = emptyList()
         _invitePreview.value = null
         _syncFailure.value = null
         _saveErrors.value = emptyMap()
@@ -298,7 +291,6 @@ class AppViewModel(
         currentSession.value = null
         refreshDeityCacheOwner()
         _message.value = null
-        _conflicts.value = emptyList()
         _invitePreview.value = null
         _syncFailure.value = null
         _saveErrors.value = emptyMap()
@@ -363,7 +355,6 @@ class AppViewModel(
     fun delete(character: Character) {
         focusedSheetFields.remove(character.id)
         syncCoordinator.cancelCharacterWork(character.id)
-        _conflicts.value = _conflicts.value.filterNot { it.local.id == character.id }
         _saveErrors.value = _saveErrors.value - character.id
         runCharacterAction("Personagem removido") { session ->
             deleteCharacter(session, character)

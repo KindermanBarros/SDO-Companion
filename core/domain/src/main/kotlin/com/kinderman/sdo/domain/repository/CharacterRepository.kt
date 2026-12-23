@@ -1,7 +1,6 @@
 package com.kinderman.sdo.domain.repository
 
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SheetConflictItem
 import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetSyncStatus
@@ -43,14 +42,9 @@ interface CharacterRepository {
     suspend fun setHistorianLocked(session: UserSession, character: Character, locked: Boolean)
     suspend fun transferOwnership(session: UserSession, character: Character, owner: UserProfile)
     suspend fun delete(session: UserSession, character: Character)
-    /** Null when a queued request already covers this signal or the session changed. */
-    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>?
+    /** False when a queued request already covers this signal or the session changed. */
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): Boolean
     fun endSession(session: UserSession)
     fun scheduleUpload(session: UserSession, characterId: String, immediate: Boolean)
     suspend fun refreshCharacter(session: UserSession, characterId: String)
-    suspend fun resolveConflict(
-        session: UserSession,
-        conflict: CharacterSyncConflict,
-        remoteFieldIds: Set<String>,
-    )
 }

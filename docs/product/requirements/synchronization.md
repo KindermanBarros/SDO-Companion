@@ -2,6 +2,14 @@
 
 **Capability ID**: `synchronization` — see [Backlog](../product.md#product-backlog), [Firebase boundary](../../engineering/Architecture/firebase_contract.md), and [Memory](../../MEMORY.md).
 
+## Conflict review and recovery
+
+The app observes open field conflicts in Room for the active account and visible sheets. A refresh reports completion or skips work already covered, offline or outside the current session. Failures travel separately. A completed refresh never clears review items by itself.
+
+Choose the local or remote value for a conflicting field, or supply a supported custom value. Review access-denied drafts separately. Retry after access is restored or explicitly discard the draft. Preserve pending edits across restarts and use full snapshot recovery when receipt coverage is incomplete.
+
+Before phase 11, check two clients editing independent fields and then the same field. Reopen offline before resolving, reconnect and confirm unrelated edits survive. Revoke and restore access with a pending edit and verify draft recovery. Repeat with a pre-refactor sheet and verify ownership, inventory bonuses and undo/redo.
+
 ## Planned changes
 
 ### SYNC-PLAN-006 - Spark Firestore Protocol v2

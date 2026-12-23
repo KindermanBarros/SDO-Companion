@@ -30,10 +30,6 @@
     <string name="sheet_sync_summary_paused">Pausadas: %1$d</string>
     <string name="sheet_field_presence">%1$s está editando este campo</string>
     <string name="conflict_dialog_title">CONFLITO DE SINCRONIA</string>
-    <string name="conflict_dialog_character_message">A ficha foi alterada neste aparelho e também online. Escolha qual versão fica em cada campo.</string>
-    <string name="conflict_dialog_all_local">TUDO LOCAL</string>
-    <string name="conflict_dialog_all_online">TUDO ONLINE</string>
-    <string name="conflict_dialog_apply_choices">APLICAR ESCOLHAS</string>
     <string name="conflict_dialog_field_message">O campo foi alterado neste aparelho e também na nuvem. Compare a base original com as duas versões e escolha qual deve prevalecer.</string>
     <string name="conflict_dialog_base_label">BASE (ANTES DA EDIÇÃO)</string>
     <string name="conflict_dialog_local_device_label">LOCAL (ESTE APARELHO)</string>
@@ -46,8 +42,6 @@
     <string name="access_denied_dialog_local_preserved">ALTERAÇÃO LOCAL PRESERVADA</string>
     <string name="access_denied_dialog_retry">TENTAR NOVAMENTE</string>
     <string name="access_denied_dialog_close">FECHAR</string>
-    <string name="conflict_dialog_local_label">LOCAL</string>
-    <string name="conflict_dialog_online_label">ONLINE</string>
     <string name="conflict_dialog_empty_value">—</string>
     <string name="conflict_dialog_title_separator"> // </string>
     <string name="conflict_dialog_manual_label">MESCLAR MANUALMENTE</string>

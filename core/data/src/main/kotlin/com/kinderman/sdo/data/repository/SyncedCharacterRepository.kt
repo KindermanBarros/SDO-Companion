@@ -1,14 +1,11 @@
 package com.kinderman.sdo.data.repository
 
 import com.google.firebase.auth.FirebaseAuth
-import com.kinderman.sdo.data.local.CampaignDao
 import com.kinderman.sdo.data.local.CharacterDao
 import com.kinderman.sdo.data.local.CharacterMigrationManager
-import com.kinderman.sdo.data.local.OwnerDao
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.data.sync.SparkFirestoreSyncEngine
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SheetConflictItem
 import com.kinderman.sdo.domain.model.SheetIntent
 import com.kinderman.sdo.domain.model.SheetSyncStatus
@@ -22,34 +19,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-private const val SYNC_ENGINE_UNAVAILABLE = "SparkFirestoreSyncEngine indisponível."
-
 class SyncedCharacterRepository(
     private val dao: CharacterDao,
-    private val ownerDao: OwnerDao,
-    private val campaignDao: CampaignDao,
-    private val migrationManager: CharacterMigrationManager = CharacterMigrationManager(),
-    private val syncEngine: SparkFirestoreSyncEngine? = null,
-    private val dispatchers: AppDispatchers? = null,
+    private val migrationManager: CharacterMigrationManager,
+    private val syncEngine: SparkFirestoreSyncEngine,
+    private val dispatchers: AppDispatchers,
 ) : CharacterRepository {
 
     private fun <T> Flow<T>.applyDefaultDispatcher(): Flow<T> =
-        dispatchers?.default?.let(::flowOn) ?: this
+        flowOn(dispatchers.default)
 
     override fun observeSyncStatus(session: UserSession): Flow<SheetSyncStatus> =
-        syncEngine?.observeStatus(session) ?: flowOf(SheetSyncStatus())
+        syncEngine.observeStatus(session)
 
     override fun observeIntents(session: UserSession): Flow<List<SheetIntent>> =
-        syncEngine?.observeIntents(session) ?: emptyFlow()
+        syncEngine.observeIntents(session)
 
     override fun observeConflicts(session: UserSession): Flow<List<SheetConflictItem>> =
-        syncEngine?.observeConflicts(session) ?: emptyFlow()
+        syncEngine.observeConflicts(session)
 
     override suspend fun resolveIntentConflict(
         session: UserSession,
@@ -57,28 +48,27 @@ class SyncedCharacterRepository(
         useRemote: Boolean,
         customValueJson: String?,
     ) {
-        syncEngine?.resolveIntentConflict(session, conflictId, useRemote, customValueJson)
+        syncEngine.resolveIntentConflict(session, conflictId, useRemote, customValueJson)
     }
 
     override suspend fun resumeStalled(session: UserSession) {
-        syncEngine?.resumeStalled(session)
+        syncEngine.resumeStalled(session)
     }
 
     override suspend fun retryAccessDeniedDraft(session: UserSession, intentId: String) {
-        syncEngine?.retryAccessDeniedDraft(session, intentId)
+        syncEngine.retryAccessDeniedDraft(session, intentId)
     }
 
     override suspend fun discardDraft(session: UserSession, intentId: String) {
-        syncEngine?.discardDraft(session, intentId)
+        syncEngine.discardDraft(session, intentId)
     }
 
     override fun observeOfflineEditableIds(session: UserSession): Flow<Set<String>> =
-        syncEngine?.observeOfflineEditableIds(session)
-            ?: dao.observe(session.uid).map { records -> records.mapTo(linkedSetOf()) { it.id } }
+        syncEngine.observeOfflineEditableIds(session)
 
     override suspend fun supportsOfflineEditing(characterId: String): Boolean {
         val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull().orEmpty()
-        return if (syncEngine != null && uid.isNotBlank()) {
+        return if (uid.isNotBlank()) {
             syncEngine.supportsOffline(uid, characterId)
         } else {
             dao.get(characterId) != null
@@ -91,14 +81,14 @@ class SyncedCharacterRepository(
         fieldKey: String?,
         active: Boolean,
     ) {
-        syncEngine?.setFieldPresence(session, characterId, fieldKey, active)
+        syncEngine.setFieldPresence(session, characterId, fieldKey, active)
     }
 
     override fun observeFieldPresence(session: UserSession, characterId: String): Flow<Map<String, String>> =
-        syncEngine?.observeFieldPresence(session, characterId) ?: flowOf(emptyMap())
+        syncEngine.observeFieldPresence(session, characterId)
 
     override fun observe(session: UserSession): Flow<List<Character>> = flow {
-        syncEngine?.ensureAccountProjected(session.uid)
+        syncEngine.ensureAccountProjected(session.uid)
         emitAll(
             (if (session.isAdmin) dao.observeAll() else dao.observe(session.uid))
                 .map { records ->
@@ -114,7 +104,7 @@ class SyncedCharacterRepository(
 
     override fun observeOne(id: String): Flow<Character?> = flow {
         coroutineScope {
-            val listener = launch { syncEngine?.observeOpenSheet(id)?.collect {} }
+            val listener = launch { syncEngine.observeOpenSheet(id).collect {} }
             try {
                 emitAll(dao.observeOne(id).map { record ->
                     record?.let {
@@ -129,59 +119,45 @@ class SyncedCharacterRepository(
     }.applyDefaultDispatcher()
 
     override fun observeRemoteChanges(session: UserSession, campaignIds: Set<String>): Flow<RemoteSyncEvent> =
-        syncEngine?.observeRemoteChanges(session, campaignIds) ?: emptyFlow()
+        syncEngine.observeRemoteChanges(session, campaignIds)
 
     override suspend fun create(session: UserSession, ownerId: String, campaignId: String): Character {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        return engine.create(session, ownerId, campaignId)
+        return syncEngine.create(session, ownerId, campaignId)
     }
 
     override suspend fun save(session: UserSession, character: Character) {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
         // The caller schedules the outbox after the latest draft commits.
-        engine.save(session, character, scheduleDrain = false)
+        syncEngine.save(session, character, scheduleDrain = false)
     }
 
     override suspend fun setPlayerLocked(session: UserSession, character: Character, locked: Boolean) {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        engine.setPlayerLocked(session, character, locked)
+        syncEngine.setPlayerLocked(session, character, locked)
     }
 
     override suspend fun setHistorianLocked(session: UserSession, character: Character, locked: Boolean) {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        engine.setHistorianLocked(session, character, locked)
+        syncEngine.setHistorianLocked(session, character, locked)
     }
 
     override suspend fun transferOwnership(session: UserSession, character: Character, owner: UserProfile) {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        engine.transferOwnership(session, character, owner)
+        syncEngine.transferOwnership(session, character, owner)
     }
 
     override suspend fun delete(session: UserSession, character: Character) {
-        val engine = requireNotNull(syncEngine) { SYNC_ENGINE_UNAVAILABLE }
-        engine.delete(session, character)
+        syncEngine.delete(session, character)
     }
 
-    override suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
-        syncEngine?.sync(session, beforeSheets)
+    override suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): Boolean =
+        syncEngine.sync(session, beforeSheets)
 
     override fun endSession(session: UserSession) {
-        syncEngine?.onLogout(session.uid)
+        syncEngine.onLogout(session.uid)
     }
 
     override fun scheduleUpload(session: UserSession, characterId: String, immediate: Boolean) {
-        if (characterId.isNotBlank()) syncEngine?.schedule(session.uid, characterId, immediate)
+        if (characterId.isNotBlank()) syncEngine.schedule(session.uid, characterId, immediate)
     }
 
     override suspend fun refreshCharacter(session: UserSession, characterId: String) {
-        syncEngine?.refreshCharacter(session.uid, characterId)
-    }
-
-    override suspend fun resolveConflict(
-        session: UserSession,
-        conflict: CharacterSyncConflict,
-        remoteFieldIds: Set<String>,
-    ) {
-        syncEngine?.resolveLegacyConflict(session, conflict, remoteFieldIds)
+        syncEngine.refreshCharacter(session.uid, characterId)
     }
 }

@@ -108,15 +108,11 @@ object DatabaseModule {
     @Singleton
     fun provideSyncedCharacterRepository(
         dao: CharacterDao,
-        ownerDao: OwnerDao,
-        campaignDao: CampaignDao,
         migrationManager: CharacterMigrationManager,
         syncEngine: SparkFirestoreSyncEngine,
         dispatchers: AppDispatchers,
     ): SyncedCharacterRepository = SyncedCharacterRepository(
         dao = dao,
-        ownerDao = ownerDao,
-        campaignDao = campaignDao,
         migrationManager = migrationManager,
         syncEngine = syncEngine,
         dispatchers = dispatchers,

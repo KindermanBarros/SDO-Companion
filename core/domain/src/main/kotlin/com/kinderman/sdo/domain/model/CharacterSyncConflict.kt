@@ -2,246 +2,80 @@ package com.kinderman.sdo.domain.model
 
 import com.kinderman.sdo.domain.catalog.withNormalizedInventory
 
-data class CharacterConflictField(
-    val id: String,
-    val label: String,
-    val localSummary: String,
-    val remoteSummary: String,
-)
-
-data class CharacterSyncConflict(
-    val local: Character,
-    val remote: Character,
-    val remoteUpdatedAt: Long,
-    val fields: List<CharacterConflictField> = characterConflictFields(local, remote),
-)
-
-const val MAX_AUTOMATIC_CONFLICT_FIELDS = 5
-
-/** Resolve every conflict field by its own edit time, regardless of account or field count.
- * Legacy documents without field metadata retain their document-time fallback.
- * Exact ties keep the committed remote value so clients converge instead of oscillating.
- */
-@Deprecated("Use revision-based Spark conflict detection in SparkSyncModels.")
-fun automaticRemoteFieldIds(conflict: CharacterSyncConflict): Set<String> {
-    fun editTime(character: Character, fieldId: String, fallback: Long): Long {
-        val group = if (fieldId == "inventory" || fieldId == "itemStates") listOf("inventory", "itemStates") else listOf(fieldId)
-        return group.maxOf { id ->
-            character.fieldUpdatedAt[id] ?: if (character.fieldUpdatedAt.isEmpty()) fallback else 0L
-        }
-    }
-    return conflict.fields.filter { field ->
-        editTime(conflict.remote, field.id, conflict.remoteUpdatedAt) >=
-            editTime(conflict.local, field.id, conflict.local.updatedAt)
-    }.mapTo(mutableSetOf(), CharacterConflictField::id)
-}
-
-@Suppress("UNUSED_PARAMETER")
-fun automaticRemoteFieldIds(conflict: CharacterSyncConflict, sessionUid: String): Set<String> =
-    automaticRemoteFieldIds(conflict)
-
-private const val BASE_REVISION_KEY = "@baseRevision"
-
-/** Stamp only edited conflict groups; preserve timestamps of untouched fields. */
-fun Character.withFieldEditTimes(previous: Character?, at: Long = updatedAt): Character {
-    val baseline = previous ?: Character(id = id, updatedAt = 0, dirty = false)
-    val changed = characterConflictFields(baseline, this)
-    // Membership removal has a narrowly-scoped backend contract; retain existing metadata.
-    if (previous != null && isMembershipRemovalOnly(changed)) {
-        return copy(fieldUpdatedAt = previous.fieldUpdatedAt)
-    }
-    val previousUpdatedAt = previous?.updatedAt ?: 0L
-    check(previousUpdatedAt < Long.MAX_VALUE) { "Sheet timestamp overflow" }
-    val editKeys = characterEditKeys(baseline, this)
-    val times = baseline.inheritedFieldEditTimes() + fieldUpdatedAt
-    val editAt = if (changed.isEmpty()) at else maxOf(at, Math.addExact(previousUpdatedAt, 1L))
-    val baseRevision = times[BASE_REVISION_KEY] ?: previous?.serverSyncRevision() ?: 0L
-    val updatedTimes = computeUpdatedFieldTimes(times, changed, editKeys, editAt, baseRevision)
-    val latestTimestamp = updatedTimes.filterKeys { !it.startsWith("@") }.values.maxOrNull() ?: 0L
-    return copy(fieldUpdatedAt = updatedTimes, updatedAt = maxOf(at, latestTimestamp))
-        .withPendingEditKeys(editKeys, editAt)
-}
-
-private fun Character.inheritedFieldEditTimes(): Map<String, Long> =
-    if (fieldUpdatedAt.isNotEmpty()) {
-        fieldUpdatedAt
-    } else {
-        characterConflictFields(Character(id = id, updatedAt = 0, dirty = false), this)
-            .associate { it.id to updatedAt }
-    }
-
-private fun Character.isMembershipRemovalOnly(changed: List<CharacterConflictField>): Boolean =
-    campaignId.isBlank() && changed.map { it.id }.toSet() == setOf("campaignId")
-
-private fun computeUpdatedFieldTimes(
-    times: Map<String, Long>,
-    changed: List<CharacterConflictField>,
-    editKeys: Set<String>,
-    editAt: Long,
-    baseRevision: Long,
-): Map<String, Long> {
-    val stamped = changed.associate { field ->
-        field.id to maxOf(editAt, Math.addExact(times[field.id] ?: 0L, 1L))
-    }
-    val baseEntry = if (editKeys.isNotEmpty() && BASE_REVISION_KEY !in times) {
-        mapOf(BASE_REVISION_KEY to baseRevision)
-    } else {
-        emptyMap()
-    }
-    return times + stamped + baseEntry
-}
-
-fun characterConflictFields(local: Character, remote: Character): List<CharacterConflictField> = buildList {
-    addIdentityConflictFields(local, remote)
-    addProgressionAndResourceConflictFields(local, remote)
-    addTraitsAndAbilitiesConflictFields(local, remote)
-    addInventoryAndRuntimeConflictFields(local, remote)
-}
-
-private fun <T> MutableList<CharacterConflictField>.addIfChanged(
-    id: String,
-    label: String,
-    localValue: T,
-    remoteValue: T,
-    summary: (T) -> String = { it.toString() },
-) {
-    if (localValue != remoteValue) {
-        add(CharacterConflictField(id, label, summary(localValue), summary(remoteValue)))
-    }
-}
-
-private fun MutableList<CharacterConflictField>.addIdentityConflictFields(local: Character, remote: Character) {
-    addIfChanged("ownerId", "Proprietário", local.ownerId, remote.ownerId, ::textSummary)
-    addIfChanged("canonicalSchemaVersion", "Versão do contrato", local.canonicalSchemaVersion, remote.canonicalSchemaVersion)
-    addIfChanged("achievements", "Conquistas", local.achievements, remote.achievements) { "${it.awards.size}" }
-    addIfChanged("migrationReviews", "Pendências de migração", local.migrationReviews, remote.migrationReviews) { "${it.size} pendência(s)" }
-    addIfChanged("unrecognizedFieldsJson", "Campos legados preservados", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson) {
-        if (it.isBlank()) "—" else "${it.length} chars"
-    }
-    addIfChanged("campaignId", "Campanha", local.campaignId, remote.campaignId, ::textSummary)
-    addIfChanged("name", "Nome", local.name, remote.name, ::textSummary)
-    addIfChanged("race", "Raça", local.race, remote.race, ::textSummary)
-    addIfChanged("subRace", "Sub-raça", local.subRace, remote.subRace, ::textSummary)
-    addIfChanged("raceAttribute", "Atributo racial", local.raceAttribute, remote.raceAttribute, ::textSummary)
-    addIfChanged("occupation", "Ocupação", local.occupation, remote.occupation, ::textSummary)
-    addIfChanged("height", "Altura", local.height, remote.height, ::textSummary)
-    addIfChanged("age", "Idade", local.age, remote.age, ::textSummary)
-    addIfChanged("sex", "Gênero", local.sex, remote.sex, ::textSummary)
-    addIfChanged("identity", "Foto de perfil", local.photoUri, remote.photoUri) { if (it.isBlank()) "—" else "Foto definida" }
-    addIfChanged("level", "Nível", local.level, remote.level)
-    addIfChanged("size", "size", local.size, remote.size)
-}
-
-private fun MutableList<CharacterConflictField>.addProgressionAndResourceConflictFields(
-    local: Character,
-    remote: Character,
-) {
-    addIfChanged("creationStatus", "creationStatus", local.creationStatus, remote.creationStatus)
-    addIfChanged("creationStep", "creationStep", local.creationStep, remote.creationStep)
-    addIfChanged("creationCompletedAt", "creationCompletedAt", local.creationCompletedAt, remote.creationCompletedAt)
-    addIfChanged("creationRulesVersion", "creationRulesVersion", local.creationRulesVersion, remote.creationRulesVersion)
-    addIfChanged("itemSchemaVersion", "itemSchemaVersion", local.itemSchemaVersion, remote.itemSchemaVersion)
-    addIfChanged("progressionLifeBonus", "progressionLifeBonus", local.progressionLifeBonus, remote.progressionLifeBonus)
-    addIfChanged("progressionSanityBonus", "progressionSanityBonus", local.progressionSanityBonus, remote.progressionSanityBonus)
-    addIfChanged("progressionArcaneBonus", "progressionArcaneBonus", local.progressionArcaneBonus, remote.progressionArcaneBonus)
-    addIfChanged("progressionEnergyBonus", "progressionEnergyBonus", local.progressionEnergyBonus, remote.progressionEnergyBonus)
-    addIfChanged("progressionHistory", "progressionHistory", local.progressionHistory, remote.progressionHistory)
-    addIfChanged("itemCreationDraft", "itemCreationDraft", local.itemCreationDraft, remote.itemCreationDraft)
-    addIfChanged("money", "Dinheiro", local.money, remote.money)
-    addIfChanged("life", "Vida", local.life, remote.life, ::resourceSummary)
-    addIfChanged("sanity", "Sanidade", local.sanity, remote.sanity, ::resourceSummary)
-    addIfChanged("arcane", "Arcano", local.arcane, remote.arcane, ::resourceSummary)
-    addIfChanged("energy", "Energia", local.energy, remote.energy, ::resourceSummary)
-    addIfChanged("destiny", "Destino", local.destiny, remote.destiny, ::resourceSummary)
-    addIfChanged("exhaustion", "Exaustão", local.exhaustion, remote.exhaustion, ::resourceSummary)
-    addIfChanged("corruption", "Corrupção divina", local.corruption, remote.corruption, ::resourceSummary)
-    addIfChanged("attributes", "Atributos e conhecimentos", local.attributes, remote.attributes, ::attributeSummary)
-    addIfChanged(
-        "protectionAdjustments",
-        "Ajustes de proteção",
-        local.protectionAdjustments,
-        remote.protectionAdjustments,
-        ::mapSummary,
+internal fun changedScalarKeys(local: Character, remote: Character): Set<String> = buildSet {
+    diff("ownerId", local.ownerId, remote.ownerId)
+    diff("canonicalSchemaVersion", local.canonicalSchemaVersion, remote.canonicalSchemaVersion)
+    diff("achievements", local.achievements, remote.achievements)
+    diff("migrationReviews", local.migrationReviews, remote.migrationReviews)
+    diff("unrecognizedFieldsJson", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson)
+    diff("campaignId", local.campaignId, remote.campaignId)
+    diff("name", local.name, remote.name)
+    diff("race", local.race, remote.race)
+    diff("subRace", local.subRace, remote.subRace)
+    diff("raceAttribute", local.raceAttribute, remote.raceAttribute)
+    diff("occupation", local.occupation, remote.occupation)
+    diff("height", local.height, remote.height)
+    diff("age", local.age, remote.age)
+    diff("sex", local.sex, remote.sex)
+    diff("identity", local.photoUri, remote.photoUri)
+    diff("level", local.level, remote.level)
+    diff("size", local.size, remote.size)
+    diff("creationStatus", local.creationStatus, remote.creationStatus)
+    diff("creationStep", local.creationStep, remote.creationStep)
+    diff("creationCompletedAt", local.creationCompletedAt, remote.creationCompletedAt)
+    diff("creationRulesVersion", local.creationRulesVersion, remote.creationRulesVersion)
+    diff("itemSchemaVersion", local.itemSchemaVersion, remote.itemSchemaVersion)
+    diff("progressionLifeBonus", local.progressionLifeBonus, remote.progressionLifeBonus)
+    diff("progressionSanityBonus", local.progressionSanityBonus, remote.progressionSanityBonus)
+    diff("progressionArcaneBonus", local.progressionArcaneBonus, remote.progressionArcaneBonus)
+    diff("progressionEnergyBonus", local.progressionEnergyBonus, remote.progressionEnergyBonus)
+    diff("progressionHistory", local.progressionHistory, remote.progressionHistory)
+    diff("itemCreationDraft", local.itemCreationDraft, remote.itemCreationDraft)
+    diff("money", local.money, remote.money)
+    diff("life", local.life, remote.life)
+    diff("sanity", local.sanity, remote.sanity)
+    diff("arcane", local.arcane, remote.arcane)
+    diff("energy", local.energy, remote.energy)
+    diff("destiny", local.destiny, remote.destiny)
+    diff("exhaustion", local.exhaustion, remote.exhaustion)
+    diff("corruption", local.corruption, remote.corruption)
+    diff("positiveTraits", local.positiveTraits, remote.positiveTraits)
+    diff("negativeTraits", local.negativeTraits, remote.negativeTraits)
+    diff("learnedKnowledges", local.learnedKnowledges, remote.learnedKnowledges)
+    diff("arcaneKnowledges", local.arcaneKnowledges, remote.arcaneKnowledges)
+    diff("battleTechniques", local.battleTechniques, remote.battleTechniques)
+    diff("pathName", local.pathName, remote.pathName)
+    diff("pathMotto", local.pathMotto, remote.pathMotto)
+    diff("pathKeywords", local.pathKeywords, remote.pathKeywords)
+    diff("pathPillars", local.pathPillars, remote.pathPillars)
+    diff("customItemCatalog", local.customItemCatalog, remote.customItemCatalog)
+    diff("progression", local.progression, remote.progression)
+    diff("agilityLimit", local.agilityLimit, remote.agilityLimit)
+    diff("activeModifiers", local.activeModifiers, remote.activeModifiers)
+    diff("story", local.story, remote.story)
+    diff("transports", local.transports, remote.transports)
+    diff("familiars", local.familiars, remote.familiars)
+    diff("divineRuntimePayload", local.divineRuntime, remote.divineRuntime)
+    diff("lock", local.lockSnapshot(), remote.lockSnapshot())
+    diff("protectionAdjustments", local.protectionAdjustments, remote.protectionAdjustments)
+    diff(
+        "bodyState",
+        Triple(local.bodyState, local.bodyRegions, local.organs),
+        Triple(remote.bodyState, remote.bodyRegions, remote.organs),
+    )
+    diff(
+        "divineAscensionPayload",
+        local.divineAscension.copy(passiveCapabilities = emptyList()),
+        remote.divineAscension.copy(passiveCapabilities = emptyList()),
+    )
+    diff(
+        DivineSheetPayloads.PASSIVES_FIELD,
+        local.divineAscension.passiveCapabilities,
+        remote.divineAscension.passiveCapabilities,
     )
 }
 
-private fun MutableList<CharacterConflictField>.addTraitsAndAbilitiesConflictFields(
-    local: Character,
-    remote: Character,
-) {
-    addIfChanged("positiveTraits", "Traços positivos", local.positiveTraits, remote.positiveTraits, ::stringListSummary)
-    addIfChanged("negativeTraits", "Traços negativos", local.negativeTraits, remote.negativeTraits, ::stringListSummary)
-    addIfChanged("learnedKnowledges", "Conhecimentos aprendidos", local.learnedKnowledges, remote.learnedKnowledges, ::namedListSummary)
-    addIfChanged("arcaneKnowledges", "Conhecimentos arcanos", local.arcaneKnowledges, remote.arcaneKnowledges, ::namedListSummary)
-    addIfChanged("battleTechniques", "Técnicas de batalha", local.battleTechniques, remote.battleTechniques, ::namedListSummary)
-    addIfChanged("pathName", "Nome do Caminho", local.pathName, remote.pathName, ::textSummary)
-    addIfChanged("pathMotto", "Lema do Caminho", local.pathMotto, remote.pathMotto, ::textSummary)
-    addIfChanged("pathKeywords", "Palavras-chave do Caminho", local.pathKeywords, remote.pathKeywords, ::stringListSummary)
-    addIfChanged("pathPillars", "Pilares do Caminho", local.pathPillars, remote.pathPillars, ::stringListSummary)
-    if (local.abilities != remote.abilities || local.powers != remote.powers || local.mysticAbilities != remote.mysticAbilities) {
-        add(
-            CharacterConflictField(
-                id = "abilities",
-                label = "Habilidades",
-                localSummary = abilityConflictSummary(local),
-                remoteSummary = abilityConflictSummary(remote),
-            ),
-        )
-    }
-}
-
-private fun abilityConflictSummary(character: Character): String {
-    val canonical = character.abilities.ifEmpty { character.allCanonicalAbilitiesSafely() }
-    return canonical.takeIf { it.isNotEmpty() }?.let { namedListSummary(it) { ability -> ability.name } }
-        ?: "Poderes: ${namedListSummary(character.powers) { it.name }}; místicas: ${namedListSummary(character.mysticAbilities) { it.name }}"
-}
-
-private fun MutableList<CharacterConflictField>.addInventoryAndRuntimeConflictFields(
-    local: Character,
-    remote: Character,
-) {
-    addIfChanged("inventory", "Inventário", local.inventory, remote.inventory) { values -> namedListSummary(values) { it.name } }
-    addIfChanged("itemStates", "Estado canônico do inventário", local.itemStates, remote.itemStates) { "${it.size} item(ns)" }
-    addIfChanged("customItemCatalog", "Catálogo personalizado", local.customItemCatalog, remote.customItemCatalog) { "${it.size} entrada(s)" }
-    addIfChanged("progression", "Escolhas auditáveis", local.progression, remote.progression) { "${it.choices.size} escolha(s)" }
-    addIfChanged(
-        "bodyState",
-        "Estado corporal",
-        Triple(local.bodyState, local.bodyRegions, local.organs),
-        Triple(remote.bodyState, remote.bodyRegions, remote.organs),
-    ) { value -> "${value.second.size} regions / ${value.third.size} organs" }
-    addIfChanged("agilityLimit", "Limitação de Agilidade", local.agilityLimit, remote.agilityLimit, ::textSummary)
-    addIfChanged(
-        "conditionInstances",
-        "Condições",
-        local.conditionInstances to local.conditions,
-        remote.conditionInstances to remote.conditions,
-    ) { values -> "${values.first.size} conditions" }
-    addIfChanged("activeModifiers", "Modificadores ativos", local.activeModifiers, remote.activeModifiers) { "${it.size} modificador(es)" }
-    addIfChanged("story", "História", local.story, remote.story, ::textSummary)
-    addIfChanged("transports", "Transporte", local.transports, remote.transports) { values -> namedListSummary(values) { it.name } }
-    addIfChanged("familiars", "Familiares", local.familiars, remote.familiars) { values -> namedListSummary(values) { it.name } }
-    addIfChanged(
-        "divineAscensionPayload",
-        "Ascensão divina",
-        local.divineAscension.copy(passiveCapabilities = emptyList()),
-        remote.divineAscension.copy(passiveCapabilities = emptyList()),
-    ) { it.tier.label }
-    addIfChanged(
-        DivineSheetPayloads.PASSIVES_FIELD,
-        "Passivas divinas",
-        local.divineAscension.passiveCapabilities,
-        remote.divineAscension.passiveCapabilities,
-    ) { passives -> passives.joinToString { it.name } }
-    addIfChanged("divineRuntimePayload", "Marcas e estado divino", local.divineRuntime, remote.divineRuntime, ::divineRuntimeSummary)
-    addIfChanged("personalNotes", "Anotações", local.personalNotes, remote.personalNotes) { values -> namedListSummary(values) { it.title } }
-    addIfChanged("lock", "Bloqueio da ficha", local.lockSnapshot(), remote.lockSnapshot(), ::lockSummary)
-}
-
-private fun divineRuntimeSummary(runtime: CharacterDivineRuntime): String =
-    "${runtime.marks.size} marca(s)" + if (runtime.tabuViolatedInScene) " • Tabu violado" else ""
-
-fun mergeCharacterConflict(
+internal fun applyScalarEdits(
     local: Character,
     remote: Character,
     remoteFieldIds: Set<String>,
@@ -364,83 +198,3 @@ private fun mergeCombatAndRuntimeConflict(
 private data class LockSnapshot(val type: CharacterLock, val by: String, val at: Long?)
 
 private fun Character.lockSnapshot() = LockSnapshot(lockType, lockedBy, lockedAt)
-
-private fun textSummary(value: String) = value.ifBlank { "—" }
-
-private fun resourceSummary(value: ResourceValue): String {
-    val adjustment = if (value.adjustment >= 0) "+${value.adjustment}" else value.adjustment.toString()
-    return "${value.current}/${value.maximum} • ajuste $adjustment"
-}
-
-private fun attributeSummary(values: List<AttributeValue>) = values.joinToString(" • ") { attribute ->
-    val skills = attribute.skills.filter { it.value != 0 || it.modifier != 0 }.joinToString { skill ->
-        "${skill.name} ${skill.value}${signedModifier(skill.modifier)}"
-    }
-    "${attribute.acronym} ${attribute.value}${signedModifier(attribute.modifier)}" +
-        skills.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
-}
-
-private fun signedModifier(value: Int) = when {
-    value > 0 -> "+$value"
-    value < 0 -> value.toString()
-    else -> ""
-}
-
-private fun mapSummary(values: Map<String, Int>) = values.entries.joinToString(" • ") { (name, value) ->
-    "$name ${if (value >= 0) "+$value" else value}"
-}
-
-private fun stringListSummary(values: List<String>) = values.filter(String::isNotBlank).ifEmpty { listOf("—") }.joinToString(" • ")
-
-private fun namedListSummary(values: List<SpecialKnowledge>) = namedListSummary(values) { it.name }
-
-private fun <T> namedListSummary(values: List<T>, name: (T) -> String): String {
-    if (values.isEmpty()) return "Nenhum"
-    val names = values.map(name).filter(String::isNotBlank)
-    return if (names.isEmpty()) "${values.size} registro(s)" else names.joinToString(" • ")
-}
-
-private fun lockSummary(value: LockSnapshot) = when (value.type) {
-    CharacterLock.NONE -> "Sem bloqueio"
-    CharacterLock.PLAYER -> "Bloqueada pelo jogador"
-    CharacterLock.HISTORIAN -> "Bloqueada pelo historiador"
-}
-
-fun SheetConflictItem.toCharacterConflictField(): CharacterConflictField = CharacterConflictField(
-    id = targetKey,
-    label = label,
-    localSummary = localSummary,
-    remoteSummary = remoteSummary,
-)
-
-fun CharacterSyncConflict.toSparkConflictItems(
-    accountId: String,
-    operationId: String,
-    baseRevision: Long,
-    remoteRevision: Long,
-    createdAt: Long = 0L,
-): List<SheetConflictItem> = fields.map { field ->
-    val targetKey = if (field.id == "lock" || field.id == "ownerId" || field.id == "campaignId") {
-        "sheet:${field.id}"
-    } else {
-        "field:${field.id}"
-    }
-    SheetConflictItem(
-        id = "$operationId::$targetKey",
-        accountId = accountId,
-        sheetId = remote.id.ifBlank { local.id },
-        operationId = operationId,
-        targetKey = targetKey,
-        label = field.label,
-        baseRevision = baseRevision,
-        remoteRevision = remoteRevision,
-        baseSummary = "",
-        localSummary = field.localSummary,
-        remoteSummary = field.remoteSummary,
-        basePayloadJson = "",
-        localPayloadJson = field.localSummary,
-        remotePayloadJson = field.remoteSummary,
-        resolutionStatus = ConflictResolutionStatus.OPEN,
-        createdAt = createdAt,
-    )
-}

@@ -1,7 +1,6 @@
 package com.kinderman.sdo.presentation
 
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.repository.CampaignRepository
 import com.kinderman.sdo.domain.repository.CharacterRepository
@@ -31,7 +30,6 @@ internal class AppSyncCoordinator(
     private val currentSession: StateFlow<UserSession?>,
     private val accessibleCampaignIds: StateFlow<Set<String>>,
     private val manageableCampaignIds: StateFlow<Set<String>>,
-    private val conflicts: MutableStateFlow<List<CharacterSyncConflict>>,
     private val syncFailure: MutableStateFlow<String?>,
     private val saveErrors: MutableStateFlow<Map<String, String>>,
     private val message: MutableStateFlow<String?>,
@@ -169,8 +167,7 @@ internal class AppSyncCoordinator(
                     session == currentSession.value && (!flushDrafts || localSaves.flush(session))
                 }
             }.onFailure { recordSyncFailure(failures, "fichas pessoais", "characterRepository.sync", it) }
-            if (session != currentSession.value || result.getOrNull() == null && result.isSuccess) return@launch
-            result.getOrNull()?.let { conflicts.value = it }
+            if (session != currentSession.value || result.getOrNull() == false) return@launch
             reportSyncFailures(failures)
         }
     }

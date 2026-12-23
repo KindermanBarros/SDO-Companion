@@ -4,7 +4,6 @@ import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.kinderman.sdo.data.local.AppDatabase
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SessionCommand
 import com.kinderman.sdo.domain.model.UserProfile
 import com.kinderman.sdo.domain.model.UserSession
@@ -245,7 +244,7 @@ class SparkFirestoreSyncEngine private constructor(
     suspend fun drain(accountIdOverride: String? = null, targetSheetId: String? = null): Boolean =
         bundle.drainCoordinator.drain(accountIdOverride, targetSheetId)
 
-    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): Boolean =
         bundle.remotePullCoordinator.sync(session, beforeSheets)
 
     suspend fun refreshCharacter(uid: String, sheetId: String) =

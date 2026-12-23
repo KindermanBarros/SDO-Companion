@@ -2,6 +2,11 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 10 (InDevReview)
+
+- Retire the always-empty snapshot conflict result, its dialog and unused DAO transactions. Keep field comparisons, Room conflict review, denied drafts, migrations and full recovery. Require the injected sync engine. No schema or rules changes.
+- Reviewed the change inventory since 8699ee4 and traced removed callers. Updated module map and [manual checks](product/requirements/synchronization.md#conflict-review-and-recovery). Branch CI covers builds and static checks. Device review and behavior freeze pending before phase 11. No new tests.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 9 (InDevReview)
 
 - Use server receipt coverage and consecutive revisions to read changed sheet and item fields into complete account-scoped document sets. Keep full recovery for structural or ambiguous changes. Persist receipt identity alongside time and ignore cursor metadata in field merges.

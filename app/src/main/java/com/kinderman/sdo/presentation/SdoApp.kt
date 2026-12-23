@@ -53,7 +53,6 @@ import com.kinderman.sdo.domain.model.CampaignLibraryEntry
 import com.kinderman.sdo.domain.model.CampaignMember
 import com.kinderman.sdo.domain.model.CatalogEntry
 import com.kinderman.sdo.domain.model.Character
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.policy.CharacterAccessPolicy
 import com.kinderman.sdo.domain.model.ConflictResolutionStatus
 import com.kinderman.sdo.domain.model.DeityDetailView
@@ -216,7 +215,6 @@ fun SdoApp(
     val sheetIntents by appViewModel.sheetIntents.collectAsStateWithLifecycle()
     val sheetConflicts by appViewModel.sheetConflicts.collectAsStateWithLifecycle()
     val offlineEditableIds by appViewModel.offlineEditableIds.collectAsStateWithLifecycle()
-    val conflicts by appViewModel.conflicts.collectAsStateWithLifecycle()
     val invitePreview by appViewModel.invitePreview.collectAsStateWithLifecycle()
     val message by appViewModel.message.collectAsStateWithLifecycle()
     val saveErrors by appViewModel.saveErrors.collectAsStateWithLifecycle()
@@ -240,7 +238,6 @@ fun SdoApp(
 
     val activeSheetIds = remember(characters) { activeCharacterIds(characters) }
     val activeSheetConflict = remember(sheetConflicts, activeSheetIds) { findActiveSheetConflict(sheetConflicts, activeSheetIds) }
-    val activeLegacyConflict = conflicts.firstOrNull { it.local.id in activeSheetIds }
     val activeDeniedIntent = remember(sheetIntents, activeSheetIds) { findActiveDeniedIntent(sheetIntents, activeSheetIds) }
 
     SdoSelectionEffects(
@@ -387,14 +384,12 @@ fun SdoApp(
     SdoSyncModalDialogs(
         characters = characters,
         activeSheetConflict = activeSheetConflict,
-        activeLegacyConflict = activeLegacyConflict,
         activeDeniedIntent = activeDeniedIntent,
         reviewingDeniedDraft = reviewingDeniedDraft,
         onResolveSheetConflict = { conflict, useRemote, custom ->
             appViewModel.resolveIntentConflict(conflict.id, useRemote, custom)
         },
         onDiscardDraft = appViewModel::discardDraft,
-        onResolveLegacyConflict = appViewModel.ops::resolveConflict,
         onRetryDeniedDraft = { intent ->
             appViewModel.retryAccessDeniedDraft(intent.operationId)
             reviewingDeniedDraft = false
@@ -1093,12 +1088,10 @@ private fun SdoJournalSurface(
 private fun SdoSyncModalDialogs(
     characters: List<Character>,
     activeSheetConflict: SheetConflictItem?,
-    activeLegacyConflict: CharacterSyncConflict?,
     activeDeniedIntent: SheetIntent?,
     reviewingDeniedDraft: Boolean,
     onResolveSheetConflict: (SheetConflictItem, Boolean, String?) -> Unit,
     onDiscardDraft: (String) -> Unit,
-    onResolveLegacyConflict: (CharacterSyncConflict, Set<String>) -> Unit,
     onRetryDeniedDraft: (SheetIntent) -> Unit,
     onDiscardDeniedDraft: (SheetIntent) -> Unit,
     onDismissDeniedDialog: () -> Unit,
@@ -1111,10 +1104,6 @@ private fun SdoSyncModalDialogs(
                 onResolveSheetConflict(activeSheetConflict, useRemote, customValueJson)
             },
             onDiscard = { onDiscardDraft(activeSheetConflict.operationId) },
-        )
-        activeLegacyConflict != null -> CharacterConflictDialog(
-            conflict = activeLegacyConflict,
-            onResolve = { remoteFieldIds -> onResolveLegacyConflict(activeLegacyConflict, remoteFieldIds) },
         )
         reviewingDeniedDraft && activeDeniedIntent != null -> AccessDeniedDraftDialog(
             intent = activeDeniedIntent,

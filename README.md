@@ -1,6 +1,6 @@
 # SDO Companion
 
-Android companion (API 30+, target/compile SDK 37) for SDO RPG character sheets, campaigns, Session/GM play modes, and the system codex, featuring Standard and Cybergrunge visual modes, offline-first Room persistence, and Firebase Spark synchronization.
+Android companion (API 30+, target/compile SDK 37) for SDO RPG character sheets, campaigns, shared navigation and permission-based campaign actions, and the system codex, featuring Standard and Cybergrunge visual modes, offline-first Room persistence, and Firebase Spark synchronization.
 
 ## Key Capabilities
 

@@ -14,7 +14,6 @@ import com.kinderman.sdo.domain.model.CampaignInvitePreview
 import com.kinderman.sdo.domain.model.CampaignLibraryEntry
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterAchievements
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.InventoryState
 import com.kinderman.sdo.domain.model.UserProfile
 import com.kinderman.sdo.domain.model.UserSession
@@ -45,7 +44,6 @@ class AppOperationsCoordinator internal constructor(
     private val currentSession: StateFlow<UserSession?>,
     private val characters: StateFlow<List<Character>>,
     private val campaigns: StateFlow<List<Campaign>>,
-    private val conflicts: MutableStateFlow<List<CharacterSyncConflict>>,
     private val invitePreview: MutableStateFlow<CampaignInvitePreview?>,
     private val message: MutableStateFlow<String?>,
     private val ensureOnlineForMutation: () -> Boolean,
@@ -55,7 +53,6 @@ class AppOperationsCoordinator internal constructor(
     private val runCharacterAction: (String?, suspend (UserSession) -> String) -> Unit,
     private val isAutomaticSync: () -> Boolean,
     private val triggerFullSync: () -> Unit,
-    private val triggerCharacterSync: (String) -> Unit,
 ) {
     private val setPlayerLock = SetPlayerLock(repository)
     private val setHistorianLock = SetHistorianLock(repository)
@@ -200,22 +197,6 @@ class AppOperationsCoordinator internal constructor(
     ) { session ->
         transferCharacterOwner(session, character, owner)
         character.id
-    }
-
-    fun resolveConflict(conflict: CharacterSyncConflict, remoteFieldIds: Set<String>) {
-        if (!ensureOnlineForMutation()) return
-        val session = currentSession.value ?: return
-        scope.launch {
-            runCatching { repository.resolveConflict(session, conflict, remoteFieldIds) }
-                .onSuccess {
-                    conflicts.value = conflicts.value.filterNot {
-                        it.local.id == conflict.local.id && it.remoteUpdatedAt == conflict.remoteUpdatedAt
-                    }
-                    message.value = "Conflito resolvido"
-                    if (conflicts.value.isEmpty() && isAutomaticSync()) triggerCharacterSync(conflict.local.id)
-                }
-                .onFailure { message.value = formatAppUserMessage(it, "Falha ao resolver conflito") }
-        }
     }
 
     private fun updateAchievements(

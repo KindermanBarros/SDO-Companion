@@ -2,22 +2,11 @@ package com.kinderman.sdo.domain.model
 
 import java.util.Base64
 
-private const val PENDING_PREFIX = "@pending/"
 private const val DELETED_PREFIX = "@deleted/"
 private const val SERVER_REVISION = "@revision"
-private const val BASE_REVISION = "@baseRevision"
-private const val PROTOCOL_VERSION = "@protocol"
 
 private fun elementKey(id: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(Charsets.UTF_8))
-fun Character.pendingSyncKeys(): Set<String> = fieldUpdatedAt.keys.filter { it.startsWith(PENDING_PREFIX) }
-    .mapTo(mutableSetOf()) { it.removePrefix(PENDING_PREFIX) }
 fun Character.serverSyncRevision(): Long = fieldUpdatedAt[SERVER_REVISION] ?: 0L
-fun needsLegacySyncReview(local: Character, remote: Character): Boolean = local.dirty &&
-    local.pendingSyncKeys().isEmpty() && local.fieldUpdatedAt[PROTOCOL_VERSION] != 1L &&
-    remote.fieldUpdatedAt[PROTOCOL_VERSION] == 1L && characterConflictFields(local, remote).isNotEmpty()
-fun Character.withoutPendingSyncKeys(): Character = copy(
-    fieldUpdatedAt = fieldUpdatedAt.filterKeys { !it.startsWith(PENDING_PREFIX) && it != BASE_REVISION },
-)
 
 private fun <T> elementChanges(group: String, before: List<T>, after: List<T>, id: (T) -> String, fields: (T, T) -> Set<String>): Set<String> {
     if (before == after) return emptySet()
@@ -39,8 +28,7 @@ private fun <T> elementChanges(group: String, before: List<T>, after: List<T>, i
 
 /** Actual edit paths, rather than differences between unrelated complete snapshots. */
 fun characterEditKeys(before: Character, after: Character): Set<String> = buildSet {
-    val collections = setOf("inventory", "itemStates", "conditionInstances", "abilities", "personalNotes", "attributes")
-    addAll(characterConflictFields(before, after).map { it.id }.filterNot { it in collections })
+    addAll(changedScalarKeys(before, after))
     addAll(elementChanges("inventory", before.inventory, after.inventory, { it.id }, ::changedInventoryItemFields))
     addAll(elementChanges("itemStates", before.itemStates, after.itemStates, { it.id.value }, ::changedItemStateFields))
     addAll(elementChanges("conditionInstances", before.conditionInstances, after.conditionInstances, { it.instanceId.value }, ::changedConditionInstanceFields))
@@ -109,7 +97,7 @@ private fun childProperties(keys: Set<String>, path: String): Set<String> =
 /** Apply an intent patch to the latest snapshot, preserving unrelated fields/elements. */
 fun applyCharacterEditKeys(target: Character, source: Character, keys: Set<String>): Character {
     val scalarKeys = keys.filterTo(mutableSetOf()) { '/' !in it }
-    val base = mergeCharacterConflict(target, source, scalarKeys)
+    val base = applyScalarEdits(target, source, scalarKeys)
     return base.copy(
         inventory = patchElements("inventory", target.inventory, source.inventory, keys, target.fieldUpdatedAt, { it.id }, ::patchInventoryItem),
         itemStates = patchElements("itemStates", target.itemStates, source.itemStates, keys, target.fieldUpdatedAt, { it.id.value }, ::patchItemState),
@@ -130,93 +118,7 @@ fun applyCharacterEditKeys(target: Character, source: Character, keys: Set<Strin
     )
 }
 
-/** A transaction assigns this revision; client wall clocks never choose the committed winner. */
-fun commitCharacterEditKeys(remote: Character, local: Character, keys: Set<String> = local.pendingSyncKeys()): Character {
-    check(remote.serverSyncRevision() in 0 until Long.MAX_VALUE) { "A revisão da ficha atingiu um valor inválido." }
-    val revision = remote.serverSyncRevision() + 1
-    val merged = applyCharacterEditKeys(remote, local, keys)
-    val metadata = remote.withoutPendingSyncKeys().fieldUpdatedAt.toMutableMap()
-    metadata[SERVER_REVISION] = revision
-    metadata[PROTOCOL_VERSION] = 1L
-    keys.forEach { path ->
-        metadata["@server/$path"] = revision
-        if (isTrackableElementRootPath(path)) {
-            if (merged.containsSyncElement(path)) metadata.remove(DELETED_PREFIX + path)
-            else metadata[DELETED_PREFIX + path] = revision
-        }
-    }
-    val now = System.currentTimeMillis()
-    check(remote.updatedAt < Long.MAX_VALUE) { "O horário registrado na ficha é inválido." }
-    val committedAt = maxOf(now, remote.updatedAt + 1)
-    keys.forEach { path ->
-        val group = when (val g = path.substringBefore('/')) {
-            "powers", "mysticAbilities" -> "abilities"
-            "conditions" -> "conditionInstances"
-            else -> g
-        }
-        metadata[group] = maxOf(committedAt, metadata[group] ?: 0L)
-    }
-    return merged.copy(fieldUpdatedAt = metadata, updatedAt = committedAt, dirty = false,
-        lastEditedBy = local.lastEditedBy, lastSyncedAt = committedAt)
-}
-
-private fun isTrackableElementRootPath(path: String): Boolean {
-    if (path.count { it == '/' } == 1) return true
-    val parts = path.split('/')
-    return parts.size == 4 && parts[0] == "attributes" && parts[2] == "skills"
-}
-
-private fun Character.containsSyncElement(path: String): Boolean {
-    val parts = path.split('/')
-    if (parts.size == 4 && parts[0] == "attributes" && parts[2] == "skills") {
-        return attributes.firstOrNull { elementKey(it.acronym.ifBlank { it.name }) == parts[1] }
-            ?.skills?.any { elementKey(it.name) == parts[3] } == true
-    }
-    val group = path.substringBefore('/')
-    val encoded = path.substringAfter('/')
-    return when (group) {
-        "inventory" -> inventory.any { elementKey(it.id) == encoded }
-        "itemStates" -> itemStates.any { elementKey(it.id.value) == encoded }
-        "conditionInstances" -> conditionInstances.any { elementKey(it.instanceId.value) == encoded }
-        "conditions" -> conditions.any { elementKey(it.id) == encoded }
-        "abilities" -> abilities.any { elementKey(it.id) == encoded }
-        "powers" -> powers.any { elementKey(it.id) == encoded }
-        "mysticAbilities" -> mysticAbilities.any { elementKey(it.id) == encoded }
-        "personalNotes" -> personalNotes.any { elementKey(it.id) == encoded }
-        "attributes" -> attributes.any { elementKey(it.acronym.ifBlank { it.name }) == encoded }
-        else -> true
-    }
-}
-
-/** Preserve edits made while a committed response was in flight. */
-fun preservePendingCharacterEdits(remote: Character, current: Character): Character {
-    val pending = current.pendingSyncKeys()
-    if (pending.isEmpty()) return remote
-    val baseRevision = current.fieldUpdatedAt[BASE_REVISION] ?: current.serverSyncRevision()
-    return applyCharacterEditKeys(remote, current, pending).copy(
-        fieldUpdatedAt = remote.fieldUpdatedAt +
-            current.fieldUpdatedAt.filterKeys { it.startsWith(PENDING_PREFIX) } +
-            (BASE_REVISION to baseRevision),
-        updatedAt = maxOf(remote.updatedAt, current.updatedAt), lastSyncedAt = remote.updatedAt,
-        lastEditedBy = current.lastEditedBy, dirty = true,
-    )
-}
-
-fun Character.withPendingEditKeys(keys: Set<String>, at: Long = 1L): Character = copy(
-    fieldUpdatedAt = fieldUpdatedAt + keys.associate { PENDING_PREFIX + it to maxOf(1L, at) },
-)
-
-/** Acknowledging an older upload must remove only the intent that it actually included. */
-fun preserveEditsAfterUpload(remote: Character, current: Character, uploaded: Character): Character {
-    val pending = current.pendingSyncKeys()
-    val changedSinceUpload = characterEditKeys(uploaded, current)
-    val remaining = changedSinceUpload.filterTo(mutableSetOf()) { change ->
-        pending.any { it == change || it.startsWith("$change/") || change.startsWith("$it/") }
-    }
-    return preservePendingCharacterEdits(remote, current.withoutPendingSyncKeys().withPendingEditKeys(remaining))
-}
-
-private fun MutableSet<String>.diff(name: String, a: Any?, b: Any?) {
+internal fun MutableSet<String>.diff(name: String, a: Any?, b: Any?) {
     if (a != b) add(name)
 }
 
@@ -611,23 +513,6 @@ private fun patchAttributeValue(target: AttributeValue, source: AttributeValue, 
     skills = patchElements("skills", target.skills, source.skills, fields, metadata, { it.name }, ::patchSkill),
 )
 
-/** Legacy dirty records have no intent markers; prefer only their previously selected groups. */
-fun pendingCharacterEditKeys(local: Character, remote: Character): Set<String> {
-    val pending = local.pendingSyncKeys()
-    if (pending.isNotEmpty() || !local.dirty) return pending
-    if (needsLegacySyncReview(local, remote)) {
-        throw DomainError.RevisionConflict("Há alterações locais de uma versão anterior. Sincronize e revise a ficha antes de executar esta ação.")
-    }
-    val conflict = CharacterSyncConflict(local, remote, remote.updatedAt)
-    val localGroups = conflict.fields.mapTo(mutableSetOf()) { it.id } - automaticRemoteFieldIds(conflict)
-    return characterEditKeys(remote, local).filterTo(mutableSetOf()) {
-        val group = it.substringBefore('/')
-        val selected = group in localGroups || group in setOf("powers", "mysticAbilities") && "abilities" in localGroups ||
-            group == "conditions" && "conditionInstances" in localGroups
-        selected && (it.count { c -> c == '/' } != 1 || local.containsSyncElement(it) || "@deleted/$it" in local.fieldUpdatedAt)
-    }
-}
-
 private fun changedSkillFields(a: SkillValue, b: SkillValue): Set<String> = buildSet {
     if (a.value != b.value) add("value")
     if (a.modifier != b.modifier) add("modifier")
@@ -637,105 +522,6 @@ private fun patchSkill(target: SkillValue, source: SkillValue, fields: Set<Strin
     value = if ("value" in fields) source.value else target.value,
     modifier = if ("modifier" in fields) source.modifier else target.modifier,
 )
-
-/**
- * Resolve pending edit keys against a committed remote sheet.
- * Independent fields and independent properties of the same list element are always preserved.
- * Same-field collisions use latest-timestamp LWW with ties favoring the committed remote value,
- * and remote element deletions (tombstones) are never resurrected by stale property edits.
- */
-fun resolveConcurrentEditKeys(
-    local: Character,
-    remote: Character,
-    keys: Set<String>,
-): Set<String> {
-    if (keys.isEmpty()) return emptySet()
-    val baseRevision = local.fieldUpdatedAt[BASE_REVISION] ?: local.serverSyncRevision()
-    val hasNewerRemoteRevision = remote.serverSyncRevision() > baseRevision
-    val hasLegacyEdit = !hasNewerRemoteRevision && hasConcurrentLegacyEdit(local, remote)
-
-    if (!hasNewerRemoteRevision && !hasLegacyEdit) return keys
-    if (remote.fieldUpdatedAt[PROTOCOL_VERSION] != 1L || !hasNewerRemoteRevision) {
-        return filterLegacyConcurrentKeys(local, remote, keys)
-    }
-
-    return keys.filterTo(mutableSetOf()) { key ->
-        shouldKeepLocalEditKey(local, remote, key, baseRevision)
-    }
-}
-
-private fun hasConcurrentLegacyEdit(local: Character, remote: Character): Boolean =
-    remote.updatedAt > local.lastSyncedAt &&
-        remote.lastEditedBy.isNotBlank() &&
-        remote.lastEditedBy != local.lastEditedBy
-
-private fun filterLegacyConcurrentKeys(
-    local: Character,
-    remote: Character,
-    keys: Set<String>,
-): Set<String> {
-    val conflict = CharacterSyncConflict(local, remote, remote.updatedAt)
-    val remoteWins = automaticRemoteFieldIds(conflict)
-    return keys.filterNotTo(mutableSetOf()) { key -> syncGroupFor(key) in remoteWins }
-}
-
-private fun shouldKeepLocalEditKey(
-    local: Character,
-    remote: Character,
-    key: String,
-    baseRevision: Long,
-): Boolean {
-    if (!remote.isPathTouchedAfter(key, baseRevision)) return true
-    if (remote.isPathDeletedAfter(key, baseRevision) && '/' in key) return false
-    val group = syncGroupFor(key)
-    val localPendingAt = local.fieldUpdatedAt["$PENDING_PREFIX$key"]?.takeIf { it > 1L }
-    val localTime = localPendingAt ?: local.syncFieldTimestamp(group, local.updatedAt)
-    val remoteTime = remote.syncFieldTimestamp(group, remote.updatedAt)
-    return localTime > remoteTime
-}
-
-private fun syncGroupFor(key: String): String = when (val group = key.substringBefore('/')) {
-    "powers", "mysticAbilities" -> "abilities"
-    "conditions" -> "conditionInstances"
-    else -> group
-}
-
-private fun ancestorSyncPaths(key: String): List<String> = buildList {
-    var idx = key.indexOf('/')
-    while (idx >= 0) {
-        add(key.substring(0, idx))
-        idx = key.indexOf('/', idx + 1)
-    }
-}
-
-private fun Character.isPathDeletedAfter(key: String, baseRevision: Long): Boolean {
-    if ((fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision) return true
-    return ancestorSyncPaths(key).any { (fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision }
-}
-
-private fun Character.isPathTouchedAfter(key: String, baseRevision: Long): Boolean {
-    val directlyTouched = (fieldUpdatedAt["@server/$key"] ?: 0L) > baseRevision ||
-        (fieldUpdatedAt["$DELETED_PREFIX$key"] ?: 0L) > baseRevision
-    if (directlyTouched) return true
-    val ancestorTouched = ancestorSyncPaths(key).any {
-        (fieldUpdatedAt["@server/$it"] ?: 0L) > baseRevision ||
-            (fieldUpdatedAt["$DELETED_PREFIX$it"] ?: 0L) > baseRevision
-    }
-    if (ancestorTouched) return true
-    val childServerPrefix = "@server/$key/"
-    val childDeletedPrefix = "$DELETED_PREFIX$key/"
-    return fieldUpdatedAt.any { (metaKey, rev) ->
-        rev > baseRevision && (metaKey.startsWith(childServerPrefix) || metaKey.startsWith(childDeletedPrefix))
-    }
-}
-
-private fun Character.syncFieldTimestamp(group: String, fallback: Long): Long {
-    val lookup = if (group == "inventory" || group == "itemStates") listOf("inventory", "itemStates") else listOf(group)
-    val hasGroupTimestamps = fieldUpdatedAt.keys.any { !it.startsWith("@") }
-    return lookup.maxOf { id ->
-        fieldUpdatedAt[id] ?: if (!hasGroupTimestamps) fallback else 0L
-    }
-}
 
 /**
  * Splits targets into bounded batches matching Spark's Rules access budget
@@ -763,15 +549,4 @@ fun chunkSparkTargets(
     }
     if (current.isNotEmpty()) result += current.toList()
     return result
-}
-
-/**
- * Transitions a recoverable [SheetIntentStatus.ACCESS_DENIED] or [SheetIntentStatus.DRAFT] intent
- * back to [SheetIntentStatus.PENDING] without silently altering its original [SheetIntent.baseRevision].
- */
-fun SheetIntent.retryAsPending(now: Long = updatedAt): SheetIntent {
-    require(status == SheetIntentStatus.ACCESS_DENIED || status == SheetIntentStatus.DRAFT) {
-        "Somente rascunhos ou intenções sem acesso podem ser reenviados diretamente."
-    }
-    return copy(status = SheetIntentStatus.PENDING, error = "", updatedAt = now)
 }

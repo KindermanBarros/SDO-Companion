@@ -3,7 +3,6 @@ package com.kinderman.sdo.data.sync
 import android.util.LruCache
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.domain.model.AccountSheetSnapshot
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.SheetIntentStatus
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.model.preservePersonalNoteOrder
@@ -53,17 +52,17 @@ internal class SparkRemotePullCoordinator(
         }
     }
 
-    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): List<CharacterSyncConflict>? =
+    suspend fun sync(session: UserSession, beforeSheets: suspend () -> Boolean): Boolean =
         refresh(session.uid, null) {
-            if (beforeSheets()) syncSheets(session) else null
-        }
+            beforeSheets() && syncSheets(session)
+        } ?: false
 
-    private suspend fun syncSheets(session: UserSession): List<CharacterSyncConflict> {
+    private suspend fun syncSheets(session: UserSession): Boolean {
         val uid = session.uid
-        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return emptyList()
+        if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return false
         hooks.ensureAccountProjected(uid)
         drainWithRetry(uid, null)
-        if (!state.isAccountCurrent(uid)) return emptyList()
+        if (!state.isAccountCurrent(uid)) return false
 
         val ownedCampaignIds = localStore.listOwnedActiveCampaignIds(uid)
         val accessibleIds = state.transfers.track(uid, "", "discover") {
@@ -82,10 +81,10 @@ internal class SparkRemotePullCoordinator(
         }
 
         // Remove clean sheets that are no longer accessible (e.g. unlinked by player).
-        if (!state.isAccountCurrent(uid)) return emptyList()
+        if (!state.isAccountCurrent(uid)) return false
         pruneInaccessibleCleanSheets(uid, accessibleIds)
         results.forEach { it.getOrThrow() }
-        return emptyList()
+        return true
     }
 
     private suspend fun pruneInaccessibleCleanSheets(uid: String, accessibleIds: Set<String>) {

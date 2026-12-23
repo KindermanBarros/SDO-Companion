@@ -2,12 +2,27 @@
 
 Current source snapshot; [ARCHITECTURE](ARCHITECTURE.md) governs its baseline. Product context: [README](../../README.md).
 
+## Sheet editing and recovery
+
+```mermaid
+flowchart TD
+    Editor[Sheet editor] -->|Explicit edit| Repository[SyncedCharacterRepository]
+    Repository -->|Save locally| Room[(Room projections and pending intents)]
+    Room -->|Observe| Editor
+    Room -->|Pending fields| Engine[SparkFirestoreSyncEngine]
+    Engine -->|Grouped field writes| Cloud[Firestore]
+    Cloud -->|Receipts and changes| Engine
+    Engine -->|Rebase or recover snapshot| Room
+    Room -->|Open conflicts or denied drafts| Review[Review dialog]
+    Review -->|User decision| Repository
+```
+
 ## Modules
 
 | Module | Type / runs on | Responsibility | Depends on |
 |---|---|---|---|
 | `build-logic` | Included Gradle build | Convention plugins (`sdo.android.library`, `sdo.android.feature`) sharing Android/Compose/Detekt/Ktlint config | None |
-| `:app` | Android application, API 30+ | Thin shell (`MainActivity`, `SdoApplication`, `SdoApp`, `AppViewModel`, sync conflict dialogs, Hilt wiring, Konsist tests) | `:core:*`, `:feature:*` |
+| `:app` | Android application, API 30+ | Thin shell (`MainActivity`, `SdoApplication`, `SdoApp`, `AppViewModel`, field conflict and denied draft dialogs, Hilt wiring) | `:core:*`, `:feature:*` |
 | `:core:domain` | Pure Kotlin/JVM library | Domain models, rules, catalogs, progression, policies, use cases, repository contracts, `AppDispatchers`, `AppEnvironment`, `AchievementCodec` | None |
 | `:core:designsystem` | Android Compose library | `SdoTheme`, `Sdo*` controls, Standard & Cybergrunge tokens, fonts, avatar & filter primitives (zero domain/data deps) | None |
 | `:core:ui` | Android Compose library | Shared domain-aware UI (`CharacterFields`, `CollaborativeSheetField`, `DeityDetailDialog`, `CompendiumDetails`, `AchievementEmblem`, `AchievementSvgParser`, shared strings) | `:core:designsystem`, `:core:domain` |
@@ -46,7 +61,7 @@ Paths below are relative to app/src/main/java/com/kinderman/sdo/.
 | Unified inventory & creation item modal | `feature/character/src/main/kotlin/com/kinderman/sdo/presentation/character/InventoryItemModal.kt` |
 | Database, auth and persistence integrations | `core/data/src/main/kotlin/com/kinderman/sdo/data/` (`SparkWireCodec.kt`, `SparkFirestoreSyncEngine.kt`) |
 | Shared controls and themes | `core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/` and `core/ui/src/main/kotlin/com/kinderman/sdo/` |
-| Tests | Per-module `src/test/kotlin` (`:core:*`, `:feature:*`) and `app/src/{test,androidTest}/java` |
+| Tests | Previous suites removed in phase 0. Replacement suites follow the phase 10 review. |
 
 ## Current limitations
 

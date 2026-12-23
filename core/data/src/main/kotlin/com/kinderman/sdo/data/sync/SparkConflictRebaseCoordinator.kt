@@ -4,7 +4,6 @@ import com.kinderman.sdo.data.local.SheetIntentRecord
 import com.kinderman.sdo.data.local.toDomain
 import com.kinderman.sdo.data.local.toRecord
 import com.kinderman.sdo.domain.model.AccountSheetSnapshot
-import com.kinderman.sdo.domain.model.CharacterSyncConflict
 import com.kinderman.sdo.domain.model.ConflictResolutionStatus
 import com.kinderman.sdo.domain.model.OperationType
 import com.kinderman.sdo.domain.model.SheetConflictItem
@@ -25,12 +24,6 @@ interface SparkConflictOperations {
         conflictId: String,
         useRemote: Boolean,
         customValueJson: String? = null,
-    )
-
-    suspend fun resolveLegacyConflict(
-        session: UserSession,
-        conflict: CharacterSyncConflict,
-        remoteFieldIds: Set<String>,
     )
 
     suspend fun retryAccessDeniedDraft(session: UserSession, intentId: String)
@@ -229,24 +222,6 @@ internal class SparkConflictRebaseCoordinator(
             createdAt = now,
             updatedAt = now,
         )
-    }
-
-    override suspend fun resolveLegacyConflict(
-        session: UserSession,
-        conflict: CharacterSyncConflict,
-        remoteFieldIds: Set<String>,
-    ) {
-        val accountId = session.uid
-        hooks.ensureAccountProjected(accountId)
-        val openConflicts = localStore.listIntentsForSheet(accountId, conflict.local.id)
-            .filter { it.status == SheetIntentStatus.CONFLICT.name }
-        if (openConflicts.isEmpty()) return
-        openConflicts.forEach { intent ->
-            val conflictItemId = "${intent.operationId}::${intent.targetKey}"
-            val useRemote = intent.targetKey.removePrefix("field:") in remoteFieldIds ||
-                intent.targetKey in remoteFieldIds
-            resolveIntentConflict(session, conflictItemId, useRemote = useRemote)
-        }
     }
 
     override suspend fun retryAccessDeniedDraft(session: UserSession, intentId: String) {
