@@ -48,7 +48,7 @@ internal class AppSyncCoordinator(
             saveErrors.value = saveErrors.value + (id to failure)
             message.value = failure
         },
-        onReadyToSync = { id, immediate -> if (automaticSync) startCharacterSync(id, immediate) },
+        onReadyToSync = { id -> if (automaticSync) startCharacterSync(id, immediate = false) },
     )
     private val sessionScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     private var lastSyncFailure: String? = null

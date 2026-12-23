@@ -20,9 +20,9 @@ internal class LocalSheetSaves(
     private val debounceMs: Long,
     private val onSaved: (String) -> Unit,
     private val onFailed: (String, Throwable) -> Unit,
-    private val onReadyToSync: (String, Boolean) -> Unit,
+    private val onReadyToSync: (String) -> Unit,
 ) {
-    private class Draft(val session: UserSession, val character: Character, val immediate: Boolean)
+    private class Draft(val session: UserSession, val character: Character)
 
     private val writeMutex = Mutex()
     private val pending = mutableMapOf<String, Draft>()
@@ -34,7 +34,7 @@ internal class LocalSheetSaves(
     fun queue(character: Character, hold: Boolean = false, immediate: Boolean = false) {
         val account = session.value ?: return
         val id = character.id
-        val draft = Draft(account, character, immediate)
+        val draft = Draft(account, character)
         pause(id)
         pending[id] = draft
         if (hold) return
@@ -108,7 +108,7 @@ internal class LocalSheetSaves(
         }
         pending.remove(id)
         onSaved(id)
-        if (scheduleRemote) onReadyToSync(id, draft.immediate)
+        if (scheduleRemote) onReadyToSync(id)
         return true
     }
 

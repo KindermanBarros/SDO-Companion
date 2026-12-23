@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 8 (InDevReview)
+
+- Fixed upload windows start after local saves. Extend ordinary field batching to the shared seven/five target budget, including partial fits and first writes to default fields. Keep distinct predecessors and session command receipts separate.
+- Claim outgoing versions atomically in Room. Preserve retries and previously persisted operations by limiting merges to known unsent edits in this process. No database or Firestore schema changes.
+- Scoped review and hook. Branch CI covers compilation and static analysis. No automated tests per owner. [Device comparison with phase 1](product/requirements/simplification-sync.md#phase-8-outgoing-batches-and-manual-comparison) pending. Phase 9 covers incremental reads.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 7 (InDevReview)
 
 - Removed app upload timers, rerun queues and the repository sync mutex. Engine scheduling keys include account and sheet. Sheet listeners request reads only and ignore local operation receipts. The worker forwards its account and attempt to the engine.

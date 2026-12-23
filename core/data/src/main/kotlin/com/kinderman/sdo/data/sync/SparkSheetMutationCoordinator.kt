@@ -215,6 +215,7 @@ internal class SparkSheetMutationCoordinator(
             accountId = input.accountId,
             sheetId = input.sheetId,
             workingHeads = input.workingState.targetHeads,
+            unsentEdits = state.unsentEdits,
             createOpId = input.workingState.pendingCreateOpId,
             now = now,
         )
@@ -222,6 +223,8 @@ internal class SparkSheetMutationCoordinator(
         if (coalescedPlan.upserts.isNotEmpty()) {
             localStore.upsertIntents(coalescedPlan.upserts.map(SheetIntent::toRecord))
         }
+        coalescedPlan.deletedIds.forEach { state.unsentEdits.remove(it) }
+        coalescedPlan.upserts.forEach { state.unsentEdits.add(it.operationId) }
         return coalescedPlan.upserts.isNotEmpty()
     }
 

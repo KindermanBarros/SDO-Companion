@@ -89,7 +89,12 @@ internal class SparkSyncEngineState(
     val connectionId: String = UUID.randomUUID().toString()
     val lastPresenceState = ConcurrentHashMap<String, Pair<String?, Long>>()
     val lastUploadedAvatarHash = ConcurrentHashMap<String, String>()
-    val recentLocalOperationIds: MutableSet<String> = Collections.synchronizedSet(
+    // Only ordinary edits created here and never claimed for upload may change payload.
+    // Eviction or process death conservatively seals the original operation for replay.
+    val unsentEdits = boundedOperationIds()
+    val recentLocalOperationIds = boundedOperationIds()
+
+    private fun boundedOperationIds(): MutableSet<String> = Collections.synchronizedSet(
         object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
                 size > MAX_RECENT_LOCAL_OPS

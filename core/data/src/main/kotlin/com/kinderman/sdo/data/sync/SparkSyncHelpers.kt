@@ -27,6 +27,7 @@ import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.applyPendingIntentsOnConfirmed
 import com.kinderman.sdo.domain.model.buildConflictResolutionIntent
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
+import com.kinderman.sdo.domain.model.isWithinSparkTransactionBudget
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import kotlinx.serialization.json.Json
 
@@ -376,12 +377,14 @@ internal fun coalesceOrChainBatches(
     accountId: String,
     sheetId: String,
     workingHeads: Map<String, String>,
+    unsentEdits: Set<String>,
     createOpId: String?,
     now: Long,
 ): CoalescedBatchPlan {
     val dependedIds = existingIntents.mapNotNull { it.dependsOnOperationId }.toSet()
     val mutablePending = existingIntents
-        .filter { isCoalesceableIntent(it, dependedIds) }
+        .filter { it.accountId == accountId && it.sheetId == sheetId }
+        .takeLastWhile { it.operationId in unsentEdits && isCoalesceableIntent(it, dependedIds) }
         .associateByTo(LinkedHashMap()) { it.operationId }
     val state = CoalesceState(
         mutablePending = mutablePending,
@@ -391,25 +394,35 @@ internal fun coalesceOrChainBatches(
         sheetId = sheetId,
         now = now,
     )
-    val uncoalesced = mutableListOf<SparkOperationBatch>()
-    for (batch in batches) {
-        if (!isCoalesceableBatch(batch)) {
-            uncoalesced += batch
-            continue
-        }
-        val leftover = coalesceBatchTargets(state, batch)
-        if (leftover.isNotEmpty() && !tryAppendToHost(state, leftover, createOpId)) {
-            uncoalesced += batch.copy(targets = leftover)
-        }
-    }
-    val chainContext = ChainContext(accountId, sheetId, createOpId, now)
-    val chained = uncoalesced.map { buildChainedIntent(it, state.localHeads, chainContext) }
+    val context = ChainContext(accountId, sheetId, createOpId, now)
+    val chained = batches.flatMap { batch -> planBatch(state, batch, context) }
     val upserts = state.updatedIds.mapNotNull { state.mutablePending[it] } + chained
     return CoalescedBatchPlan(upserts = upserts, deletedIds = state.deletedIds)
 }
 
+private fun planBatch(
+    state: CoalesceState,
+    batch: SparkOperationBatch,
+    context: ChainContext,
+): List<SheetIntent> {
+    if (!isCoalesceableBatch(batch)) return listOf(buildChainedIntent(batch, state.localHeads, context))
+    val remaining = coalesceBatchTargets(state, batch).filterNot { target ->
+        tryAppendToHost(state, target, context.createOpId)
+    }
+    // One intent can name just one predecessor. Never borrow another field's dependency.
+    return remaining.groupBy { it.predecessor(state.localHeads) ?: context.createOpId }
+        .values.mapIndexed { index, targets ->
+            val id = if (index == 0) batch.operationId else "${batch.operationId}-part$index"
+            buildChainedIntent(batch, state.localHeads, context, id, targets)
+        }
+}
+
+private fun SparkTargetSpec.predecessor(heads: Map<String, String>): String? =
+    heads[canonicalTargetKey()] ?: if (kind == TargetKind.ITEM_FIELD) heads["item:$itemId"] else null
+
 private fun isPatchSetTarget(target: SparkTargetSpec): Boolean =
-    target.op == TargetOp.SET && (target.kind == TargetKind.FIELD || target.kind == TargetKind.ITEM_FIELD)
+    (target.op == TargetOp.SET || target.op == TargetOp.CREATE) &&
+        (target.kind == TargetKind.FIELD || target.kind == TargetKind.ITEM_FIELD)
 
 private fun isCoalesceableIntent(intent: SheetIntent, dependedIds: Set<String>): Boolean {
     if (intent.status != SheetIntentStatus.PENDING || intent.type != OperationType.PATCH_FIELDS) return false
@@ -431,7 +444,9 @@ private fun coalesceBatchTargets(
         val key = newTarget.canonicalTargetKey()
         val candidate = state.localHeads[key]?.let { state.mutablePending[it] }
         val oldTarget = candidate?.effectiveTargets()?.firstOrNull { it.canonicalTargetKey() == key }
-        if (candidate != null && oldTarget != null) {
+        if (candidate != null && oldTarget != null && oldTarget.nextRevision == newTarget.expectedRevision &&
+            oldTarget.valueJson == newTarget.baseValueJson && newTarget.op == TargetOp.SET
+        ) {
             applyTargetCoalesce(state, candidate, oldTarget, newTarget)
         } else {
             leftover += newTarget
@@ -464,89 +479,65 @@ private fun applyTargetCoalesce(
         state.localHeads.remove(key)
         return
     }
-    val firstKey = nextTargets.first().canonicalTargetKey()
-    state.mutablePending[candidate.operationId] = candidate.copy(
-        targetKey = firstKey,
-        targets = nextTargets,
-        baseRevision = nextTargets.first().expectedRevision,
-        baseValueJson = nextTargets.first().baseValueJson.orEmpty(),
-        payloadHash = computeCanonicalPayloadHash(
-            state.sheetId,
-            candidate.type,
-            firstKey,
-            nextTargets,
-            candidate.desiredPayloadJson,
-        ),
-        updatedAt = state.now,
-    )
-    state.updatedIds += candidate.operationId
+    state.replaceTargets(candidate, nextTargets)
     if (reverted) state.localHeads.remove(key)
+}
+
+private fun CoalesceState.replaceTargets(intent: SheetIntent, targets: List<SparkTargetSpec>) {
+    val first = targets.first()
+    val key = first.canonicalTargetKey()
+    // Room stores serialized targets in desiredPayloadJson. The wire hash for a structured
+    // patch uses the targets once, with the same empty fallback as a newly built batch.
+    mutablePending[intent.operationId] = intent.copy(
+        targetKey = key,
+        targets = targets,
+        baseRevision = first.expectedRevision,
+        baseValueJson = first.baseValueJson.orEmpty(),
+        desiredPayloadJson = "",
+        payloadHash = computeCanonicalPayloadHash(sheetId, intent.type, key, targets),
+        updatedAt = now,
+    )
+    updatedIds += intent.operationId
 }
 
 private fun tryAppendToHost(
     state: CoalesceState,
-    leftover: List<SparkTargetSpec>,
+    target: SparkTargetSpec,
     createOpId: String?,
 ): Boolean {
-    val host = state.mutablePending.values.lastOrNull { h ->
-        canHostLeftoverTargets(h, leftover, state.localHeads, createOpId)
+    if (target.predecessor(state.localHeads) != null) return false
+    val host = state.mutablePending.values.lastOrNull {
+        it.dependsOnOperationId == createOpId && isWithinSparkTransactionBudget(it.targets + target)
     } ?: return false
-    val combined = host.effectiveTargets() + leftover
-    state.mutablePending[host.operationId] = host.copy(
-        targets = combined,
-        payloadHash = computeCanonicalPayloadHash(
-            state.sheetId,
-            host.type,
-            host.targetKey,
-            combined,
-            host.desiredPayloadJson,
-        ),
-        updatedAt = state.now,
-    )
-    state.updatedIds += host.operationId
-    leftover.forEach { state.localHeads[it.canonicalTargetKey()] = host.operationId }
+    state.replaceTargets(host, host.targets + target)
+    state.localHeads[target.canonicalTargetKey()] = host.operationId
     return true
-}
-
-private fun canHostLeftoverTargets(
-    host: SheetIntent,
-    leftover: List<SparkTargetSpec>,
-    localHeads: Map<String, String>,
-    createOpId: String?,
-): Boolean {
-    if (host.dependsOnOperationId != createOpId) return false
-    if (host.effectiveTargets().size + leftover.size > 5) return false
-    return leftover.all { target ->
-        val itemHead = if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
-        localHeads[target.canonicalTargetKey()] == null && itemHead == null
-    }
 }
 
 private fun buildChainedIntent(
     batch: SparkOperationBatch,
     localHeads: MutableMap<String, String>,
     context: ChainContext,
+    operationId: String = batch.operationId,
+    targets: List<SparkTargetSpec> = batch.targets,
 ): SheetIntent {
-    val dep = batch.targets.firstNotNullOfOrNull { target ->
-        localHeads[target.canonicalTargetKey()]
-            ?: if (target.kind == TargetKind.ITEM_FIELD) localHeads["item:${target.itemId}"] else null
-    } ?: context.createOpId
+    val dep = targets.firstNotNullOfOrNull { it.predecessor(localHeads) } ?: context.createOpId
     val intent = SheetIntent(
-        operationId = batch.operationId,
+        operationId = operationId,
         accountId = context.accountId,
         sheetId = context.sheetId,
         type = batch.type,
-        targetKey = batch.targets.first().canonicalTargetKey(),
-        targets = batch.targets,
+        targetKey = targets.first().canonicalTargetKey(),
+        targets = targets,
         dependsOnOperationId = dep,
-        baseRevision = batch.targets.first().expectedRevision,
-        baseValueJson = batch.targets.first().baseValueJson.orEmpty(),
+        baseRevision = targets.first().expectedRevision,
+        baseValueJson = targets.first().baseValueJson.orEmpty(),
         desiredPayloadJson = "",
         status = SheetIntentStatus.PENDING,
         createdAt = context.now,
         updatedAt = context.now,
     )
-    batch.targets.forEach { localHeads[it.canonicalTargetKey()] = intent.operationId }
+    targets.forEach { localHeads[it.canonicalTargetKey()] = intent.operationId }
     return intent
 }
 

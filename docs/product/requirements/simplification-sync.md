@@ -83,3 +83,16 @@ Verify with two disposable accounts and the transfer log in an isolated project.
 - Edit twice while reconnecting. Trigger foreground refresh and the worker during upload. Compare operation IDs, receipts and final fields. Check that acknowledging a local edit causes no echo upload.
 - Pause automatic synchronization, edit and reconnect. Verify the draft persists locally and that manual synchronization resumes it. Check persistent failure and recovery across a restart.
 - Sign out during a delayed upload and during a transfer. Log in as the other account. Verify no original-account writes or status updates under the new session, then sign back in and verify recovery.
+
+## Phase 8 outgoing batches and manual comparison
+
+After Room commits an ordinary edit, the first pending edit starts a fixed window per account and sheet. Equipment state uses 400 ms, resources and attributes use 800 ms, and remaining edits use 1,600 ms. Explicit sync can drain earlier. Later edits do not restart the timer. A bounded in-memory set identifies newly created ordinary edits eligible for merging. Restart or eviction keeps the old payload immutable. Pending edits remain in Room.
+
+Only merge compatible consecutive assignments with matching values and revisions, no dependent operations and no previous upload attempt. Keep an initial field CREATE when editing an omitted default. Separate patches with distinct predecessors. Keep session command IDs and deltas independent. Selection and marking SENDING occupy one local transaction, followed by network work outside Room.
+
+Compare phase 1 and phase 8 on the same isolated sheet and device. Capture operation IDs, attempts, transaction count, document writes and final values separately. These are expected outcomes, pending device measurement.
+
+- Enter ten absolute values for one existing resource in under 800 ms without a manual flush. Expect one pending assignment to the final value before upload. Repeat with an omitted field and with a return to the acknowledged value.
+- Fill five ordinary fields, then add two independent fields. The old append limit required another operation. The shared seven-target budget allows one. Repeat with an item subfield and verify the five-target limit.
+- Delay acknowledgement of 35, edit to 30, restart and redeliver the first receipt. Confirm 30 remains pending until acknowledged. Repeat while offline.
+- Compare independent damage commands from two devices and an intervening absolute assignment. Verify one receipt per command and revision conflict handling. Check that restoring and deleting an item stay separate.

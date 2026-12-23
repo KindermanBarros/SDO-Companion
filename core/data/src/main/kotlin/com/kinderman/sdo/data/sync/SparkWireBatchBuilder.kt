@@ -11,7 +11,7 @@ import com.kinderman.sdo.domain.model.SparkTargetSpec
 import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
-import com.kinderman.sdo.domain.model.isWithinSparkTransactionBudget
+import com.kinderman.sdo.domain.model.chunkSparkTargets
 
 private val INVENTORY_META_PACK_KEYS = listOf(
     "name", "state", "quantity", "durabilityCurrent", "durabilityMax",
@@ -479,18 +479,12 @@ private fun chunkWritesWithinBudget(writes: List<SparkTargetWrite>): List<List<S
 }
 
 private fun chunkWriteGroup(group: List<SparkTargetWrite>): List<List<SparkTargetWrite>> {
-    val batches = mutableListOf<List<SparkTargetWrite>>()
-    var current = mutableListOf<SparkTargetWrite>()
-    for (write in group) {
-        val candidate = current + write
-        if (!isWithinSparkTransactionBudget(candidate.map { it.target }) && current.isNotEmpty()) {
-            batches += current.toList()
-            current = mutableListOf()
-        }
-        current += write
+    var offset = 0
+    return chunkSparkTargets(group.map { it.target }).map { targets ->
+        val start = offset
+        offset += targets.size
+        group.subList(start, offset)
     }
-    if (current.isNotEmpty()) batches += current.toList()
-    return batches
 }
 
 private fun isDefaultItemFieldOnCreate(itemId: String, fieldKey: String, value: Any?): Boolean = when {

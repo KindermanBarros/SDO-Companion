@@ -36,7 +36,7 @@ internal class SparkDrainCoordinator(
         if (uid.isBlank() || uid == DEMO_ACCOUNT_ID || !state.isAccountCurrent(uid)) return
         val key = uid to targetSheetId?.takeIf(String::isNotBlank)
         val job = state.scope.launch(start = CoroutineStart.LAZY) {
-            if (!immediate) delay(state.drainDebounceMs)
+            if (!immediate) waitForEdits(uid, key.second)
             val current = currentCoroutineContext()[Job]
             synchronized(waiting) {
                 if (waiting[key] !== current) return@launch
@@ -45,11 +45,38 @@ internal class SparkDrainCoordinator(
             runScheduledDrain(uid, key.second)
         }
         synchronized(waiting) {
+            // The first edit sets the deadline. A continuous stream cannot postpone it.
+            if (!immediate && key in waiting) {
+                job.cancel()
+                return
+            }
             waiting.put(key, job)?.cancel()
         }
         // WorkManager is a delayed process-death fallback for the durable outbox.
         state.workScheduler.schedule(uid)
         job.start()
+    }
+
+    private suspend fun waitForEdits(uid: String, sheetId: String?) {
+        val window = runCatching { uploadWindow(uid, sheetId) }.getOrElse {
+            if (it is CancellationException) throw it
+            state.drainDebounceMs
+        }
+        delay(window)
+    }
+
+    private suspend fun uploadWindow(uid: String, sheetId: String?): Long {
+        val standard = state.drainDebounceMs
+        if (sheetId == null || standard <= 0L) return standard
+        val targets = localStore.listActiveIntents(uid).asSequence()
+            .filter { it.sheetId == sheetId && it.operationId in state.unsentEdits }
+            .flatMap { it.toDomain().targets }
+            .toList()
+        return when {
+            targets.any { it.itemId.startsWith("istate_") || it.key == "state" } -> standard / 2
+            targets.any { it.key in RESOURCE_KEYS || it.itemId.startsWith("attr_") } -> standard
+            else -> standard * 2
+        }
     }
 
     private suspend fun runScheduledDrain(uid: String, sheetId: String?) {
@@ -151,7 +178,17 @@ internal class SparkDrainCoordinator(
         remainingQueue: ArrayDeque<SheetIntent>,
         blockedOps: MutableSet<String>,
     ): WaveLoopStep {
-        val drainWave = collectNextDrainWave(uid, remainingQueue, blockedOps)
+        val drainWave = localStore.withTransaction {
+            val selected = collectNextDrainWave(uid, remainingQueue, blockedOps)
+            // Claim the exact version we read before another save can fold into it.
+            selected.wave.forEach { intent ->
+                state.unsentEdits.remove(intent.operationId)
+                localStore.upsertIntent(
+                    intent.copy(status = SheetIntentStatus.SENDING, updatedAt = state.clock.nowMillis()).toRecord(),
+                )
+            }
+            selected
+        }
         if (drainWave.wave.isEmpty()) return WaveLoopStep(shouldContinue = false)
         val outcome = executeDrainWave(uid, generation, drainWave.wave, blockedOps)
         if (outcome.sessionInvalidated) return WaveLoopStep(sessionInvalidated = true)
@@ -269,12 +306,7 @@ internal class SparkDrainCoordinator(
         wave: List<SheetIntent>,
         blockedOps: MutableSet<String>,
     ): WaveExecutionOutcome {
-        wave.forEach { intent ->
-            localStore.upsertIntent(
-                intent.copy(status = SheetIntentStatus.SENDING, updatedAt = state.clock.nowMillis()).toRecord(),
-            )
-            state.recordLocalOperation(intent.operationId)
-        }
+        wave.forEach { state.recordLocalOperation(it.operationId) }
         val waveResults = coroutineScope {
             wave.map { intent ->
                 async { intent to runCatching { txExecutor.executeIntentTransaction(uid, intent) } }
@@ -395,6 +427,7 @@ internal class SparkDrainCoordinator(
     )
 
     companion object {
+        private val RESOURCE_KEYS = setOf("life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption", "money")
         private const val MAX_WAVE_SIZE = 6
         private val SEED_BLOCKED_STATUSES = setOf(
             SheetIntentStatus.CONFLICT,
