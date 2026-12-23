@@ -94,6 +94,14 @@ def check_pending():
     print("Pending edit preserved, SQLite integrity OK", flush=True)
 
 
+def rotate(value):
+    if int(shell("getprop", "ro.build.version.sdk")) <= 30:
+        shell("settings", "put", "system", "user_rotation", value)
+    else:
+        shell("wm", "user-rotation", "lock", value)
+    time.sleep(3)
+
+
 def main():
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert APP not in shell("pm", "list", "packages", APP)
@@ -114,16 +122,14 @@ def main():
     adb("install", "-r", "after.apk")
     launch("upgrade")
     shell("settings", "put", "system", "accelerometer_rotation", "0")
-    shell("wm", "user-rotation", "lock", "1")
-    time.sleep(3)
+    rotate("1")
     screen("rotation")
     shell("input", "keyevent", "KEYCODE_HOME")
     shell("svc", "wifi", "enable")
     shell("svc", "data", "enable")
     launch("resume")
     check_pending()
-    shell("wm", "user-rotation", "lock", "0")
-    time.sleep(3)
+    rotate("0")
     adb("install", "-r", "-d", "before.apk")
     launch("rollback")
     check_pending()
