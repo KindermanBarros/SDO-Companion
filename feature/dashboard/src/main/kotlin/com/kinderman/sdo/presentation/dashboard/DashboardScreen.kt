@@ -144,9 +144,9 @@ fun DashboardScreen(
     deliveries: List<CampaignDelivery>,
     onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
     onLogout: () -> Unit,
+    onManageCampaign: (Campaign) -> Unit,
     modifier: Modifier = Modifier,
     cloudSyncing: Boolean = false,
-    onManageCampaign: (Campaign) -> Unit,
     onOpenJournal: (Campaign) -> Unit = {},
 ) {
     val admin = session?.isAdmin == true

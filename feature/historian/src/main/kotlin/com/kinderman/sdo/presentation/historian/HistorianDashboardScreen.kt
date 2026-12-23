@@ -914,13 +914,14 @@ private fun HistorianDialogs(
             writable = canOperate(character),
         )
     }
-    editingLibrary?.takeIf { libraryWritable && it.campaignId == selectedCampaignId }?.let { entry ->
+    val canWriteEntry: (CampaignLibraryEntry) -> Boolean = { libraryWritable && it.campaignId == selectedCampaignId }
+    editingLibrary?.takeIf(canWriteEntry)?.let { entry ->
         LibraryEditorDialog(entry, onDismissEditingLibrary) {
             onSaveLibrary(it)
             onDismissEditingLibrary()
         }
     }
-    delivering?.takeIf { libraryWritable && it.campaignId == selectedCampaignId }?.let { entry ->
+    delivering?.takeIf(canWriteEntry)?.let { entry ->
         DeliveryDialog(entry, characters.filter { normalizeCampaignId(it.campaignId) == entry.campaignId }, onDismissDelivering) { selected, mappings ->
             onDeliverLibrary(entry, selected, mappings)
             onDismissDelivering()
