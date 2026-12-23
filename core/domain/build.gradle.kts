@@ -20,6 +20,7 @@ sourceSets.named("main") {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 }
