@@ -103,7 +103,12 @@ private data class SdoNavigationState(
     val selectedId: String?,
     val selectedCampaignId: String?,
     val backStack: List<String>,
-)
+) {
+    fun screenKey(uid: String): String = when (surface) {
+        AppSurface.HISTORIAN, AppSurface.JOURNAL -> "$uid:${surface.name}:${selectedCampaignId.orEmpty()}"
+        else -> "$uid:${surface.name}"
+    }
+}
 
 private data class SdoShellData(
     val session: UserSession,
@@ -751,8 +756,7 @@ private fun SdoAuthenticatedShell(
                     .weight(1f)
                     .consumeShellChromeInsets(showBottomBar),
             ) {
-                val scope = if (nav.surface == AppSurface.HISTORIAN) nav.selectedCampaignId.orEmpty() else ""
-                screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}:$scope") {
+                screenState.SaveableStateProvider(nav.screenKey(data.session.uid)) {
                     SdoSurfaceContent(
                         nav = nav,
                         data = data,
