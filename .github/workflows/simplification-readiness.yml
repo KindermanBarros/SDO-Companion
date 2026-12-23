@@ -1,0 +1,55 @@
+name: Local Android release rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: ['refactor/product-simplification']
+    paths: ['.github/workflows/simplification-readiness.yml', 'tools/rehearse_local_upgrade.py']
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: f60cc65e7ac34827b22863227e2549b09d42ac6f
+          path: baseline
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build disposable local variants with one debug key
+        run: |
+          mv baseline "$RUNNER_TEMP/phase1"
+          (cd "$RUNNER_TEMP/phase1" && ./gradlew :app:assembleDevDebug -PreleaseCode=1 --build-cache)
+          cp "$RUNNER_TEMP"/phase1/app/build/outputs/apk/dev/debug/*.apk before.apk
+          ./gradlew :app:assembleDevDebug -PreleaseCode=2 --build-cache
+          cp app/build/outputs/apk/dev/debug/*.apk after.apk
+          ./gradlew --stop
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 tools/rehearse_local_upgrade.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: local-evidence-api-${{ matrix.api }}
+          path: evidence/
+          if-no-files-found: ignore
