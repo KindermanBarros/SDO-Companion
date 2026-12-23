@@ -41,7 +41,6 @@ data class SessionCommand(
     val payCost: Boolean = false,
     val selectedEffects: Set<Int> = emptySet(),
     val rollTotals: Map<Int, Int> = emptyMap(),
-
 )
 
 @Serializable

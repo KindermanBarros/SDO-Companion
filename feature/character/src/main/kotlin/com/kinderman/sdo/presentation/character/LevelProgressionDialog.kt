@@ -41,7 +41,7 @@ internal fun LevelProgressionDialog(
     var confirmedReduction by remember { mutableStateOf(false) }
     var choices by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var progressionError by remember { mutableStateOf<String?>(null) }
-    val levels = if (target > character.level) ((character.level + 1)..target).toList() else emptyList()
+    val levels = ((character.level + 1)..target).toList()
     val options = remember(character, catalog) { buildProgressionOptions(character, catalog) }
     val complete = requiredProgressionKeys(levels).all { !choices[it].isNullOrBlank() }
     val confirmEnabled = when {

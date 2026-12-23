@@ -972,11 +972,7 @@ private fun AbilityUseDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Selecione apenas o que deseja aplicar. Sem seleção, o uso fica registrado sem alterar a ficha.")
                 if (!ability.available) Text("Marcada como indisponível.", color = MaterialTheme.colorScheme.error)
-                if (ability.cost.amount > 0 && ability.cost !is AbilityCost.AshCost) {
-                    SdoFilterChip(label = "Descontar ${abilityCostLabel(ability.cost)}", selected = pay, onClick = { pay = !pay })
-                } else {
-                    Text(abilityCostLabel(ability.cost))
-                }
+                SessionCostChoice(ability.cost, pay) { pay = !pay }
                 operations.forEachIndexed { index, operation ->
                     AbilityEffectChoice(operation, index in selected, totals[index].orEmpty(), {
                         selected = if (index in selected) selected - index else selected + index
@@ -1002,6 +998,15 @@ private fun AbilityUseDialog(
         },
         dismissButton = { SdoTextButton(dismiss) { Text("CANCELAR") } },
     )
+}
+
+@Composable
+private fun SessionCostChoice(cost: AbilityCost, pay: Boolean, toggle: () -> Unit) {
+    when {
+        cost is AbilityCost.AshCost -> Text("${abilityCostLabel(cost)} · ajuste as doses pelo inventário")
+        cost.amount > 0 -> SdoFilterChip(label = "Descontar ${abilityCostLabel(cost)}", selected = pay, onClick = toggle)
+        else -> Text(abilityCostLabel(cost))
+    }
 }
 
 @Composable

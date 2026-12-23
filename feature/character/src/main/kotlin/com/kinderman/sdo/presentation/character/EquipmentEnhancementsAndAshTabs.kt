@@ -370,7 +370,7 @@ private fun AshVariantDetailContent(
     onBack: () -> Unit,
     onAdd: (CatalogEntry, Int) -> Unit,
 ) {
-    val allowed = selected != null && (remainingHeritage == null || (previewCost != null && previewCost <= remainingHeritage))
+    val exceedsBudget = remainingHeritage != null && previewCost != null && previewCost > remainingHeritage
     Column(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -417,7 +417,7 @@ private fun AshVariantDetailContent(
             secondaryLabel = "Voltar à lista",
             onSecondary = onBack,
             primaryLabel = when {
-                !allowed -> "Adicionar acima do orçamento"
+                exceedsBudget -> "Adicionar acima do orçamento"
                 remainingHeritage != null && previewCost != null -> "Adicionar • $previewCost PH"
                 else -> "Adicionar cinzas"
             },
