@@ -154,7 +154,7 @@ private fun DivineEssenceMasterActions(
             onClick = onManageAscension,
             modifier = Modifier.testTag("divine_essence_edit_ascension"),
         ) {
-            Text("Gerenciar Ascensão (Mestre)")
+            Text("Gerenciar Ascensão")
         }
         if (canRollback) {
             SdoOutlinedButton(
@@ -570,9 +570,9 @@ internal fun CharacterDivineActsLinksTab(
             ) {
                 Text(
                     if (showAdvancedGmControls) {
-                        "Ocultar Controles Avançados (Mestre)"
+                        "Ocultar Controles Avançados"
                     } else {
-                        "Controles de Pilares e Destino (Mestre)"
+                        "Controles de Pilares e Destino"
                     },
                 )
             }

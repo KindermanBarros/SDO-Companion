@@ -341,7 +341,7 @@ internal class SparkSheetMutationCoordinator(
     suspend fun transferOwnership(session: UserSession, character: Character, owner: UserProfile) {
         val accountId = session.uid
         hooks.ensureAccountProjected(accountId)
-        check(CharacterAccessPolicy.canTransferOwnership(session, state.isCampaignResponsible(session, character))) {
+        check(CharacterAccessPolicy.canManageSharing(session, state.isCampaignResponsible(session, character))) {
             "Somente a responsÃ¡vel principal pode transferir uma ficha."
         }
         check(owner.uid.isNotBlank()) { "O novo owner Ã© invÃ¡lido." }

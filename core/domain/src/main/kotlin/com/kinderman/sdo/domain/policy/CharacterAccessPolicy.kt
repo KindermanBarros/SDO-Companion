@@ -5,7 +5,7 @@ import com.kinderman.sdo.domain.model.CharacterLock
 import com.kinderman.sdo.domain.model.UserSession
 
 object CharacterAccessPolicy {
-    fun canRead(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
+    fun canView(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
         session.isAdmin || isCampaignHistorian || character.ownerId == session.uid
 
     fun canEdit(session: UserSession, character: Character, isCampaignHistorian: Boolean = false): Boolean =
@@ -27,7 +27,7 @@ object CharacterAccessPolicy {
     fun canChangeHistorianLock(session: UserSession, isCampaignHistorian: Boolean = false): Boolean =
         session.isAdmin || isCampaignHistorian
 
-    fun canTransferOwnership(session: UserSession, isCampaignResponsible: Boolean = false): Boolean =
+    fun canManageSharing(session: UserSession, isCampaignResponsible: Boolean = false): Boolean =
         session.isAdmin || isCampaignResponsible
 
     /** Only verified Administrators or the owning GM of the relevant campaign may modify a character's divine ascension. */

@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 6 (InDevReview)
+
+- Shared destinations for sheets, campaigns, compendium and settings. Session stays in the sheet. Management and templates use the campaign opened by an authorized account.
+- Filter shell sheets by view permission. Share the management capability with the transfer guard. Preserve Firestore rules, lock, deletion and restricted-content checks.
+- Reviewed the scoped diff and hook. Branch CI covers compilation and static analysis. No automated tests per owner. [Manual acceptance](product/requirements/campaigns.md#phase-6-manual-checks) pending. Next is phase 7 sync ownership.
+
 ## 2026-12-23 01:12 America/La_Paz — Simplification phase 5 (InDevReview)
 
 - Resource and protection totals now consume their breakdowns. Include progression and basic knowledge modifiers. Preserve above-limit balances during spending and damage. Keep the stored maximum because positive Firestore deltas check it.

@@ -6,8 +6,8 @@
 
 - **Campaigns & Membership**: `campaigns/{id}`, `members/{uid}` (`ACTIVE|LEFT|REMOVED`), and `invites/{inviteId}` (`PENDING|CONSUMED|REVOKED`) with atomic invite consumption and GM character linking.
 - **Shared Campaign Journal (`CAMPAIGN-PLAN-001`, `Done`)**: shared campaign entries (`campaignJournal`) with member creation, author edit/delete, and GM moderation.
-- **Session Mode (`CAMPAIGN-PLAN-002`, `BACKLOG-010`, `BACKLOG-017`, `Done`)**: compact player dashboard with resource controls, favorite/available ability filters, confirmed dose/ammo/charge/Ash consumption, condition toggles, and equipment state switches.
-- **Historian / GM Mode (`CAMPAIGN-PLAN-003`, `BACKLOG-018`, `Done`)**: party telemetry strip, alert filters, compact `OperationalCharacterCard`s, inline quick-action triggers, and `QuickActionsDialog`.
+- **Session Mode (`CAMPAIGN-PLAN-002`, `BACKLOG-010`, `BACKLOG-017`, `Done`)**: compact sheet dashboard with resource controls, favorite/available ability filters, confirmed dose/ammo/charge/Ash consumption, condition toggles, and equipment state switches.
+- **Campaign management (`CAMPAIGN-PLAN-003`, `BACKLOG-018`, `Done`)**: party telemetry strip, alert filters, compact `OperationalCharacterCard`s, inline quick-action triggers, and `QuickActionsDialog`.
 
 ## Planned changes
 
@@ -46,3 +46,17 @@ Read with [classification A–F](simplification-product.md#classify-each-behavio
 | [SyncedCampaignRepository L214](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/data/src/main/kotlin/com/kinderman/sdo/data/repository/SyncedCampaignRepository.kt#L214) · invite, join, link, unlink, leave, archive, delete | C manage inside the campaign. B reconcile authorized membership and linked sheets, preserve characters when detaching. F retain invite validity, active campaign, permission and ownership checks. |
 | [SparkSheetMutationCoordinator L88](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/data/src/main/kotlin/com/kinderman/sdo/data/sync/SparkSheetMutationCoordinator.kt#L88) and [CharacterAccessPolicy L8](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/domain/src/main/kotlin/com/kinderman/sdo/domain/policy/CharacterAccessPolicy.kt#L8) | F protect assignment to active members, locks, transfer and deletion. Historian access alone cannot delete a sheet. Phase 6 exposes capabilities without granting unrestricted access. |
 | [CampaignJournalEntry L65](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/domain/src/main/kotlin/com/kinderman/sdo/domain/model/CampaignJournalEntry.kt#L65) → [FirestoreCampaignJournalRepository L228](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/data/src/main/kotlin/com/kinderman/sdo/data/repository/FirestoreCampaignJournalRepository.kt#L228) | C create, edit or delete entries. F keep draft bounds, membership, author/moderator checks and transactional revisions. Preserve authorship across membership changes. |
+
+## Phase 6 manual checks
+
+Use an isolated project and disposable accounts. Check both navigation bar and rail. All accounts see Fichas, Campanhas, Compêndio and Configurações. Open session from a sheet. Open the journal and management from a campaign. Verify Back, rotation and restored state across two campaigns.
+
+| Account or change | Expected result |
+| --- | --- |
+| Sheet owner | Open own sheet, edit and use session actions within lock and offline limits. No management through membership alone. |
+| Campaign lock or archive | Verify read-only indicators and denied edits in both views. Confirm archived management actions remain restricted. |
+| Campaign owner | Manage the selected campaign and view its active sheets. No deletion of another account's sheet through campaign authority alone. |
+| Unrelated account or revoked access | Reopen the saved route. Verify no management, private sheet, restricted response or cached lore is exposed. Check direct denied reads and writes separately. |
+| Administrator | Same destinations. Verify authorized sharing, deletion and restricted content. Switch accounts and recheck visibility. |
+
+Firestore remains authoritative. Compare canView with canReadCharacterData and canManageSharing with isCampaignResponsible. Ownership transfer still requires a valid target. Privileged locks, ascension and restricted lore have separate checks.

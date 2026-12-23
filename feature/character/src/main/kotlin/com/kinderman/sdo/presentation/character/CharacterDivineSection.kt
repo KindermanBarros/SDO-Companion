@@ -326,7 +326,7 @@ private fun DivineAscensionControls(
                 onClick = onOpenRollback,
                 modifier = Modifier.fillMaxWidth().testTag("character_divine_rollback"),
             ) {
-                Text("Reverter Ascensão (Mestre)", color = MaterialTheme.colorScheme.error)
+                Text("Reverter Ascensão", color = MaterialTheme.colorScheme.error)
             }
         }
     }

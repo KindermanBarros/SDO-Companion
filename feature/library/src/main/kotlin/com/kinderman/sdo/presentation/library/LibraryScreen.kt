@@ -454,7 +454,7 @@ private fun LazyListScope.compendiumItems(
     }
 
     if (filteredSessionAdditions.isNotEmpty()) {
-        item(key = "session-header") { SectionHeader("02", "Adições em sessão pelo Mestre") }
+        item(key = "session-header") { SectionHeader("02", "Adições em sessão") }
         items(filteredSessionAdditions, key = { "session:${it.id}" }) { op ->
             SessionAdditionCard(
                 op = op,

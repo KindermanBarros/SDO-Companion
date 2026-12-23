@@ -18,9 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -97,12 +96,12 @@ import com.kinderman.sdo.ui.SdoNavigationItem
 import com.kinderman.sdo.ui.SdoNavigationRail
 import com.kinderman.sdo.ui.SdoPreferences
 
-private enum class AppSurface { DASHBOARD, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, SETTINGS }
+private enum class AppSurface { DASHBOARD, CAMPAIGNS, SHEET, SESSION, HISTORIAN, JOURNAL, LIBRARY, SETTINGS }
 
 private data class SdoNavigationState(
     val surface: AppSurface,
     val selectedId: String?,
-    val selectedJournalCampaignId: String?,
+    val selectedCampaignId: String?,
     val backStack: List<String>,
 )
 
@@ -226,7 +225,7 @@ fun SdoApp(
     val snackbar = remember { SnackbarHostState() }
     var demo by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedJournalCampaignId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCampaignId by rememberSaveable { mutableStateOf<String?>(null) }
     var surface by rememberSaveable { mutableStateOf(AppSurface.DASHBOARD) }
     var reviewingDeniedDraft by rememberSaveable { mutableStateOf(false) }
     var backStack by rememberSaveable(stateSaver = listSaver(save = { it }, restore = { it })) {
@@ -255,7 +254,7 @@ fun SdoApp(
     SdoAppLifecycleEffects(
         surface = surface,
         selectedId = selectedId,
-        selectedJournalCampaignId = selectedJournalCampaignId,
+        selectedCampaignId = selectedCampaignId,
         authenticatedSession = authenticatedSession,
         appSession = appSession,
         demo = demo,
@@ -286,14 +285,14 @@ fun SdoApp(
 
     val navigate: (AppSurface, String?, String?) -> Unit = { target, characterId, campaignId ->
         computeNextNavigation(
-            current = SdoNavigationState(surface, selectedId, selectedJournalCampaignId, backStack),
+            current = SdoNavigationState(surface, selectedId, selectedCampaignId, backStack),
             target = target,
             characterId = characterId,
             campaignId = campaignId,
         )?.let { next ->
             backStack = next.backStack
             selectedId = next.selectedId
-            selectedJournalCampaignId = next.selectedJournalCampaignId
+            selectedCampaignId = next.selectedCampaignId
             surface = next.surface
         }
     }
@@ -302,7 +301,7 @@ fun SdoApp(
         backStack = next.backStack
         surface = next.surface
         selectedId = next.selectedId
-        selectedJournalCampaignId = next.selectedJournalCampaignId
+        selectedCampaignId = next.selectedCampaignId
     }
 
     SdoRootGate(
@@ -316,10 +315,14 @@ fun SdoApp(
         onDevEmailLogin = authViewModel::loginWithEmailPassword,
         modifier = modifier,
     ) { session, rootModifier ->
+        val visibleCharacters = remember(session, campaigns, characters) {
+            val managedIds = campaigns.filter { !it.isArchived && it.ownerId == session.uid }.mapTo(hashSetOf(), Campaign::id)
+            characters.filter { CharacterAccessPolicy.canView(session, it, normalizeCampaignId(it.campaignId) in managedIds) }
+        }
         val shellData = SdoShellData(
             session = session,
             preferences = preferences,
-            characters = characters,
+            characters = visibleCharacters,
             campaigns = campaigns,
             memberships = memberships,
             campaignInvites = campaignInvites,
@@ -350,7 +353,7 @@ fun SdoApp(
             onReviewDeniedDraft = { reviewingDeniedDraft = true },
             onLogout = {
                 selectedId = null
-                selectedJournalCampaignId = null
+                selectedCampaignId = null
                 surface = AppSurface.DASHBOARD
                 backStack = emptyList()
                 demo = false
@@ -366,7 +369,7 @@ fun SdoApp(
             },
         )
         SdoAuthenticatedShell(
-            nav = SdoNavigationState(surface, selectedId, selectedJournalCampaignId, backStack),
+            nav = SdoNavigationState(surface, selectedId, selectedCampaignId, backStack),
             data = shellData,
             callbacks = callbacks,
             appContext = activity.applicationContext,
@@ -439,14 +442,14 @@ private fun computeNextNavigation(
     characterId: String?,
     campaignId: String?,
 ): SdoNavigationState? {
-    if (target == current.surface && characterId == current.selectedId && campaignId == current.selectedJournalCampaignId) {
+    if (target == current.surface && characterId == current.selectedId && campaignId == current.selectedCampaignId) {
         return null
     }
-    val entry = "${current.surface.name}|${current.selectedId.orEmpty()}|${current.selectedJournalCampaignId.orEmpty()}"
+    val entry = "${current.surface.name}|${current.selectedId.orEmpty()}|${current.selectedCampaignId.orEmpty()}"
     return SdoNavigationState(
         surface = target,
         selectedId = characterId,
-        selectedJournalCampaignId = campaignId,
+        selectedCampaignId = campaignId,
         backStack = current.backStack + entry,
     )
 }
@@ -456,7 +459,7 @@ private fun popNavigationBackStack(backStack: List<String>): SdoNavigationState 
     return SdoNavigationState(
         surface = parts.getOrNull(0)?.takeIf(String::isNotBlank)?.let(AppSurface::valueOf) ?: AppSurface.DASHBOARD,
         selectedId = parts.getOrNull(1)?.takeIf(String::isNotBlank),
-        selectedJournalCampaignId = parts.getOrNull(2)?.takeIf(String::isNotBlank),
+        selectedCampaignId = parts.getOrNull(2)?.takeIf(String::isNotBlank),
         backStack = backStack.dropLast(1),
     )
 }
@@ -646,7 +649,7 @@ private fun SdoShellData.syncIndicator(sheetId: String? = null): SyncIndicator {
 private fun SdoAppLifecycleEffects(
     surface: AppSurface,
     selectedId: String?,
-    selectedJournalCampaignId: String?,
+    selectedCampaignId: String?,
     authenticatedSession: UserSession?,
     appSession: UserSession?,
     demo: Boolean,
@@ -675,13 +678,13 @@ private fun SdoAppLifecycleEffects(
     val latestDismissMessage by rememberUpdatedState(onDismissMessage)
     val latestChangingConfigs by rememberUpdatedState(isChangingConfigurations)
 
-    LaunchedEffect(surface, selectedJournalCampaignId, appSession?.uid, campaigns, memberships) {
+    LaunchedEffect(surface, selectedCampaignId, appSession?.uid, campaigns, memberships) {
         if (appSession == null) {
             latestClearJournal()
             return@LaunchedEffect
         }
         if (surface == AppSurface.JOURNAL) {
-            val selectedCampaign = campaigns.firstOrNull { it.id == selectedJournalCampaignId }
+            val selectedCampaign = campaigns.firstOrNull { it.id == selectedCampaignId }
             val isActiveMember = selectedCampaign != null &&
                 memberships.any { it.campaignId == selectedCampaign.id && it.isActive }
             latestBindJournal(appSession, selectedCampaign, isActiveMember)
@@ -727,8 +730,7 @@ private fun SdoAuthenticatedShell(
     modifier: Modifier = Modifier,
 ) {
     val wide = LocalSdoUseNavigationRail.current
-    val canOpenHistorian = data.session.isAdmin || data.campaigns.any { it.ownerId == data.session.uid }
-    val navItems = buildSdoNavigationItems(nav.surface, canOpenHistorian) { target, charId ->
+    val navItems = buildSdoNavigationItems(nav.surface) { target, charId ->
         callbacks.onNavigate(target, charId, null)
     }
 
@@ -749,7 +751,8 @@ private fun SdoAuthenticatedShell(
                     .weight(1f)
                     .consumeShellChromeInsets(showBottomBar),
             ) {
-                screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}") {
+                val scope = if (nav.surface == AppSurface.HISTORIAN) nav.selectedCampaignId.orEmpty() else ""
+                screenState.SaveableStateProvider("${data.session.uid}:${nav.surface.name}:$scope") {
                     SdoSurfaceContent(
                         nav = nav,
                         data = data,
@@ -817,16 +820,14 @@ private fun resolveActiveSheetAccessBadge(
 
 private fun buildSdoNavigationItems(
     surface: AppSurface,
-    canOpenHistorian: Boolean,
     onNavigate: (AppSurface, String?) -> Unit,
 ): List<SdoNavigationItem> = buildList {
-    add(SdoNavigationItem("Fichas", surface == AppSurface.DASHBOARD, Icons.Default.Home) { onNavigate(AppSurface.DASHBOARD, null) })
-    add(SdoNavigationItem("Sessão", surface == AppSurface.SESSION, Icons.Default.PlayCircle) { onNavigate(AppSurface.SESSION, null) })
-    if (canOpenHistorian) {
-        add(SdoNavigationItem("Mestre", surface == AppSurface.HISTORIAN, Icons.Default.Visibility) { onNavigate(AppSurface.HISTORIAN, null) })
-    }
-    add(SdoNavigationItem("Ajustes", surface == AppSurface.SETTINGS, Icons.Default.Settings) { onNavigate(AppSurface.SETTINGS, null) })
-    add(SdoNavigationItem("Biblioteca", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { onNavigate(AppSurface.LIBRARY, null) })
+    val sheets = surface in setOf(AppSurface.DASHBOARD, AppSurface.SHEET, AppSurface.SESSION)
+    val campaigns = surface in setOf(AppSurface.CAMPAIGNS, AppSurface.HISTORIAN, AppSurface.JOURNAL)
+    add(SdoNavigationItem("Fichas", sheets, Icons.Default.Home) { onNavigate(AppSurface.DASHBOARD, null) })
+    add(SdoNavigationItem("Campanhas", campaigns, Icons.Default.Groups) { onNavigate(AppSurface.CAMPAIGNS, null) })
+    add(SdoNavigationItem("Compêndio", surface == AppSurface.LIBRARY, Icons.AutoMirrored.Filled.MenuBook) { onNavigate(AppSurface.LIBRARY, null) })
+    add(SdoNavigationItem("Configurações", surface == AppSurface.SETTINGS, Icons.Default.Settings) { onNavigate(AppSurface.SETTINGS, null) })
 }
 
 @Composable
@@ -838,10 +839,11 @@ private fun SdoSurfaceContent(
     snackbar: SnackbarHostState,
 ) {
     when (nav.surface) {
-        AppSurface.DASHBOARD -> SdoDashboardSurface(data, callbacks, snackbar)
+        AppSurface.DASHBOARD, AppSurface.CAMPAIGNS ->
+            SdoDashboardSurface(data, callbacks, snackbar, campaignsOnly = nav.surface == AppSurface.CAMPAIGNS)
         AppSurface.SHEET -> SdoSheetSurface(nav, data, callbacks, appContext, snackbar)
         AppSurface.SESSION -> SdoSessionSurface(nav, data, callbacks)
-        AppSurface.HISTORIAN -> SdoHistorianSurface(data, callbacks)
+        AppSurface.HISTORIAN -> SdoHistorianSurface(data, callbacks, nav.selectedCampaignId, snackbar)
         AppSurface.JOURNAL -> SdoJournalSurface(data, callbacks)
         AppSurface.LIBRARY -> LibraryScreen(
             campaigns = data.campaigns,
@@ -867,6 +869,7 @@ private fun SdoDashboardSurface(
     data: SdoShellData,
     callbacks: SdoShellCallbacks,
     snackbar: SnackbarHostState,
+    campaignsOnly: Boolean,
 ) {
     val visibleDeliveries = if (data.preferences.notifications) {
         data.deliveries.filter { it.recipientId == data.session.uid }
@@ -874,6 +877,8 @@ private fun SdoDashboardSurface(
         emptyList()
     }
     DashboardScreen(
+        campaignsOnly = campaignsOnly,
+        onManageCampaign = { campaign -> callbacks.onNavigate(AppSurface.HISTORIAN, null, campaign.id) },
         characters = data.characters,
         campaigns = data.campaigns,
         memberships = data.memberships,
@@ -1019,11 +1024,19 @@ private fun SdoSessionSurface(
 private fun SdoHistorianSurface(
     data: SdoShellData,
     callbacks: SdoShellCallbacks,
+    campaignId: String?,
+    snackbar: SnackbarHostState,
 ) {
+    val campaign = data.campaigns.firstOrNull {
+        it.id == campaignId && !it.isDeleted && CharacterAccessPolicy.canManageSharing(data.session, it.ownerId == data.session.uid)
+    }
+    if (campaign == null) {
+        SdoDashboardSurface(data, callbacks, snackbar, campaignsOnly = true)
+        return
+    }
     HistorianDashboardScreen(
         session = data.session,
-        campaigns = data.campaigns,
-        memberships = data.memberships,
+        selectedCampaign = campaign,
         characters = data.characters,
         catalog = data.catalog,
         audit = data.audit,

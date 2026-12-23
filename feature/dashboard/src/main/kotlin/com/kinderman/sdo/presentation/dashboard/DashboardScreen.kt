@@ -81,7 +81,6 @@ import com.kinderman.sdo.domain.model.CampaignInvite
 import com.kinderman.sdo.domain.model.CampaignDelivery
 import com.kinderman.sdo.domain.model.CampaignDeliveryState
 import com.kinderman.sdo.domain.model.CampaignMember
-import com.kinderman.sdo.domain.model.CampaignRole
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterLock
 import com.kinderman.sdo.domain.model.UserProfile
@@ -92,7 +91,6 @@ import com.kinderman.sdo.presentation.character.CharacterActionButton
 import com.kinderman.sdo.presentation.character.CharacterActionStyle
 import com.kinderman.sdo.ui.Acid
 import com.kinderman.sdo.ui.AcidCyan
-import com.kinderman.sdo.ui.AdaptiveActionLabel
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.ui.Barcode
 import com.kinderman.sdo.ui.CyberLoadingIndicator
@@ -111,12 +109,12 @@ import com.kinderman.sdo.ui.TechCutDark
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 import com.kinderman.sdo.ui.Void
-import com.kinderman.sdo.ui.SdoResponsiveGrid
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoShapeTokens
 
 @Composable
 fun DashboardScreen(
+    campaignsOnly: Boolean,
     characters: List<Character>,
     campaigns: List<Campaign>,
     memberships: List<CampaignMember>,
@@ -148,12 +146,15 @@ fun DashboardScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     cloudSyncing: Boolean = false,
+    onManageCampaign: (Campaign) -> Unit,
     onOpenJournal: (Campaign) -> Unit = {},
 ) {
     val admin = session?.isAdmin == true
     val uid = session?.uid.orEmpty()
     val ownersById = remember(owners) { owners.associateBy(UserProfile::uid) }
-    val rolesByCampaign = remember(memberships) { memberships.associateBy({ it.campaignId }, { it.role }) }
+    val memberIds = remember(memberships, uid) {
+        memberships.filter { it.isActive && it.userId == uid }.mapTo(hashSetOf(), CampaignMember::campaignId)
+    }
     var ownerTarget by remember { mutableStateOf<Character?>(null) }
     var createCampaign by remember { mutableStateOf(false) }
     var joinCampaign by remember { mutableStateOf(false) }
@@ -163,7 +164,7 @@ fun DashboardScreen(
     var campaignFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var statusFilter by rememberSaveable { mutableStateOf(AdminCharacterStatus.ALL) }
     var showingAdminFilters by rememberSaveable { mutableStateOf(false) }
-    var section by rememberSaveable { mutableStateOf(DashboardSection.CHARACTERS) }
+    val section = if (campaignsOnly) DashboardSection.CAMPAIGNS else DashboardSection.CHARACTERS
     var assigningCampaign by remember { mutableStateOf<Campaign?>(null) }
     var linkingCampaign by remember { mutableStateOf<Campaign?>(null) }
     var deletingCampaign by remember { mutableStateOf<Campaign?>(null) }
@@ -201,7 +202,7 @@ fun DashboardScreen(
             activeCampaigns = dashboardData.activeCampaigns,
             archivedCampaigns = dashboardData.archivedCampaigns,
             activeCampaignCount = dashboardData.activeCampaignCount,
-            rolesByCampaign = rolesByCampaign,
+            memberIds = memberIds,
             campaignInvites = campaignInvites,
             campaignMembers = campaignMembers,
             ownersById = ownersById,
@@ -214,7 +215,6 @@ fun DashboardScreen(
             statusFilter = statusFilter,
             filtersActive = dashboardData.filtersActive,
             snackbarHost = snackbarHost,
-            onSelectSection = { section = it },
             onAdd = onAdd,
             onOpenSettings = onOpenSettings,
             onLogout = onLogout,
@@ -235,6 +235,7 @@ fun DashboardScreen(
             onArchiveCampaign = onArchiveCampaign,
             onDeleteCampaign = { deletingCampaign = it },
             onLeaveCampaign = onLeaveCampaign,
+            onManageCampaign = onManageCampaign,
             onOpenJournal = onOpenJournal,
         )
 
@@ -349,7 +350,7 @@ private fun DashboardScaffoldContent(
     activeCampaigns: List<Campaign>,
     archivedCampaigns: List<Campaign>,
     activeCampaignCount: Int,
-    rolesByCampaign: Map<String, CampaignRole>,
+    memberIds: Set<String>,
     campaignInvites: List<CampaignInvite>,
     campaignMembers: List<CampaignMember>,
     ownersById: Map<String, UserProfile>,
@@ -362,7 +363,6 @@ private fun DashboardScaffoldContent(
     statusFilter: AdminCharacterStatus,
     filtersActive: Boolean,
     snackbarHost: @Composable () -> Unit,
-    onSelectSection: (DashboardSection) -> Unit,
     onAdd: () -> Unit,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
@@ -380,6 +380,7 @@ private fun DashboardScaffoldContent(
     onArchiveCampaign: (Campaign, Boolean) -> Unit,
     onDeleteCampaign: (Campaign) -> Unit,
     onLeaveCampaign: (Campaign) -> Unit,
+    onManageCampaign: (Campaign) -> Unit,
     onOpenJournal: (Campaign) -> Unit,
 ) {
     Scaffold(
@@ -411,7 +412,6 @@ private fun DashboardScaffoldContent(
                     filteredCharacterCount = filteredCharacters.size,
                     activeCampaignCount = activeCampaignCount,
                     deliveries = deliveries,
-                    onSelectSection = onSelectSection,
                     onOpenSettings = onOpenSettings,
                     onLogout = onLogout,
                     onRespondDelivery = onRespondDelivery,
@@ -452,7 +452,7 @@ private fun DashboardScaffoldContent(
                     archivedCampaigns = archivedCampaigns,
                     uid = uid,
                     admin = admin,
-                    rolesByCampaign = rolesByCampaign,
+                    memberIds = memberIds,
                     campaignInvites = campaignInvites,
                     characters = characters,
                     campaignMembers = campaignMembers,
@@ -467,6 +467,7 @@ private fun DashboardScaffoldContent(
                     onArchiveCampaign = onArchiveCampaign,
                     onDeleteCampaign = onDeleteCampaign,
                     onLeaveCampaign = onLeaveCampaign,
+                    onManageCampaign = onManageCampaign,
                     onOpenJournal = onOpenJournal,
                 )
             }
@@ -587,7 +588,6 @@ private fun DashboardHeaderSection(
     filteredCharacterCount: Int,
     activeCampaignCount: Int,
     deliveries: List<CampaignDelivery>,
-    onSelectSection: (DashboardSection) -> Unit,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
     onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
@@ -601,13 +601,12 @@ private fun DashboardHeaderSection(
         "$activeCampaignCount CAMPANHAS ATIVAS // $standaloneCount FICHAS SEM CAMPANHA"
     }
     Column(verticalArrangement = Arrangement.spacedBy(if (compactCards) 8.dp else 12.dp)) {
-        DashboardTopAccessBar(admin = admin, onOpenSettings = onOpenSettings, onLogout = onLogout)
+        DashboardTopAccessBar(onOpenSettings = onOpenSettings, onLogout = onLogout)
         SdoScreenMasthead(
             eyebrow = "SDO // FIELD ARCHIVE",
-            title = if (admin) "PAINEL ADMINISTRATIVO" else "MINHAS FICHAS",
+            title = if (section == DashboardSection.CAMPAIGNS) "CAMPANHAS" else "FICHAS",
             metadata = metadata,
         )
-        DashboardSectionSwitcher(section = section, onSelectSection = onSelectSection)
         val pendingDeliveries = deliveries.filter { it.state == CampaignDeliveryState.PENDING }
         if (pendingDeliveries.isNotEmpty()) {
             PendingDeliveriesPanel(deliveries = pendingDeliveries, onRespondDelivery = onRespondDelivery)
@@ -627,12 +626,11 @@ private fun DashboardHeaderSection(
 
 @Composable
 private fun DashboardTopAccessBar(
-    admin: Boolean,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TelemetryTag(if (admin) "ADMIN_ACCESS" else "ACCOUNT_ACCESS")
+        TelemetryTag("CONTA")
         Row {
             SdoIconButton(onClick = onOpenSettings, modifier = Modifier.testTag("dashboard_quick_settings")) {
                 Icon(
@@ -642,27 +640,6 @@ private fun DashboardTopAccessBar(
                 )
             }
             SdoIconButton(onLogout) { Icon(Icons.AutoMirrored.Filled.Logout, "Sair", tint = MaterialTheme.colorScheme.error) }
-        }
-    }
-}
-
-@Composable
-private fun DashboardSectionSwitcher(
-    section: DashboardSection,
-    onSelectSection: (DashboardSection) -> Unit,
-) {
-    SdoResponsiveGrid(DashboardSection.entries.toList(), minItemWidth = 148.dp, maxColumns = 2) { target, itemModifier ->
-        val selected = section == target
-        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        SdoOutlinedButton(
-            onClick = { onSelectSection(target) },
-            modifier = itemModifier.testTag("dashboard_tab_${target.name.lowercase()}"),
-            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            border = BorderStroke(1.dp, borderColor),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            AdaptiveActionLabel(target.label, color = labelColor)
         }
     }
 }
@@ -732,7 +709,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItem
     archivedCampaigns: List<Campaign>,
     uid: String,
     admin: Boolean,
-    rolesByCampaign: Map<String, CampaignRole>,
+    memberIds: Set<String>,
     campaignInvites: List<CampaignInvite>,
     characters: List<Character>,
     campaignMembers: List<CampaignMember>,
@@ -747,6 +724,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItem
     onArchiveCampaign: (Campaign, Boolean) -> Unit,
     onDeleteCampaign: (Campaign) -> Unit,
     onLeaveCampaign: (Campaign) -> Unit,
+    onManageCampaign: (Campaign) -> Unit,
     onOpenJournal: (Campaign) -> Unit,
 ) {
     item("campaign-search") {
@@ -766,7 +744,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItem
     val context = DashboardCampaignPanelContext(
         uid = uid,
         admin = admin,
-        rolesByCampaign = rolesByCampaign,
+        memberIds = memberIds,
         campaignInvites = campaignInvites,
         characters = characters,
         campaignMembers = campaignMembers,
@@ -780,6 +758,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItem
         onArchiveCampaign = onArchiveCampaign,
         onDeleteCampaign = onDeleteCampaign,
         onLeaveCampaign = onLeaveCampaign,
+        onManageCampaign = onManageCampaign,
         onOpenJournal = onOpenJournal,
     )
     activeCampaigns.forEachIndexed { campaignIndex, campaign ->
@@ -798,7 +777,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardCampaignItem
 private data class DashboardCampaignPanelContext(
     val uid: String,
     val admin: Boolean,
-    val rolesByCampaign: Map<String, CampaignRole>,
+    val memberIds: Set<String>,
     val campaignInvites: List<CampaignInvite>,
     val characters: List<Character>,
     val campaignMembers: List<CampaignMember>,
@@ -812,6 +791,7 @@ private data class DashboardCampaignPanelContext(
     val onArchiveCampaign: (Campaign, Boolean) -> Unit,
     val onDeleteCampaign: (Campaign) -> Unit,
     val onLeaveCampaign: (Campaign) -> Unit,
+    val onManageCampaign: (Campaign) -> Unit,
     val onOpenJournal: (Campaign) -> Unit,
 )
 
@@ -822,14 +802,13 @@ private fun DashboardCampaignPanelItem(
     index: String,
     context: DashboardCampaignPanelContext,
 ) {
-    val canAdd = !archived && (context.admin || campaign.ownerId == context.uid || context.rolesByCampaign[campaign.id] != null)
+    val canAdd = !archived && (context.admin || campaign.ownerId == context.uid || campaign.id in context.memberIds)
     val canLink = !archived && context.linkableCharacters.any { normalizeCampaignId(it.campaignId) != campaign.id }
     CampaignPanel(
         campaign = campaign,
         owner = campaign.ownerId == context.uid,
         administrator = context.admin,
         canAdd = canAdd,
-        role = context.rolesByCampaign[campaign.id],
         archived = archived,
         inviteCode = context.campaignInvites.firstOrNull { it.campaignId == campaign.id }?.code.orEmpty(),
         characters = context.characters.filter { normalizeCampaignId(it.campaignId) == campaign.id },
@@ -845,6 +824,7 @@ private fun DashboardCampaignPanelItem(
         onArchive = { context.onArchiveCampaign(campaign, !archived) },
         onDelete = { context.onDeleteCampaign(campaign) },
         onLeave = { if (!archived) context.onLeaveCampaign(campaign) },
+        onManageCampaign = { context.onManageCampaign(campaign) },
         onOpenJournal = { context.onOpenJournal(campaign) },
         index = index,
     )
@@ -1015,10 +995,7 @@ private const val ALL_OWNERS_LABEL = "Todos os owners"
 private const val ALL_CAMPAIGNS_LABEL = "Todas as campanhas"
 private const val NO_CAMPAIGN_LABEL = "Sem campanha"
 
-private enum class DashboardSection(val label: String) {
-    CHARACTERS("FICHAS"),
-    CAMPAIGNS("CAMPANHAS"),
-}
+private enum class DashboardSection { CHARACTERS, CAMPAIGNS }
 
 private enum class AdminCharacterStatus(val label: String) {
     ALL("Todos os status"),
@@ -1175,16 +1152,16 @@ private fun AssignCharacterDialog(
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 item {
                     SdoTextButton(onClick = { onSelect(ownerId) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("PARA MIM // MESTRE")
+                        Text("PARA MIM")
                     }
                 }
                 items(players, key = CampaignMember::userId) { player ->
                     SdoTextButton(onClick = { onSelect(player.userId) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("JOGADOR // ${player.userId.take(12).uppercase()}")
+                        Text("MEMBRO // ${player.userId.take(12).uppercase()}")
                     }
                 }
                 if (players.isEmpty()) item {
-                    Text("Nenhum jogador convidado está ativo em ${campaign.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Nenhum membro convidado está ativo em ${campaign.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -1232,7 +1209,6 @@ private fun CampaignPanel(
     owner: Boolean,
     administrator: Boolean,
     canAdd: Boolean,
-    role: CampaignRole?,
     archived: Boolean,
     inviteCode: String,
     characters: List<Character>,
@@ -1248,6 +1224,7 @@ private fun CampaignPanel(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     onLeave: () -> Unit,
+    onManageCampaign: () -> Unit,
     onOpenJournal: () -> Unit,
     index: String,
 ) {
@@ -1272,9 +1249,6 @@ private fun CampaignPanel(
                 index = index,
                 accent = accent,
                 archived = archived,
-                administrator = administrator,
-                owner = owner,
-                role = role,
                 compact = compact,
                 expanded = expanded,
                 onToggle = { expanded = !expanded },
@@ -1309,6 +1283,7 @@ private fun CampaignPanel(
                     onArchive = onArchive,
                     onDelete = onDelete,
                     onLeave = onLeave,
+                    onManageCampaign = onManageCampaign,
                     onOpenJournal = onOpenJournal,
                 )
             }
@@ -1323,18 +1298,10 @@ private fun CampaignPanelHeader(
     index: String,
     accent: Color,
     archived: Boolean,
-    administrator: Boolean,
-    owner: Boolean,
-    role: CampaignRole?,
     compact: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val roleLabel = when {
-        administrator -> "ADMIN"
-        owner -> "MESTRE"
-        else -> role?.name ?: "PLAYER"
-    }
     val spacing = if (compact) 8.dp else 12.dp
     val titleStyle = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
     Row(
@@ -1343,7 +1310,7 @@ private fun CampaignPanelHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)) {
-            CampaignHeaderTags(index = index, accent = accent, archived = archived, roleLabel = roleLabel)
+            CampaignHeaderTags(index = index, accent = accent, archived = archived)
             Text(
                 campaign.name.ifBlank { "CAMPANHA SEM NOME" }.uppercase(),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1356,12 +1323,11 @@ private fun CampaignPanelHeader(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CampaignHeaderTags(index: String, accent: Color, archived: Boolean, roleLabel: String) {
+private fun CampaignHeaderTags(index: String, accent: Color, archived: Boolean) {
     val statusColor = if (archived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TelemetryTag("CMP.$index", accent)
         TelemetryTag(if (archived) "ARCHIVED" else "ACTIVE", statusColor)
-        TelemetryTag(roleLabel)
     }
 }
 
@@ -1419,6 +1385,7 @@ private fun CampaignPanelDetails(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     onLeave: () -> Unit,
+    onManageCampaign: () -> Unit,
     onOpenJournal: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
@@ -1446,6 +1413,11 @@ private fun CampaignPanelDetails(
                     onOpen = { onOpenCharacter(character) },
                     onUnlink = { onUnlinkCharacter(character) },
                 )
+            }
+        }
+        if (owner || administrator) {
+            SdoOutlinedButton(onClick = onManageCampaign, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Gerenciar campanha")
             }
         }
         SdoOutlinedButton(
@@ -1582,8 +1554,7 @@ private fun CampaignCharacterRow(
         TelemetryTag(
             when {
                 character.ownerId == viewerId -> "MINHA FICHA"
-                administrator -> "ADMIN"
-                campaignOwner -> "ACESSO MESTRE"
+                administrator || campaignOwner -> "GESTÃO"
                 else -> "VISUALIZAÇÃO"
             },
             if (canOpen) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
@@ -1783,8 +1754,8 @@ private fun CharacterAccessCardTopTags(
         }
         TelemetryTag(
             when {
-                character.lockType == CharacterLock.HISTORIAN -> "LOCK.H"
-                character.lockType == CharacterLock.PLAYER -> "LOCK.P"
+                character.lockType == CharacterLock.HISTORIAN -> "BLOQ. CAMPANHA"
+                character.lockType == CharacterLock.PLAYER -> "BLOQ. PESSOAL"
                 character.dirty -> "LOCAL_DELTA"
                 else -> "SYNC_OK"
             },

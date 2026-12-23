@@ -389,10 +389,9 @@ fun sheetAccessSubtitle(
     readOnly: Boolean,
     isCampaignHistorian: Boolean,
 ): String = when {
-    readOnly -> "Campanha arquivada · somente leitura"
-    session.isAdmin -> "Acesso administrativo"
-    isCampaignHistorian -> "Acesso da Mestre"
-    current.lockType == CharacterLock.HISTORIAN -> "Ficha bloqueada pela Mestre"
+    readOnly -> "Somente leitura"
+    session.isAdmin || isCampaignHistorian -> "Ficha editável"
+    current.lockType == CharacterLock.HISTORIAN -> "Bloqueio da campanha"
     current.lockType == CharacterLock.PLAYER -> "Ficha com bloqueio pessoal"
     else -> "Ficha editável"
 }
@@ -612,8 +611,8 @@ private fun CharacterSheetOverflowMenu(
             if (hasHistorianLock) {
                 LockDropdownMenuItem(
                     locked = lockType == CharacterLock.HISTORIAN,
-                    lockedLabel = "Remover bloqueio do historiador",
-                    unlockedLabel = "Aplicar bloqueio do historiador",
+                    lockedLabel = "Remover bloqueio da campanha",
+                    unlockedLabel = "Aplicar bloqueio da campanha",
                     onClick = {
                         overflowExpanded = false
                         onHistorianLock()
@@ -799,12 +798,12 @@ internal fun SheetHero(
 @Composable
 private fun SheetHeroStatusRow(character: Character, session: UserSession, accent: Color) {
     val lockLabel = when (character.lockType) {
-        CharacterLock.HISTORIAN -> "LOCK.H"
-        CharacterLock.PLAYER -> "LOCK.P"
+        CharacterLock.HISTORIAN -> "BLOQ. CAMPANHA"
+        CharacterLock.PLAYER -> "BLOQ. PESSOAL"
         CharacterLock.NONE -> "LV.${character.level}"
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TelemetryTag(if (session.isAdmin) "OVERRIDE.ADMIN" else "ACCOUNT")
+        TelemetryTag(if (session.uid == character.ownerId) "MINHA FICHA" else "COMPARTILHADA")
         TelemetryTag(lockLabel, accent)
     }
 }
@@ -892,7 +891,7 @@ private fun CharacterSheetScreenPreview() {
             ),
             session = UserSession(
                 uid = "user-1",
-                displayName = "Jogador",
+                displayName = "Participante",
                 email = "player@sdo.app",
                 role = UserRole.ADMIN
             ),

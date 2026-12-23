@@ -592,7 +592,7 @@ private fun buildSingleQuickActionCommand(
     QuickActionKind.MONEY -> SessionCommand(type = SessionOperationType.MONEY, amount = request.signedAmount, reason = request.reason)
     QuickActionKind.DESTINY -> SessionCommand(type = SessionOperationType.DESTINY, amount = request.signedAmount, resource = SessionResource.DESTINY, reason = request.reason)
     QuickActionKind.USAGE_RESET -> SessionCommand(type = SessionOperationType.USAGE_RESET, detail = request.reason.ifBlank { "Reinício de cena/descanso" }, reason = request.reason)
-    QuickActionKind.NOTE -> SessionCommand(type = SessionOperationType.NOTE, label = request.reason.ifBlank { "Anotação do Historiador" }, detail = "Registro operacional", reason = request.reason)
+    QuickActionKind.NOTE -> SessionCommand(type = SessionOperationType.NOTE, label = request.reason.ifBlank { "Anotação da campanha" }, detail = "Registro operacional", reason = request.reason)
 }
 
 private fun buildAddConditionCommand(request: QuickActionRequest): SessionCommand {
@@ -623,7 +623,7 @@ private fun buildRemoveConditionCommand(
         type = SessionOperationType.CONDITION_REMOVE,
         conditionId = match.instanceId,
         targetId = match.instanceId.value,
-        reason = request.reason.ifBlank { "Removida pelo Historiador" },
+        reason = request.reason.ifBlank { "Removida na campanha" },
     )
 }
 

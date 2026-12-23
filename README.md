@@ -9,7 +9,7 @@ Android companion (API 30+, target/compile SDK 37) for SDO RPG character sheets,
 - **Session abilities** can be recorded with optional payment and individually selected effects. Enter table results for rolled damage or healing.
 - **Divine sheets** show effective pillars and capacity. Edit suppression, fate and vessel state independently. Sheet and Session offer optional PD payments without suspending links.
 - **Achievements**: 100 spoiler-free Nulvara achievements (20 per rarity), per-sheet awards and removals for authorized editors, unlockable card adornments, and custom achievements with bundled icons or phone SVG imports.
-- **Campaigns & Play Modes**: invites, active membership, shared campaign journal, compact Session Mode, and Historian/GM telemetry & quick actions.
+- **Campaigns & Play Modes**: invites, active membership, shared campaign journal, compact Session Mode from a sheet, and authorized management actions inside Campanhas.
 - **Codex & Rules**: spoiler-free compendium catalogs plus 1,853 structured atomic rules from the Player's Handbook.
 - **Spark Synchronization**: 100% Firebase Spark Firestore Protocol v2 (`protocolVersion = 2`) with offline local intents, per-field/item revisions, and explicit 3-way conflict resolution. Deployment procedure: [Firebase deploy](docs/firebase-deploy.md).
 

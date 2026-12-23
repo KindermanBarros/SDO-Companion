@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,8 +64,6 @@ import com.kinderman.sdo.domain.model.CampaignAlertSettings
 import com.kinderman.sdo.domain.model.CampaignContentKind
 import com.kinderman.sdo.domain.model.CampaignDelivery
 import com.kinderman.sdo.domain.model.CampaignLibraryEntry
-import com.kinderman.sdo.domain.model.CampaignMember
-import com.kinderman.sdo.domain.model.CampaignRole
 import com.kinderman.sdo.domain.model.DivineTier
 import com.kinderman.sdo.domain.model.currentDivinePillars
 import com.kinderman.sdo.domain.model.divineLinkCapacity
@@ -199,8 +196,7 @@ private fun CampaignContentKind.displayLabel(): String = when (this) {
 @Composable
 fun HistorianDashboardScreen(
     session: UserSession,
-    campaigns: List<Campaign>,
-    memberships: List<CampaignMember>,
+    selectedCampaign: Campaign,
     characters: List<Character>,
     catalog: List<CatalogEntry>,
     audit: List<SessionOperation>,
@@ -237,19 +233,10 @@ fun HistorianDashboardScreen(
     var ascensionTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingLibrary by remember { mutableStateOf<CampaignLibraryEntry?>(null) }
     var delivering by remember { mutableStateOf<CampaignLibraryEntry?>(null) }
-    var choosingCampaign by remember { mutableStateOf(false) }
-    var selectedCampaignId by rememberSaveable { mutableStateOf("") }
+    val selectedCampaignId = selectedCampaign.id
     var auditSearch by rememberSaveable { mutableStateOf("") }
     var auditType by rememberSaveable { mutableStateOf<SessionOperationType?>(null) }
 
-    val historianCampaignIds = remember(session, campaigns, memberships) {
-        resolveHistorianCampaignIds(session, campaigns, memberships)
-    }
-    val visibleCampaigns = campaigns.filter { it.id in historianCampaignIds }
-    LaunchedEffect(visibleCampaigns.map(Campaign::id)) {
-        if (selectedCampaignId !in historianCampaignIds) selectedCampaignId = visibleCampaigns.firstOrNull()?.id.orEmpty()
-    }
-    val selectedCampaign = visibleCampaigns.firstOrNull { it.id == selectedCampaignId }
     val selectedCharacters = characters.filter {
         !it.deleted && selectedCampaignId.isNotBlank() && normalizeCampaignId(it.campaignId) == selectedCampaignId
     }
@@ -262,9 +249,9 @@ fun HistorianDashboardScreen(
     }
     val selectedAudit = filterHistorianAudit(audit, characters, selectedCampaignId, auditType, auditSearch)
     val selectedLibrary = library.filter { it.campaignId == selectedCampaignId }
-    val operationWritable = selectedCampaign != null && !selectedCampaign.isArchived && !readOnly
+    val operationWritable = !selectedCampaign.isArchived && !readOnly
     val canOperate: (Character) -> Boolean = { character ->
-        selectedCampaign != null && !selectedCampaign.isArchived && (!readOnly || character.id in offlineEditableIds)
+        !selectedCampaign.isArchived && (!readOnly || character.id in offlineEditableIds)
     }
     val cybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
 
@@ -272,7 +259,6 @@ fun HistorianDashboardScreen(
         HistorianScaffoldContent(
             session = session,
             section = section,
-            visibleCampaigns = visibleCampaigns,
             selectedCampaign = selectedCampaign,
             selectedCampaignId = selectedCampaignId,
             selectedCharacters = selectedCharacters,
@@ -291,14 +277,11 @@ fun HistorianDashboardScreen(
             showArchivedLibrary = showArchivedLibrary,
             auditSearch = auditSearch,
             auditType = auditType,
-            choosingCampaign = choosingCampaign,
             readOnly = readOnly,
             operationWritable = operationWritable,
             cybergrunge = cybergrunge,
             canOperate = canOperate,
             onSelectSection = { section = it },
-            onChoosingCampaignChange = { choosingCampaign = it },
-            onSelectCampaign = { selectedCampaignId = it; choosingCampaign = false },
             onOperationSearchChange = { operationSearch = it },
             onOperationFilterChange = { operationFilter = it },
             onSearchChange = { search = it },
@@ -337,8 +320,7 @@ fun HistorianDashboardScreen(
 
     HistorianDialogs(
         session = session,
-        campaigns = campaigns,
-        visibleCampaigns = visibleCampaigns,
+        campaigns = listOf(selectedCampaign),
         characters = characters,
         selectedCampaignId = selectedCampaignId,
         selectedCharacters = selectedCharacters,
@@ -368,8 +350,7 @@ fun HistorianDashboardScreen(
 private fun HistorianScaffoldContent(
     session: UserSession,
     section: HistorianSection,
-    visibleCampaigns: List<Campaign>,
-    selectedCampaign: Campaign?,
+    selectedCampaign: Campaign,
     selectedCampaignId: String,
     selectedCharacters: List<Character>,
     selectedLibrary: List<CampaignLibraryEntry>,
@@ -387,14 +368,11 @@ private fun HistorianScaffoldContent(
     showArchivedLibrary: Boolean,
     auditSearch: String,
     auditType: SessionOperationType?,
-    choosingCampaign: Boolean,
     readOnly: Boolean,
     operationWritable: Boolean,
     cybergrunge: Boolean,
     canOperate: (Character) -> Boolean,
     onSelectSection: (HistorianSection) -> Unit,
-    onChoosingCampaignChange: (Boolean) -> Unit,
-    onSelectCampaign: (String) -> Unit,
     onOperationSearchChange: (String) -> Unit,
     onOperationFilterChange: (OperationFilter) -> Unit,
     onSearchChange: (String) -> Unit,
@@ -425,9 +403,9 @@ private fun HistorianScaffoldContent(
         ) {
             item {
                 SdoScreenMasthead(
-                    eyebrow = "HISTORIAN//CONTROL",
-                    title = "PAINEL DO HISTORIADOR",
-                    metadata = "${visibleCampaigns.size} CAMPANHAS // ${selectedCharacters.size} FICHAS",
+                    eyebrow = "CAMPANHA // GESTÃO",
+                    title = selectedCampaign.name,
+                    metadata = "${selectedCharacters.size} FICHAS",
                 )
             }
             item {
@@ -439,18 +417,8 @@ private fun HistorianScaffoldContent(
                     SdoFilterChip(target.label, section == target, { onSelectSection(target) }, itemModifier)
                 }
             }
-            item {
-                HistorianCampaignDropdown(
-                    visibleCampaigns = visibleCampaigns,
-                    selectedCampaign = selectedCampaign,
-                    expanded = choosingCampaign,
-                    onExpandChange = onChoosingCampaignChange,
-                    onSelectCampaign = onSelectCampaign,
-                )
-            }
             when (section) {
                 HistorianSection.OPERATION -> historianOperationItems(
-                    visibleCampaigns = visibleCampaigns,
                     selectedCampaign = selectedCampaign,
                     selectedCharacters = selectedCharacters,
                     alertSettings = alertSettings,
@@ -474,7 +442,7 @@ private fun HistorianScaffoldContent(
                                 type = SessionOperationType.CONDITION_REMOVE,
                                 conditionId = condition.instanceId,
                                 targetId = condition.instanceId.value,
-                                reason = "Removida pelo Historiador",
+                                reason = "Removida na campanha",
                             ),
                         )
                     },
@@ -517,19 +485,6 @@ private fun HistorianScaffoldContent(
     }
 }
 
-private fun resolveHistorianCampaignIds(
-    session: UserSession,
-    campaigns: List<Campaign>,
-    memberships: List<CampaignMember>,
-): Set<String> {
-    val memberCampaignIds = memberships.filter {
-        it.userId == session.uid && it.isActive && it.role == CampaignRole.HISTORIAN
-    }.map(CampaignMember::campaignId)
-    return campaigns.filter { campaign ->
-        session.isAdmin || campaign.ownerId == session.uid || campaign.id in memberCampaignIds
-    }.mapTo(linkedSetOf(), Campaign::id)
-}
-
 private fun filterHistorianAudit(
     audit: List<SessionOperation>,
     characters: List<Character>,
@@ -547,34 +502,8 @@ private fun filterHistorianAudit(
     }.sortedByDescending(SessionOperation::createdAt)
 }
 
-@Composable
-private fun HistorianCampaignDropdown(
-    visibleCampaigns: List<Campaign>,
-    selectedCampaign: Campaign?,
-    expanded: Boolean,
-    onExpandChange: (Boolean) -> Unit,
-    onSelectCampaign: (String) -> Unit,
-) {
-    Box {
-        SdoTextButton(
-            onClick = { onExpandChange(true) },
-            enabled = visibleCampaigns.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("${selectedCampaign?.name ?: "Nenhuma campanha"} ▾", maxLines = 1) }
-        androidx.compose.material3.DropdownMenu(expanded, { onExpandChange(false) }) {
-            visibleCampaigns.forEach { campaign ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(campaign.name) },
-                    onClick = { onSelectCampaign(campaign.id) },
-                )
-            }
-        }
-    }
-}
-
 private fun androidx.compose.foundation.lazy.LazyListScope.historianOperationItems(
-    visibleCampaigns: List<Campaign>,
-    selectedCampaign: Campaign?,
+    selectedCampaign: Campaign,
     selectedCharacters: List<Character>,
     alertSettings: List<CampaignAlertSettings>,
     operationSearch: String,
@@ -592,13 +521,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historianOperationIte
     onManageAscension: (String) -> Unit,
     onRemoveCondition: (Character, com.kinderman.sdo.domain.model.ConditionInstance) -> Unit,
 ) {
-    if (visibleCampaigns.isEmpty()) item {
-        TechPanel(accent = MaterialTheme.colorScheme.error) {
-            Text("Nenhuma campanha com acesso de Historiador.", color = MaterialTheme.colorScheme.onSurface)
-            Text("Entre como Historiador ou responsável por uma campanha para acessar esta visão.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    val campaign = selectedCampaign ?: return
+    val campaign = selectedCampaign
     val campaignSettings = alertSettings.firstOrNull { it.campaignId == campaign.id } ?: CampaignAlertSettings(campaign.id)
     val telemetryByCharacterId = selectedCharacters.associate { it.id to evaluateOperationalTelemetry(it, campaignSettings) }
     val filteredCharacters = filterOperationalCharacters(selectedCharacters, telemetryByCharacterId, operationSearch, operationFilter)
@@ -933,7 +856,6 @@ private fun HistorianLibraryChoiceDialogs(
 private fun HistorianDialogs(
     session: UserSession,
     campaigns: List<Campaign>,
-    visibleCampaigns: List<Campaign>,
     characters: List<Character>,
     selectedCampaignId: String,
     selectedCharacters: List<Character>,
@@ -992,13 +914,13 @@ private fun HistorianDialogs(
             writable = canOperate(character),
         )
     }
-    editingLibrary?.takeIf { libraryWritable }?.let { entry ->
-        LibraryEditorDialog(entry, visibleCampaigns.filterNot { it.isArchived }, onDismissEditingLibrary) {
+    editingLibrary?.takeIf { libraryWritable && it.campaignId == selectedCampaignId }?.let { entry ->
+        LibraryEditorDialog(entry, onDismissEditingLibrary) {
             onSaveLibrary(it)
             onDismissEditingLibrary()
         }
     }
-    delivering?.takeIf { libraryWritable }?.let { entry ->
+    delivering?.takeIf { libraryWritable && it.campaignId == selectedCampaignId }?.let { entry ->
         DeliveryDialog(entry, characters.filter { normalizeCampaignId(it.campaignId) == entry.campaignId }, onDismissDelivering) { selected, mappings ->
             onDeliverLibrary(entry, selected, mappings)
             onDismissDelivering()
@@ -1027,12 +949,12 @@ private fun HistorianAscensionDialog(
                 Text("Categoria atual: ${target.divineAscension.tier.label}.", style = MaterialTheme.typography.bodyMedium)
                 when {
                     pending != null -> Text(
-                        "Ascensão para ${pending.label} já está liberada. Ao abrir a ficha, o jogador verá imediatamente o assistente de Ascensão.",
+                        "Ascensão para ${pending.label} já está liberada. Ao abrir a ficha, o assistente de Ascensão será exibido.",
                         color = DivinePinkAccent,
                         style = MaterialTheme.typography.bodySmall,
                     )
                     nextTier != null -> Text(
-                        "Liberar ascensão para ${nextTier.label}? Assim que o jogador abrir esta ficha, o fluxo de Ascensão Divina será a primeira tela exibida.",
+                        "Liberar ascensão para ${nextTier.label}? Ao abrir esta ficha, o fluxo de Ascensão Divina será a primeira tela exibida.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     else -> Text("Esta ficha já alcançou a categoria máxima jogável (Deus Maior).", style = MaterialTheme.typography.bodySmall)
@@ -1641,12 +1563,10 @@ private fun conditionSnapshotFields(condition: ConditionEffect): List<Pair<Strin
 @Composable
 private fun LibraryEditorDialog(
     initial: CampaignLibraryEntry,
-    campaigns: List<Campaign>,
     onDismiss: () -> Unit,
     onSave: (CampaignLibraryEntry) -> Unit,
 ) {
     var value by remember(initial.id) { mutableStateOf(initial) }
-    val campaignCanChange = initial.version == 1 && initial.lastSyncedAt == 0L
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("MODELO DA BIBLIOTECA") },
@@ -1655,8 +1575,6 @@ private fun LibraryEditorDialog(
                 item {
                     LibraryEditorHeaderFields(
                         value = value,
-                        campaigns = campaigns,
-                        campaignCanChange = campaignCanChange,
                         onChange = { value = it },
                     )
                     when (value.kind) {
@@ -1687,8 +1605,6 @@ private fun LibraryEditorDialog(
 @Composable
 private fun LibraryEditorHeaderFields(
     value: CampaignLibraryEntry,
-    campaigns: List<Campaign>,
-    campaignCanChange: Boolean,
     onChange: (CampaignLibraryEntry) -> Unit,
 ) {
     SdoTextButton({
@@ -1703,15 +1619,6 @@ private fun LibraryEditorHeaderFields(
             ),
         )
     }) { Text("TIPO // ${value.kind.name}") }
-    SdoTextButton(
-        onClick = {
-            if (campaigns.isNotEmpty()) {
-                val nextIndex = (campaigns.indexOfFirst { it.id == value.campaignId } + 1).coerceAtLeast(0) % campaigns.size
-                onChange(value.copy(campaignId = campaigns[nextIndex].id))
-            }
-        },
-        enabled = campaignCanChange,
-    ) { Text("CAMPANHA // ${campaigns.firstOrNull { it.id == value.campaignId }?.name ?: "FIXA"}") }
     HudTextField("Nome", value.name, onValue = { onChange(value.copy(name = it)) })
     HudTextField("Resumo", value.summary, multiline = true, onValue = { onChange(value.copy(summary = it)) })
 }
