@@ -454,7 +454,7 @@ class FirestoreSparkRemoteGateway(
             awaitClose {}
             return@callbackFlow
         }
-        var lastReceiptId: String? = null
+        var lastReceiptId = ""
         val registration = store.collection(FirestoreCollections.CHARACTERS)
             .document(sheetId)
             .collection(FirestoreCollections.CHARACTER_OPERATIONS)
@@ -463,9 +463,8 @@ class FirestoreSparkRemoteGateway(
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) return@addSnapshotListener
                 val receiptId = snapshot?.serverReceiptId() ?: return@addSnapshotListener
-                if (receiptId == lastReceiptId) return@addSnapshotListener
+                if (receiptId == lastReceiptId || isLocalOperation(receiptId)) return@addSnapshotListener
                 lastReceiptId = receiptId
-                if (receiptId.isBlank() || isLocalOperation(receiptId)) return@addSnapshotListener
                 trySend(RemoteSyncEvent(fromCloud = true, characterIds = setOf(sheetId), fullSync = false))
             }
         awaitClose { registration.remove() }

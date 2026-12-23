@@ -138,14 +138,16 @@ internal class AppSyncCoordinator(
         if (event.fullSync) {
             if (automaticSync) startSync()
         } else {
-            event.characterIds.forEach { id ->
-                sessionScope.launch {
-                    runCatching { repository.refreshCharacter(session, id) }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        if (session == currentSession.value) {
-                            syncFailure.value = formatAppUserMessage(error, "Falha ao sincronizar ficha")
-                        }
-                    }
+            event.characterIds.forEach { id -> refreshCharacter(session, id) }
+        }
+    }
+
+    private fun refreshCharacter(session: UserSession, id: String) {
+        sessionScope.launch {
+            runCatching { repository.refreshCharacter(session, id) }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (session == currentSession.value) {
+                    syncFailure.value = formatAppUserMessage(error, "Falha ao sincronizar ficha")
                 }
             }
         }

@@ -125,13 +125,10 @@ class SparkFirestoreSyncEngine private constructor(
             state.sessionGeneration.incrementAndGet()
             state.activeAccountId?.takeIf { it != accountId }?.let { bundle.drainCoordinator.cancelWaiting(it) }
             state.activeAccountId = accountId
-            try {
+            runCatching {
                 bundle.legacyReconciler.reconcileLegacyData(accountId)
                 state.projectAccountToCharactersLocked(accountId)
-            } catch (error: Exception) {
-                state.activeAccountId = null
-                throw error
-            }
+            }.onFailure { state.activeAccountId = null }.getOrThrow()
         }
     }
 
