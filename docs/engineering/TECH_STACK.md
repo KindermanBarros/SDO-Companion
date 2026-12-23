@@ -104,7 +104,8 @@ BOM entries identify the declared platform; child artifact versions are not indi
 | com.google.code.gson:gson | 2.13.2 | CharacterRecord wire mapping with preserved defaults and R8 rules |
 | org.jetbrains.kotlinx:kotlinx-coroutines-play-services | 1.11.0, catalog | app |
 | org.jetbrains.kotlinx:kotlinx-serialization-json | 1.11.0, catalog | app |
-| junit:junit | 4.13.2, catalog | test |
+| junit:junit | 4.13.2 | domain and data JVM tests |
+| org.robolectric:robolectric | 4.16.1 | data JVM tests on SDK 35 |
 | androidx.test.ext:junit | 1.3.0, catalog literal | androidTest |
 | androidx.test:core-ktx | 1.7.0, module literal | androidTest |
 

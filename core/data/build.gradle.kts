@@ -21,6 +21,7 @@ ksp {
 }
 
 android {
+    sourceSets.getByName("test").resources.srcDir("schemas")
     namespace = "com.kinderman.sdo.core.data"
     compileSdk = 37
     defaultConfig {
@@ -33,6 +34,8 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
     api(project(":core:domain"))
     api(libs.androidx.room.runtime)
     api(libs.androidx.room.ktx)

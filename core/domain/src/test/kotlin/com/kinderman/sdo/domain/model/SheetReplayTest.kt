@@ -23,7 +23,7 @@ class SheetReplayTest {
     @Test
     fun queuedWorkIsNotATransfer() {
         val queue = listOf(edit("a", rename))
-        assertEquals("CI failure probe", 2, queue.toSyncStatus().pendingCount)
+        assertEquals(1, queue.toSyncStatus().pendingCount)
         assertFalse(queue.toSyncStatus().isSyncing)
         assertTrue(queue.toSyncStatus(isSyncing = true).isSyncing)
     }

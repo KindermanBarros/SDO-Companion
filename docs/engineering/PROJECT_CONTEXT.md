@@ -61,7 +61,7 @@ Paths below are relative to app/src/main/java/com/kinderman/sdo/.
 | Unified inventory & creation item modal | `feature/character/src/main/kotlin/com/kinderman/sdo/presentation/character/InventoryItemModal.kt` |
 | Database, auth and persistence integrations | `core/data/src/main/kotlin/com/kinderman/sdo/data/` (`SparkWireCodec.kt`, `SparkFirestoreSyncEngine.kt`) |
 | Shared controls and themes | `core/designsystem/src/main/kotlin/com/kinderman/sdo/ui/` and `core/ui/src/main/kotlin/com/kinderman/sdo/` |
-| Tests | Previous suites removed in phase 0. Replacement suites follow the phase 10 review. |
+| Tests | Domain regression cases, Room upgrade and reopen under Robolectric, and isolated Firestore rule checks. See [Validation](VALIDATION.md). |
 
 ## Current limitations
 

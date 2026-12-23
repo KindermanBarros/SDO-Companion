@@ -62,14 +62,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Run sheet regression tests
-        run: ./gradlew :core:domain:test --stacktrace
+        run: ./gradlew :core:domain:test :core:data:testDebugUnitTest --stacktrace
 
       - name: Upload JVM regression reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: domain-results
-          path: core/domain/build/test-results/test/*.xml
+          name: sheet-results
+          path: core/*/build/test-results/*/*.xml
           if-no-files-found: warn
 
       # Compile both flavors without signing credentials or publishing an APK.

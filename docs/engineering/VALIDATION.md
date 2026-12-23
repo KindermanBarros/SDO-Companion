@@ -13,11 +13,19 @@ Select the smallest sufficient checks once before execution. The [CI catalog](..
 
 An explicit owner instruction to use CI/build-only and manually verify runtime takes precedence for that task. Record the limitation; it does not grant merge/release acceptance.
 
+## Simplification regression suite
+
+The Android verification workflow runs the JVM suite and archives XML results even on test failure. The Firestore job uses Node 24, Java 21 and the local emulator only. Run the same install and emulator commands from the workflow in a clean checkout. The test refuses endpoints other than loopback and clears its dedicated demo project. Never supply production credentials.
+
+Domain cases exercise optimistic replay, pending status, conflicts, dependent edits, receipts, equipment, resource ceilings, divine links, local authorization and inverse patches. Room opens a synthetic v37 export through the real migration to v38, then reopens it. Rules checks use privileged fixture replacement only to simulate changes in access. They verify subsequent read access, not the transfer operation itself.
+
+Remaining device and integration checks include older packed records and tombstones, network interruption during recovery, authenticated transfer and lock writes, rotation and navigation, reconnect on two devices, rollback and measured cost against baseline. See the [verification matrix](../product/simplification.md#verification-matrix-for-phases-11-and-12).
+
 ## Commands
 Windows from the repository root; POSIX uses ./gradlew.
 | Check | Command |
 |---|---|
-| JVM | .\gradlew.bat :app:testDebugUnitTest |
+| JVM | .\gradlew.bat :core:domain:test :core:data:testDebugUnitTest |
 | Android | .\gradlew.bat :app:connectedDebugAndroidTest |
 | Lint | .\gradlew.bat :app:lintDebug |
 | Ktlint | .\gradlew.bat :app:ktlintCheck |

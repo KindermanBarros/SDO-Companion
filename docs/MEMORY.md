@@ -2,6 +2,11 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 America/La_Paz — Simplification phase 11 (InDevReview)
+
+- Baseline 52d1074. Added focused JVM, Room upgrade/reopen and isolated Firestore emulator coverage. No production or schema changes. CI archives JVM reports.
+- Run 51455860405 rejected the deliberately incorrect pending count in queuedWorkIsNotATransfer. Removed the diagnostic assertion. See [scope and remaining gaps](engineering/VALIDATION.md#simplification-regression-suite). Physical device checks remain open for phase 12.
+
 ## 2026-12-23 America/La_Paz — Simplification phase 10 (InDevReview)
 
 - Retire the always-empty snapshot conflict result, its dialog and unused DAO transactions. Keep field comparisons, Room conflict review, denied drafts, migrations and full recovery. Require the injected sync engine. No schema or rules changes.
