@@ -18,6 +18,7 @@ import com.kinderman.sdo.domain.model.agilityLimitBreakdown
 import com.kinderman.sdo.domain.model.arcaneMaximumBreakdown
 import com.kinderman.sdo.domain.model.energyMaximumBreakdown
 import com.kinderman.sdo.domain.model.generalProtectionBreakdown
+import com.kinderman.sdo.domain.model.destinyMaximumBreakdown
 import com.kinderman.sdo.domain.model.lifeMaximumBreakdown
 import com.kinderman.sdo.domain.model.loadCapacityBreakdown
 import com.kinderman.sdo.domain.model.localProtectionBreakdown
@@ -49,6 +50,7 @@ internal fun CalculatedValuesAuditSection(character: Character) {
         CalculationLine("Sanidade máxima", "10 + Sanidade + ajustes + bônus ativos", character.sanityMaximumBreakdown())
         CalculationLine("Arcano máximo", "POD + Arcano + ajustes + bônus ativos", character.arcaneMaximumBreakdown())
         CalculationLine("Energia máxima", "VIG + Energia + ajustes + bônus ativos", character.energyMaximumBreakdown())
+        CalculationLine("Destino máximo", "Categoria + ajuste + bônus ativos", character.destinyMaximumBreakdown())
         CalculationLine("Capacidade de carga", "2 + FOR + recipiente + bônus ativos", character.loadCapacityBreakdown())
 
         Text("ATRIBUTOS", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)

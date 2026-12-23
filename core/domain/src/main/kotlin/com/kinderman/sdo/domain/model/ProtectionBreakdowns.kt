@@ -25,7 +25,7 @@ fun Character.generalProtectionBreakdown(): CalculatedValue {
         base = 10,
         adjustment = protectionAdjustments["Geral"] ?: 0,
         modifiers = itemModifiers + powerValueModifiers(AbilityModifierTarget.PROTECTION, "Geral"),
-    )
+    ).nonNegative()
 }
 
 fun Character.localProtectionBreakdown(region: BodyRegion): CalculatedValue {
@@ -60,9 +60,4 @@ fun Character.agilityLimitBreakdown(): LimitBreakdown {
         total = contributions.minOfOrNull(LimitContribution::value),
         contributions = contributions,
     )
-}
-
-private fun Character.equippedInventoryItemsForBreakdown(): List<InventoryItem> {
-    val equippedIds = bodyRegions.flatMap(BodyRegion::equippedItemIds).toSet()
-    return inventory.filter { it.id in equippedIds }
 }

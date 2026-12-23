@@ -133,7 +133,7 @@ private fun indexActiveInventorySlots(inventory: List<InventoryItem>): ActiveSlo
     inventory.filterNot(InventoryItem::isBroken).forEach { item ->
         when (item.inventoryState) {
             InventoryState.WIELDED -> {
-                val slots = assignHandsForRead(item, wieldedByHand)
+                val slots = reserveHands(item, wieldedByHand.keys) ?: return@forEach
                 slots.forEach { slot -> wieldedByHand[slot] = item }
                 wieldedHandsByItemId[item.id] = slots
             }
@@ -161,13 +161,14 @@ private fun pickStrongerContainer(current: InventoryItem?, candidate: InventoryI
         current
     }
 
-private fun assignHandsForRead(
+internal fun reserveHands(
     item: InventoryItem,
-    occupied: Map<BodyRegionSlot, InventoryItem>,
-): List<BodyRegionSlot> {
+    occupied: Set<BodyRegionSlot>,
+): List<BodyRegionSlot>? {
+    val required = item.handsRequired()
     val explicit = item.resolvedWieldedHands().filter { it !in occupied }
-    val needed = item.handsRequired()
-    if (explicit.size >= needed) return explicit.take(needed)
-    val freeHands = EquipmentRegions.HAND_SLOTS.filter { it !in occupied }
-    return (explicit + freeHands).distinct().take(needed)
+    if (explicit.size >= required) return explicit.take(required)
+    val free = EquipmentRegions.HAND_SLOTS.filter { it !in occupied }
+    val combined = (explicit + free).distinct()
+    return if (combined.size >= required) combined.take(required) else null
 }

@@ -100,7 +100,7 @@ fun Character.applySessionCommand(command: SessionCommand, actorId: String): Ses
     val changed = if (command.type == SessionOperationType.USAGE_RESET || outcome.character == this) {
         outcome.character
     } else {
-        outcome.character.copy(updatedAt = now, dirty = true)
+        outcome.character.withChangedCeilingsFrom(this).copy(updatedAt = now, dirty = true)
     }
     return SessionMutation(
         character = changed,
@@ -414,8 +414,7 @@ private fun Character.mutateResource(resource: SessionResource, delta: Int): Cha
     val maximum = resourceMaximum(resource)
     val total = value.current.toLong() + delta.toLong()
     if (delta < 0) require(total >= 0) { "Recurso insuficiente para esta ação." }
-    val ceiling = if (resource == SessionResource.DESTINY) maxOf(maximum, value.current) else maximum
-    val changed = value.withSessionCurrent(total.coerceIn(0L, ceiling.coerceAtLeast(0).toLong()).toInt(), ceiling)
+    val changed = value.withSessionCurrent(total.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), maximum)
     return when (resource) {
         SessionResource.LIFE -> copy(life = changed)
         SessionResource.SANITY -> copy(sanity = changed)
@@ -447,7 +446,10 @@ fun Character.resourceMaximum(resource: SessionResource): Int = when (resource) 
     SessionResource.EXHAUSTION -> resourceValue(resource).maximum
 }
 
-private fun ResourceValue.withSessionCurrent(value: Int, maximum: Int) = copy(current = value.coerceIn(0, maximum.coerceAtLeast(0)), maximum = maximum.coerceAtLeast(0))
+private fun ResourceValue.withSessionCurrent(value: Int, maximum: Int) = copy(
+    current = value.coerceIn(0, maxOf(0, current, maximum)),
+    maximum = maximum.coerceAtLeast(0),
+)
 private fun sessionSource(command: SessionCommand): Source = Source.narrative(
     NarrativeSourceId(command.idempotencyKey.ifBlank { UUID.randomUUID().toString() }),
 )
@@ -474,7 +476,7 @@ fun Character.applyEffectOperation(
             consumptionStack,
         )
     }
-    val updated = outcome.character.copy(updatedAt = now, dirty = true)
+    val updated = outcome.character.withChangedCeilingsFrom(this).copy(updatedAt = now, dirty = true)
     return SessionMutation(
         character = updated,
         operation = SessionOperation(
@@ -505,14 +507,14 @@ private fun Character.applyDamageEffect(
     val state = canonicalBodyState()
     val absorbed = calculateDamageAbsorption(operation, state)
     val applied = (amount - absorbed).coerceAtLeast(0)
-    val newCurrent = (life.current - applied).coerceIn(0, lifeMaximum)
+    val nextLife = life.withSessionCurrent(life.current - applied, lifeMaximum)
     val event = InjuryEvent(
         source = Source.narrative(NarrativeSourceId(idempotencyKey)),
         damage = DamageAmount(operation.damageType, amount),
     )
     val injured = recordBodyInjury(state, operation.target, event)
-    val updated = withCanonicalBodyState(injured).copy(life = life.copy(current = newCurrent))
-    return OperationOutcome(updated, operation.target.kind, life.current.toString(), newCurrent.toString())
+    val updated = withCanonicalBodyState(injured).copy(life = nextLife)
+    return OperationOutcome(updated, operation.target.kind, life.current.toString(), nextLife.current.toString())
 }
 
 private fun Character.calculateDamageAbsorption(

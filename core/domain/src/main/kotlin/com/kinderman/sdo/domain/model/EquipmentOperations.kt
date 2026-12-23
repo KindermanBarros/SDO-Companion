@@ -145,7 +145,7 @@ object EquipmentOperations {
             }
         }
         // Wielding a shield removes it from back/torso worn slots; weapons aren't worn on body regions.
-        val clearedBody = clearItemFromBody(character, setOf(itemId))
+        val clearedBody = clearItemFromBody(character, displacedIds + itemId)
         return character.withSynchronizedEquipment(updatedInventory, clearedBody)
     }
 
@@ -178,10 +178,8 @@ object EquipmentOperations {
 
         val updatedInventory = character.inventory.map { item ->
             when {
-                item.id in resolvedIds -> {
-                    val keepWielded = item.inventoryState == InventoryState.WIELDED && item.isWieldableItem()
-                    if (keepWielded) item else item.withInventoryState(InventoryState.EQUIPPED).copy(wieldedHands = emptyList())
-                }
+                item.id in resolvedIds ->
+                    item.withInventoryState(InventoryState.EQUIPPED).copy(wieldedHands = emptyList())
                 item.id in removedIds && item.inventoryState == InventoryState.EQUIPPED ->
                     item.withInventoryState(fallback)
                 else -> item
@@ -228,11 +226,11 @@ object EquipmentOperations {
         val usableContainerId = character.inventory
             .filter { !it.isBroken && it.inventoryState == InventoryState.EQUIPPED && it.isContainerItem() }
             .maxByOrNull(InventoryItem::backpackCapacity)?.id
-        val sanitizer = EquipmentSanitizer(usableContainerId, ::reserveHands)
+        val sanitizer = EquipmentSanitizer(usableContainerId)
         val sanitized = character.inventory.map(sanitizer::sanitize)
         val activeIds = sanitized.asSequence()
             .filterNot(InventoryItem::isBroken)
-            .filter { it.inventoryState in ACTIVE_EQUIPMENT_STATES }
+            .filter { it.inventoryState == InventoryState.EQUIPPED }
             .mapTo(hashSetOf(), InventoryItem::id)
         val sanitizedBody = sanitizeBodyState(character.bodyState, activeIds)
         val sanitizedRegions = sanitizeLegacyRegions(character.bodyRegions, character.bodyState, sanitizedBody, activeIds)
@@ -262,7 +260,6 @@ object EquipmentOperations {
 
     private class EquipmentSanitizer(
         private val usableContainerId: String?,
-        private val reserveHands: (InventoryItem, Set<BodyRegionSlot>) -> List<BodyRegionSlot>?,
     ) {
         private val occupiedHands = linkedSetOf<BodyRegionSlot>()
 
@@ -329,18 +326,6 @@ object EquipmentOperations {
         if (existing.isNotEmpty()) return existing.any(targetSlots::contains)
         val loadoutHands = character.equipmentLoadout().wieldedHandsOf(item.id)
         return loadoutHands.any(targetSlots::contains)
-    }
-
-    private fun reserveHands(
-        item: InventoryItem,
-        occupied: Set<BodyRegionSlot>,
-    ): List<BodyRegionSlot>? {
-        val required = item.handsRequired()
-        val explicit = item.resolvedWieldedHands().filter { it !in occupied }
-        if (explicit.size >= required) return explicit.take(required)
-        val free = EquipmentRegions.HAND_SLOTS.filter { it !in occupied }
-        val combined = (explicit + free).distinct()
-        return if (combined.size >= required) combined.take(required) else null
     }
 
     private fun clearItemFromBody(character: Character, itemIds: Set<String>): BodyState? {

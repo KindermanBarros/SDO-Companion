@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 01:12 America/La_Paz — Simplification phase 5 (InDevReview)
+
+- Resource and protection totals now consume their breakdowns. Include progression and basic knowledge modifiers. Preserve above-limit balances during spending and damage. Keep the stored maximum because positive Firestore deltas check it.
+- Draft patches previously omitted hand assignment, grip override, range and target regions already supported by the encoder. Share hand reservation and item activation checks. Reject overlapping history reversals. The deletion snackbar uses the same history.
+- Scoped diff and hook review. Branch CI handles compilation and static analysis. No automated tests per owner. [Device acceptance](product/requirements/character-sheets.md#phase-5-manual-checks) pending. Next phase covers navigation and capabilities.
+
 ## 2026-12-23 00:39 America/La_Paz — Simplification phase 4 (InDevReview)
 
 - Session records use separately from optional spending and selected effects. Rolled effects use table totals. Preserve authorization, Ash handling, valid IDs and resource solvency. A changed ability requires review again.

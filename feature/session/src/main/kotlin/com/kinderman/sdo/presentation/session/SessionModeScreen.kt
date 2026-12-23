@@ -60,6 +60,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.kinderman.sdo.domain.model.resourceMaximum
 import com.kinderman.sdo.domain.model.rollDice
 import com.kinderman.sdo.ui.SdoField
 import androidx.compose.ui.semantics.semantics
@@ -211,8 +212,8 @@ private fun CharacterSelector(
             )
         }
         items(characters, key = Character::id) { character ->
-            val maximum = character.lifeMaximum.coerceAtLeast(1)
-            val lifeFraction = (character.life.current.toFloat() / maximum).coerceIn(0f, 1f)
+            val maximum = character.lifeMaximum
+            val lifeFraction = (character.life.current.toFloat() / maximum.coerceAtLeast(1)).coerceIn(0f, 1f)
             val lifeColor = when {
                 lifeFraction <= .25f -> MaterialTheme.colorScheme.error
                 lifeFraction <= .5f -> MaterialTheme.colorScheme.tertiary
@@ -792,7 +793,7 @@ private fun SessionResourceRows(
 @Composable
 private fun buildSessionResources(character: Character): List<SessionResourceValue> {
     val destiny = SessionResourceValue(stringResource(R.string.session_destiny), character.destiny.current, character.destinyMaximum, SessionResource.DESTINY, SessionOperationType.DESTINY)
-    val corruption = SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.corruption.maximum, SessionResource.CORRUPTION)
+    val corruption = SessionResourceValue(stringResource(R.string.session_corruption), character.corruption.current, character.resourceMaximum(SessionResource.CORRUPTION), SessionResource.CORRUPTION)
     val life = SessionResourceValue(stringResource(R.string.session_life), character.life.current, character.lifeMaximum, SessionResource.LIFE)
     val energy = SessionResourceValue(stringResource(R.string.session_energy), character.energy.current, character.energyMaximum, SessionResource.ENERGY)
     val sanity = SessionResourceValue(stringResource(R.string.session_sanity), character.sanity.current, character.sanityMaximum, SessionResource.SANITY)
@@ -1205,7 +1206,7 @@ private fun ResourceControl(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text("$current/$maximum", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+            Text("$current/$maximum", color = if (current > maximum) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             SdoIconButton({ onChange(current - 1) }, enabled = enabled && current > 0, modifier = Modifier.weight(1f).heightIn(min = 36.dp)) {
@@ -1289,7 +1290,7 @@ private fun AmountDialog(title: String, current: Int, maximum: Int, enabled: Boo
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stepper(amount, 0, 999, onChange = { amount = it })
-                Text("Vida: $current → ${(current + amount).coerceAtMost(maximum)} / $maximum")
+                Text("Vida: $current → ${(current.toLong() + amount).coerceAtMost(maxOf(current, maximum).toLong())} / $maximum")
             }
         },
         confirmButton = { SdoTextButton({ if (enabled) onConfirm(amount) }, enabled = enabled) { Text("CONFIRMAR") } },

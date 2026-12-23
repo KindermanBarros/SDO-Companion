@@ -299,11 +299,11 @@ private fun CharacterSheetContent(
                         },
                         onUndo = {
                             flushFocusedEdits()
-                            draft.undo()?.let(onAutosave)
+                            draft.undo()?.let(onAutosave) ?: scope.launch { undoSnackbar.showSnackbar(HISTORY_CONFLICT) }
                         },
                         onRedo = {
                             flushFocusedEdits()
-                            draft.redo()?.let(onAutosave)
+                            draft.redo()?.let(onAutosave) ?: scope.launch { undoSnackbar.showSnackbar(HISTORY_CONFLICT) }
                         },
                         onSave = {
                             flushFocusedEdits()
@@ -350,22 +350,14 @@ private fun createCharacterChangeHandler(
     val removedItems = findRemovedInventoryItems(before, draftState)
     if (removedItems.isNotEmpty()) {
         scope.launch {
-            val restored = promptUndoInventoryRemoval(
-                snackbarHostState = undoSnackbar,
-                removedItems = removedItems,
-                before = before,
-                draftState = draftState,
-                latestCharacter = { draft.current.value },
-            )
-            if (restored != null) {
-                draft.recordEdit(draft.current.value, restored)?.let(onAutosave)
+            if (promptUndoInventoryRemoval(undoSnackbar, removedItems)) {
+                draft.undo(draftState)?.let(onAutosave) ?: undoSnackbar.showSnackbar(HISTORY_CONFLICT)
             }
         }
     }
 }
 
-private fun Character.withNextEditTimestamp(previousUpdatedAt: Long): Character =
-    copy(updatedAt = maxOf(System.currentTimeMillis(), previousUpdatedAt + 1), dirty = true)
+private const val HISTORY_CONFLICT = "A ficha mudou. Revise as alterações antes de usar o histórico."
 
 private fun findRemovedInventoryItems(
     before: Character,
@@ -376,10 +368,7 @@ private fun findRemovedInventoryItems(
 private suspend fun promptUndoInventoryRemoval(
     snackbarHostState: SnackbarHostState,
     removedItems: List<com.kinderman.sdo.domain.model.InventoryItem>,
-    before: Character,
-    draftState: Character,
-    latestCharacter: () -> Character,
-): Character? {
+): Boolean {
     val message = if (removedItems.size == 1) {
         "${removedItems.single().name.ifBlank { "Item" }} removido"
     } else {
@@ -391,14 +380,7 @@ private suspend fun promptUndoInventoryRemoval(
         withDismissAction = true,
         duration = SnackbarDuration.Long,
     )
-    if (result != SnackbarResult.ActionPerformed) return null
-    val latest = latestCharacter()
-    val restored = if (latest.updatedAt == draftState.updatedAt) {
-        before
-    } else {
-        latest.copy(inventory = (latest.inventory + removedItems).distinctBy { it.id })
-    }
-    return restored.withNextEditTimestamp(latest.updatedAt)
+    return result == SnackbarResult.ActionPerformed
 }
 
 fun sheetAccessSubtitle(

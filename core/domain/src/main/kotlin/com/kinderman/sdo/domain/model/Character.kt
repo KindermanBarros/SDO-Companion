@@ -479,7 +479,7 @@ data class Character(
         .filter { it.inventoryState == InventoryState.EQUIPPED && !it.isBroken }
         .filter { it.isContainerItem() }
         .maxOfOrNull(InventoryItem::backpackCapacity) ?: 0
-    val maximumLoad: Int get() = 2 + attributeValue("FOR") + backpackCapacity
+    val maximumLoad: Int get() = loadCapacityBreakdown().total
     val excessLoad: Int get() = (currentLoad - maximumLoad).coerceAtLeast(0)
     val loadCondition: LoadCondition get() = when {
         excessLoad >= 4 -> LoadCondition.IMMOBILE
@@ -502,20 +502,11 @@ data class Character(
     val arcaneBase: Int get() = attributeValue("POD") + skillValue("POD", "Arcano")
     val energyBase: Int get() = attributeValue("VIG") + skillValue("VIG", "Energia")
 
-    val lifeMaximum: Int get() = (lifeBase + life.adjustment + progressionLifeBonus + powerModifier(AbilityModifierTarget.RESOURCE_MAXIMUM, "LIFE")).coerceAtLeast(0)
-    val sanityMaximum: Int get() = (sanityBase + sanity.adjustment + progressionSanityBonus + powerModifier(AbilityModifierTarget.RESOURCE_MAXIMUM, "SANITY")).coerceAtLeast(0)
-    val arcaneMaximum: Int get() = (arcaneBase + arcane.adjustment + progressionArcaneBonus + powerModifier(AbilityModifierTarget.RESOURCE_MAXIMUM, "ARCANE")).coerceAtLeast(0)
-    val energyMaximum: Int get() = (energyBase + energy.adjustment + progressionEnergyBonus + powerModifier(AbilityModifierTarget.RESOURCE_MAXIMUM, "ENERGY")).coerceAtLeast(0)
-    val destinyMaximum: Int get() = (
-        derivedDivineEffects().destinyBaseCeiling +
-            destiny.adjustment +
-            powerModifier(AbilityModifierTarget.RESOURCE_MAXIMUM, "DESTINY")
-    ).coerceAtLeast(0)
-
-    fun lifeCalculation() = CalculatedValue(lifeBase, life.adjustment, powerValueModifiers(AbilityModifierTarget.RESOURCE_MAXIMUM, "LIFE"))
-    fun sanityCalculation() = CalculatedValue(sanityBase, sanity.adjustment, powerValueModifiers(AbilityModifierTarget.RESOURCE_MAXIMUM, "SANITY"))
-    fun arcaneCalculation() = CalculatedValue(arcaneBase, arcane.adjustment, powerValueModifiers(AbilityModifierTarget.RESOURCE_MAXIMUM, "ARCANE"))
-    fun energyCalculation() = CalculatedValue(energyBase, energy.adjustment, powerValueModifiers(AbilityModifierTarget.RESOURCE_MAXIMUM, "ENERGY"))
+    val lifeMaximum: Int get() = lifeMaximumBreakdown().total
+    val sanityMaximum: Int get() = sanityMaximumBreakdown().total
+    val arcaneMaximum: Int get() = arcaneMaximumBreakdown().total
+    val energyMaximum: Int get() = energyMaximumBreakdown().total
+    val destinyMaximum: Int get() = destinyMaximumBreakdown().total
 
     fun protectionBase(name: String): Int = when (name) {
         "Geral" -> 10 + equippedGeneralProtection
@@ -526,14 +517,20 @@ data class Character(
         else -> 0
     }
 
-    fun protectionTotal(name: String): Int =
-        (protectionBase(name) + (protectionAdjustments[name] ?: 0) + powerModifier(AbilityModifierTarget.PROTECTION, name) +
-            dodgeLoadAdjustment.takeIf { name == "Esquiva" }.orZero()).coerceAtLeast(0)
+    fun protectionTotal(name: String): Int = protectionCalculation(name).total
 
-    fun protectionCalculation(name: String) = CalculatedValue(
-        base = protectionBase(name),
-        adjustment = (protectionAdjustments[name] ?: 0) + dodgeLoadAdjustment.takeIf { name == "Esquiva" }.orZero(),
-    )
+    fun protectionCalculation(name: String): CalculatedValue {
+        if (name == "Geral") return generalProtectionBreakdown()
+        val load = if (name == "Esquiva") dodgeLoadAdjustment else 0
+        return CalculatedValue(
+            base = protectionBase(name),
+            adjustment = protectionAdjustments[name] ?: 0,
+            modifiers = buildList {
+                addAll(powerValueModifiers(AbilityModifierTarget.PROTECTION, name))
+                if (load != 0) add(ValueModifier(ModifierSourceType.OTHER, "load", "Sobrecarga", load))
+            },
+        ).nonNegative()
+    }
 
     fun calculatedProtections(): Map<String, Int> = defaultProtectionNames.associateWith(::protectionTotal)
 
@@ -549,19 +546,9 @@ data class Character(
     fun equipmentDurabilityBonus(itemId: String): Int = EquipmentEffectEngine.resolve(this).durabilityBonus(itemId)
     val activeEquipmentRules: List<EquipmentEffectAudit> get() = EquipmentEffectEngine.resolve(this).activeRules
 
-    fun localProtection(region: BodyRegion): Int {
-        val equippedIds = region.equippedItemIds.toSet()
-        val typed = EquipmentEffectEngine.resolve(this).entries
-            .filter { it.type == ItemEffectType.PL && it.itemId in equippedIds }
-        return region.localProtection + typed.sumOf { it.value }
-    }
+    fun localProtection(region: BodyRegion): Int = localProtectionBreakdown(region).total
 
-    fun localProtection(region: BodyRegionState): Int {
-        val equippedIds = region.equippedItemIds.mapTo(mutableSetOf()) { it.value }
-        val typed = EquipmentEffectEngine.resolve(this).entries
-            .filter { it.type == ItemEffectType.PL && it.itemId in equippedIds }
-        return region.protection.localProtection + typed.sumOf { it.value }
-    }
+    fun localProtection(region: BodyRegionState): Int = localProtectionBreakdown(region.toLegacyRegion()).total
 
     fun equippedItems(region: BodyRegion): List<InventoryItem> =
         inventory.filter {
@@ -671,25 +658,14 @@ data class Character(
         return CalculatedValue(
             base = skill?.value ?: 0,
             adjustment = skill?.modifier ?: 0,
-            modifiers = equippedKnowledgeModifiers(basicKnowledgeId(attributeAcronym, skillName), skillName),
+            modifiers = equippedKnowledgeModifiers(basicKnowledgeId(attributeAcronym, skillName), skillName) +
+                powerValueModifiers(AbilityModifierTarget.KNOWLEDGE, skillName),
         )
     }
 
     private fun attributeValue(acronym: String): Int = attributeTotal(acronym)
 
     private fun skillValue(attributeAcronym: String, skillName: String): Int = basicKnowledgeTotal(attributeAcronym, skillName)
-
-    private fun powerModifier(type: AbilityModifierTarget, target: String): Int {
-        val legacy = activePowerModifiers()
-            .filter { (power, modifier) ->
-                abilities.none { it.id == power.id } && modifier.targetType == type && modifier.targetId.equals(target, true)
-            }
-            .sumOf { it.second.value }
-        return legacy + canonicalAbilityBonuses(type, target).sumOf { it.third } + activeModifierBonus(type, target)
-    }
-
-    private fun activeModifierBonus(type: AbilityModifierTarget, target: String): Int =
-        resolveStacking(activeModifiers.filter { it.activation == null && it.matches(type, target) }).sumOf(ActiveModifier::amount)
 
     internal fun powerValueModifiers(type: AbilityModifierTarget, target: String): List<ValueModifier> {
         val legacy = activePowerModifiers()
@@ -702,7 +678,7 @@ data class Character(
         val canonical = canonicalAbilityBonuses(type, target).map { (id, name, value) ->
             ValueModifier(ModifierSourceType.TRAIT, id, name, value)
         }
-        val active = activeModifiers.filter { it.activation == null && it.matches(type, target) }
+        val active = activeModifiers.filter { it.activation == null && it.target.matches(type, target) }
             .let(::resolveStacking)
             .map { modifier ->
                 ValueModifier(ModifierSourceType.TRAIT, modifier.modifierId, "Modificador ativo", modifier.amount)
@@ -725,7 +701,7 @@ data class Character(
         is PassiveState.ManualToggle -> state.active
         PassiveState.ItemBound -> {
             val itemId = (source?.sourceRef as? SourceRef.Item)?.itemInstanceId?.value
-            inventory.any { item -> item.id == itemId && !item.isBroken && item.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED) }
+            hasActivePowerItem(itemId)
         }
         null -> false
     }
@@ -745,15 +721,6 @@ data class Character(
         SpendableResource.PM -> "ARCANE"
         SpendableResource.PE -> "ENERGY"
         SpendableResource.PD -> "DESTINY"
-    }
-
-    private fun ActiveModifier.matches(type: AbilityModifierTarget, target: String): Boolean = when (val value = this.target) {
-        is BonusTarget.AttributeTarget -> type == AbilityModifierTarget.ATTRIBUTE && value.attribute.name.equals(target, true)
-        is BonusTarget.BasicKnowledgeTarget -> type == AbilityModifierTarget.KNOWLEDGE &&
-            (value.knowledge.name.equals(target, true) || normalizeAbilityName(value.knowledge.label) == normalizeAbilityName(target))
-        is BonusTarget.SpecialKnowledgeTarget -> type == AbilityModifierTarget.KNOWLEDGE && value.specialKnowledgeId.value.equals(target, true)
-        is BonusTarget.ResourceMaxTarget -> type == AbilityModifierTarget.RESOURCE_MAXIMUM && value.resource.characterResourceName().equals(target, true)
-        is BonusTarget.ProtectionTarget -> type == AbilityModifierTarget.PROTECTION && value.protection.name.equals(target, true)
     }
 
     private fun resolveStacking(modifiers: List<ActiveModifier>): List<ActiveModifier> = buildList {
@@ -786,7 +753,6 @@ data class Character(
 fun basicKnowledgeId(attributeAcronym: String, skillName: String): String =
     "basic:${attributeAcronym.uppercase()}:${skillName.lowercase()}"
 
-private fun Int?.orZero() = this ?: 0
 
 private val NOTE_SEQ_ID_PREFIX = Regex("^seq-(\\d+)-")
 

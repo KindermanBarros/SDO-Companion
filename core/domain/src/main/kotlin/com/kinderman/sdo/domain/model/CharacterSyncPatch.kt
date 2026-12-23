@@ -262,6 +262,10 @@ private fun changedInventoryItemFields(a: InventoryItem, b: InventoryItem): Set<
     diff("enhancementChargesCurrent", a.enhancementChargesCurrent, b.enhancementChargesCurrent)
     diff("enhancementChargesMax", a.enhancementChargesMax, b.enhancementChargesMax)
     diff("mechanicalEffects", a.mechanicalEffects, b.mechanicalEffects)
+    diff("targetRegions", a.targetRegions, b.targetRegions)
+    diff("wieldedHands", a.wieldedHands, b.wieldedHands)
+    diff("handsRequiredOverride", a.handsRequiredOverride, b.handsRequiredOverride)
+    diff("range", a.range, b.range)
     diff("dataVersion", a.dataVersion, b.dataVersion)
 }
 
@@ -304,6 +308,10 @@ private fun patchInventoryItem(target: InventoryItem, source: InventoryItem, fie
     enhancementChargesCurrent = fields.pick("enhancementChargesCurrent", target.enhancementChargesCurrent, source.enhancementChargesCurrent),
     enhancementChargesMax = fields.pick("enhancementChargesMax", target.enhancementChargesMax, source.enhancementChargesMax),
     mechanicalEffects = fields.pick("mechanicalEffects", target.mechanicalEffects, source.mechanicalEffects),
+    targetRegions = fields.pick("targetRegions", target.targetRegions, source.targetRegions),
+    wieldedHands = fields.pick("wieldedHands", target.wieldedHands, source.wieldedHands),
+    handsRequiredOverride = fields.pick("handsRequiredOverride", target.handsRequiredOverride, source.handsRequiredOverride),
+    range = fields.pick("range", target.range, source.range),
     dataVersion = fields.pick("dataVersion", target.dataVersion, source.dataVersion),
 )
 

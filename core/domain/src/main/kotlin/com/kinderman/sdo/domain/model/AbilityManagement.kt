@@ -330,11 +330,13 @@ fun formattedAbilityDuration(type: AbilityDuration, value: Int, unit: AbilityTim
     else -> type.label
 }
 
+internal fun Character.hasActivePowerItem(itemId: String?): Boolean = inventory.any {
+    it.id == itemId && !it.isScrap && !it.isBroken &&
+        it.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED)
+}
+
 fun Character.isPowerActive(power: Power): Boolean = when (power.canonicalSource) {
-    AbilitySource.ITEM -> inventory.any {
-        it.id == power.linkedItemId && !it.isScrap && !it.isBroken &&
-            it.inventoryState in setOf(InventoryState.EQUIPPED, InventoryState.WIELDED)
-    }
+    AbilitySource.ITEM -> hasActivePowerItem(power.linkedItemId)
     else -> power.active
 }
 

@@ -101,3 +101,10 @@ These expectations supersede the phase 2 inventory for the edited controls.
 2. Finish an exceptional allocation. Confirm missing identity, invalid references and invalid item costs still block creation. Compare starter defaults on and off. Reopening heritage must preserve balances.
 3. Change level alone, skip remaining milestone choices and keep duplicate names with separate IDs. Edit a power and check all five balances.
 4. Store a third quick item, exceed load, equip and unequip armor. Reopen and check storage, hand references and bonuses. At zero life or four failures check healing and manual integrity controls. Confirm undo and redo.
+
+## Phase 5 manual checks
+
+1. Compare resource and protection totals in the sheet, calculation details, Session and campaign after progression, manual adjustments and temporary effects. Equip and remove a basic knowledge bonus.
+2. Move a one-handed weapon between hands, replace two items with a two-handed weapon, unequip it, undo and redo. Reopen after each save. Check both hands, worn gloves, attack and local protection. A shield on the back must give no general protection.
+3. Lower a maximum below current, then spend one. Check that exactly one was spent, healing does not lower current, and the new maximum persists offline and after reconnecting.
+4. Have a second editor adjust current life before undoing a gear bonus. Keep their balance. A conflicting change to the same grip must stop the reversal and display a warning.

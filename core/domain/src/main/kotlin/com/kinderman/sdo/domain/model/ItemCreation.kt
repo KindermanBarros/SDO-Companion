@@ -99,6 +99,7 @@ private val EQUIPPED_OR_WIELDED = setOf(InventoryState.EQUIPPED, InventoryState.
 private fun InventoryItem.isEffectActive(effect: ItemEffect): Boolean {
     val suppressedByScrap = isScrap && (effect.id in modificationIds || effect.type in SCRAP_SUPPRESSED_EFFECT_TYPES)
     if (suppressedByScrap) return false
+    if (effect.type == ItemEffectType.PG && isShieldItem() && inventoryState != InventoryState.WIELDED) return false
     return when (effect.condition) {
         ItemEffectCondition.EQUIPPED -> inventoryState in EQUIPPED_OR_WIELDED
         ItemEffectCondition.WIELDED -> inventoryState == InventoryState.WIELDED
