@@ -199,7 +199,7 @@ private fun SpecialKnowledgeFields(
         it.first.equals(knowledge.attribute.trim(), ignoreCase = true)
     }?.first.orEmpty()
     val hasAttribute = selectedAttribute.isNotBlank()
-    val maxLevel = options.limits.knowledgeBaseMaximum(knowledge)
+    val maxLevel = options.limits.knowledgeBaseMaximum
     val levelEnabled = options.enabled && options.initialLevel == null && hasAttribute && maxLevel > 0
     val selectAttributeLabel = stringResource(R.string.knowledge_select_attribute)
 

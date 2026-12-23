@@ -2,6 +2,12 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-23 00:39 America/La_Paz — Simplification phase 4 (InDevReview)
+
+- Session records use separately from optional spending and selected effects. Rolled effects use table totals. Preserve authorization, Ash handling, valid IDs and resource solvency. A changed ability requires review again.
+- Creation budgets and progression packages are guidance. Starter supplies and replenishment are opt-in. Keep explicit injury and integrity separate, preserve quick access and backpack choices, and retain balances when editing powers.
+- [Manual checks](product/requirements/character-sheets.md#phase-4-manual-checks) pending. Branch CI owns builds and static checks. No automated tests until the final phase. Next, reconcile managed values across editors.
+
 ## 2026-12-22 11:50 America/La_Paz — Simplification phase 3 (InDevReview)
 
 - Replaced implicit divine settlement and narrative gates with direct pillar, suppression and fate controls. Shared optional payments use existing Destiny and named scene history. Vessel grants survive deactivation. Tab visibility and life adjustments remain independent. Removed automatic channel penalties and effect removal.

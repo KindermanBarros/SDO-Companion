@@ -251,7 +251,7 @@ private fun StructuredBuilderActiveContent(
             secondaryLabel = if (stepIndex > 0) "Voltar" else "Cancelar",
             onSecondary = { if (stepIndex > 0) onDraftChange(draft.copy(step = stepIndex)) else onDismiss() },
             primaryLabel = structuredBuilderPrimaryLabel(isLastStep, allowedByBudget, initialCreation, builtCost),
-            primaryEnabled = !isLastStep || allowedByBudget,
+            primaryEnabled = !isLastStep || !initialCreation || builtCost != null,
             onPrimary = {
                 if (!isLastStep) onDraftChange(draft.copy(step = stepIndex + 2))
                 else onAdd(state.built.toInventoryItem(initialCreation = initialCreation))
@@ -267,7 +267,7 @@ private fun structuredBuilderPrimaryLabel(
     builtCost: Int?,
 ): String = when {
     !isLastStep -> "Continuar"
-    !allowedByBudget -> "Saldo PH insuficiente"
+    !allowedByBudget -> "Adicionar acima do orçamento"
     initialCreation && builtCost != null -> "Criar item • $builtCost PH"
     else -> "Criar item"
 }

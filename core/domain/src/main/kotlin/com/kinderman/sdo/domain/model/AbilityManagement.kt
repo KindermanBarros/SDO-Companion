@@ -116,7 +116,7 @@ fun Character.withAddedAbility(ability: MysticAbility, reuseExistingAsh: Boolean
     if (reuseExistingAsh && ability.isAsh) {
         mysticAbilities.firstOrNull { it.uniqueKey == ability.uniqueKey }?.let { return this }
     }
-    require(canUseAbilityKey(ability)) { "Já existe uma entrada com esse nome" }
+    require(mysticAbilities.none { it.id == ability.id }) { "Identificador de habilidade repetido." }
     if (!ability.isAsh) return copy(mysticAbilities = mysticAbilities + ability.canonicalized())
     val item = InventoryItem(
         name = ability.name,
@@ -183,17 +183,12 @@ private fun createAshInventoryItem(
 )
 
 fun Character.withAddedPower(power: Power): Character {
-    require(power.name.isBlank() || powers.none { normalizeAbilityName(it.name) == normalizeAbilityName(power.name) }) {
-        "Já existe uma entrada com esse nome"
-    }
+    require(powers.none { it.id == power.id }) { "Identificador de poder repetido." }
     return copy(powers = powers + power.canonicalized())
 }
 
 fun Character.withUpdatedPower(power: Power): Character {
-    require(power.name.isBlank() || powers.none { it.id != power.id && normalizeAbilityName(it.name) == normalizeAbilityName(power.name) }) {
-        "Já existe uma entrada com esse nome"
-    }
-    return copy(powers = powers.map { if (it.id == power.id) power.canonicalized() else it }).constrainedToResourceMaximums()
+    return copy(powers = powers.map { if (it.id == power.id) power.canonicalized() else it })
 }
 
 fun Power.canonicalized(): Power {
@@ -246,7 +241,6 @@ fun Character.resolveAbilityDuplicate(group: AbilityDuplicateGroup, keepId: Stri
 }
 
 fun Character.withUpdatedAbility(ability: MysticAbility): Character {
-    require(canUseAbilityKey(ability, ability.id)) { "Já existe uma entrada com esse nome" }
     val old = mysticAbilities.firstOrNull { it.id == ability.id } ?: return withAddedAbility(ability)
     val updated = copy(mysticAbilities = mysticAbilities.map { if (it.id == ability.id) ability.canonicalized() else it })
     return when {
@@ -303,12 +297,6 @@ fun Character.withAshDoses(abilityId: String, doses: Int): Character = copy(inve
     if (it.linkedAshId == abilityId) it.copy(quantity = doses.coerceAtLeast(0)) else it
 })
 
-fun Character.canUseAbilityKey(candidate: MysticAbility, ignoredId: String? = null): Boolean {
-    if (candidate.name.isBlank()) return true
-    val key = candidate.uniqueKey
-    return mysticAbilities.none { it.id != ignoredId && it.uniqueKey == key }
-}
-
 val MysticAbility.isAsh: Boolean get() = type.equals("Cinza", true)
 val MysticAbility.uniqueKey: String
     get() = if (isAsh) "${normalizeAbilityName(name)}:${ashPurity.name}" else "${type.lowercase()}:${normalizeAbilityName(name)}"
@@ -353,11 +341,3 @@ fun Character.isPowerActive(power: Power): Boolean = when (power.canonicalSource
 fun Character.activePowerModifiers(): List<Pair<Power, AbilityModifier>> = powers
     .filter { it.executionType == AbilityExecution.PASSIVE && it.grantsPermanentBonus && isPowerActive(it) }
     .flatMap { power -> power.modifiers.map { power to it } }
-
-fun Character.constrainedToResourceMaximums(): Character = copy(
-    life = life.copy(current = life.current.coerceIn(0, lifeMaximum)),
-    sanity = sanity.copy(current = sanity.current.coerceIn(0, sanityMaximum)),
-    arcane = arcane.copy(current = arcane.current.coerceIn(0, arcaneMaximum)),
-    energy = energy.copy(current = energy.current.coerceIn(0, energyMaximum)),
-    destiny = destiny.copy(current = destiny.current.coerceIn(0, destinyMaximum)),
-)

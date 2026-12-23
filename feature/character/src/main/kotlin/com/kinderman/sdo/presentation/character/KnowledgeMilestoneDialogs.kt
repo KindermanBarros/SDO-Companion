@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.kinderman.sdo.domain.catalog.withKnowledgeLevel
 import com.kinderman.sdo.domain.catalog.cancelKnowledgeLevelRequest
 import com.kinderman.sdo.domain.catalog.eligibleMilestoneRewards
 import com.kinderman.sdo.domain.catalog.resolveKnowledgeMilestone
@@ -53,7 +54,19 @@ internal fun PendingKnowledgeMilestoneDialogs(
             onFailure = { failure -> error = failure.message ?: fallback },
         )
     }
-    if (!creatingSpecialization) {
+    var choosing by rememberSaveable(knowledge.id, level) { mutableStateOf(false) }
+    if (!choosing) {
+        MilestoneChoice(
+            level = level,
+            cancel = { onChange(character.cancelKnowledgeLevelRequest(knowledge.id)) },
+            choose = { choosing = true },
+            skip = {
+                val target = knowledge.pendingTargetLevel ?: level
+                val cleared = character.cancelKnowledgeLevelRequest(knowledge.id)
+                onChange(cleared.withKnowledgeLevel(knowledge.id, target, catalog))
+            },
+        )
+    } else if (!creatingSpecialization) {
         CatalogPickerDialog(
             title = stringResource(R.string.knowledge_milestone_title, level),
             entries = character.eligibleMilestoneRewards(knowledge, catalog),
@@ -115,6 +128,22 @@ internal fun PendingKnowledgeMilestoneDialogs(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MilestoneChoice(level: Int, cancel: () -> Unit, choose: () -> Unit, skip: () -> Unit) {
+    SdoAdaptiveDialog(
+        title = "Marco de nível $level",
+        onDismiss = cancel,
+        actions = {
+            SdoTextButton(onClick = cancel) { AdaptiveSingleLineText("Cancelar") }
+        },
+    ) {
+        Column {
+            SdoTextButton(onClick = choose) { AdaptiveSingleLineText("Escolher recompensa") }
+            SdoTextButton(onClick = skip) { AdaptiveSingleLineText("Pular escolhas restantes e aplicar nível") }
         }
     }
 }

@@ -110,7 +110,7 @@ internal class SparkSessionCommandCoordinator(
                 ?.mechanicalEffects.orEmpty()
             require(itemEffects.isEmpty()) { "Efeitos de consumo exigem um ajuste explÃ­cito da Mestre." }
         }
-        if (command.type == SessionOperationType.ABILITY_USE) {
+        if (command.type == SessionOperationType.ABILITY_USE && command.payCost) {
             val cost = currentProjected.allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.cost
             require(cost !is AbilityCost.AshCost) { "Este custo exige um ajuste explÃ­cito da Mestre." }
         }

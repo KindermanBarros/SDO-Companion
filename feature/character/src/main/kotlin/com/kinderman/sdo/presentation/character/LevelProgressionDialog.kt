@@ -69,6 +69,11 @@ internal fun LevelProgressionDialog(
                     choices = emptyMap()
                     confirmedReduction = false
                 }
+                if (target > character.level) {
+                    SdoTextButton(onClick = { onConfirm(character.copy(level = target)) }) {
+                        Text("Alterar só o nível, sem recompensas")
+                    }
+                }
                 if (target < character.level) {
                     LevelReductionWarning(
                         confirmed = confirmedReduction,

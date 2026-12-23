@@ -37,6 +37,11 @@ data class SessionCommand(
     val condition: ConditionPayload? = null,
     val conditionId: ConditionInstanceId? = null,
     val bodyRegion: BodyRegionSlot? = null,
+    val expectedAbility: Ability? = null,
+    val payCost: Boolean = false,
+    val selectedEffects: Set<Int> = emptySet(),
+    val rollTotals: Map<Int, Int> = emptyMap(),
+
 )
 
 @Serializable
@@ -266,11 +271,9 @@ private fun Character.buildCommandCanonicalPayload(command: SessionCommand): Can
     }
     SessionOperationType.ABILITY_USE -> allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.let { ability ->
         CanonicalSessionPayload(
-            effectOperations = ability.mechanicalEffect?.operations.orEmpty().map {
-                it.withChannelingDuration(ability.duration)
-            },
+            effectOperations = ability.selectedOperations(command),
             abilityId = ability.id,
-            abilityCost = ability.cost,
+            abilityCost = ability.cost.takeIf { command.payCost },
         )
     }
     else -> null
@@ -278,41 +281,60 @@ private fun Character.buildCommandCanonicalPayload(command: SessionCommand): Can
 
 private fun Character.useAbility(command: SessionCommand): Character {
     allCanonicalAbilitiesSafely().firstOrNull { it.id == command.targetId }?.let { ability ->
+        require(command.expectedAbility == null || command.expectedAbility == ability) {
+            "A habilidade mudou. Revise o custo e os efeitos novamente."
+        }
         return useCanonicalAbility(ability, command)
     }
+    require(command.expectedAbility == null) { "Habilidade indisponível. Atualize a ficha." }
     powers.firstOrNull { it.id == command.targetId }?.let { power ->
-        require(power.available) { "Este poder não está disponível agora." }
+        if (!command.payCost) return this
         return payCanonicalAbilityCost(power.costType, power.costValue, power.id)
     }
     val abilityIndex = mysticAbilities.indexOfFirst { it.id == command.targetId }
     require(abilityIndex >= 0) { "Habilidade não encontrada." }
-    return useLegacyMysticAbility(abilityIndex)
+    return if (command.payCost) useLegacyMysticAbility(abilityIndex) else this
 }
 
 private fun Character.useCanonicalAbility(ability: Ability, command: SessionCommand): Character {
-    require(ability.available) { "Esta habilidade não está disponível agora." }
-    val isDivinePower = ability.isDivinePowerCost()
-    val prepared = if (ability.requiresChanneling(isDivinePower)) channelDivineOrArcanePower() else this
-    val paid = prepared.payAbilityCost(ability)
-    return ability.mechanicalEffect?.operations.orEmpty().foldIndexed(paid) { index, current, operation ->
+    val paid = if (command.payCost) payAbilityCost(ability) else this
+    return ability.selectedOperations(command).foldIndexed(paid) { index, current, operation ->
         current.applyEffectOperation(
-            operation.withChannelingDuration(ability.duration),
+            operation,
             idempotencyKey = "${command.idempotencyKey}:$index",
             reason = "Uso de habilidade: ${ability.id}",
         ).character
     }
 }
 
-private fun Ability.isDivinePowerCost(): Boolean = (cost as? AbilityCost.PowerCost)?.let {
-    it.resource == SpendableResource.PD || it.isDivineOrLuckBased
-} == true
+fun EffectOperation.rollDice(): Dice? {
+    val amount = when (this) {
+        is EffectOperation.Damage -> amount
+        is EffectOperation.Healing -> amount
+        else -> null
+    }
+    return (amount as? DiceOrNumber.Roll)?.dice
+}
 
-private fun Ability.requiresChanneling(isDivinePower: Boolean): Boolean =
-    kind in setOf(AbilityKind.SPELL, AbilityKind.RUNE) || isDivinePower || duration?.requiresChanneling == true
+private fun Ability.selectedOperations(command: SessionCommand): List<EffectOperation> {
+    val operations = mechanicalEffect?.operations.orEmpty()
+    return command.selectedEffects.sorted().map { index ->
+        val operation = operations.getOrNull(index) ?: error("Efeito indisponível. Abra a habilidade novamente.")
+        val resolved = if (operation.rollDice() == null) operation else {
+            val total = requireNotNull(command.rollTotals[index]) { "Informe o resultado da rolagem." }
+            require(total >= 0) { "Resultado negativo." }
+            when (operation) {
+                is EffectOperation.Damage -> operation.copy(amount = DiceOrNumber.Fixed(total))
+                is EffectOperation.Healing -> operation.copy(amount = DiceOrNumber.Fixed(total))
+                else -> operation
+            }
+        }
+        resolved.withChannelingDuration(duration)
+    }
+}
 
 private fun Character.useLegacyMysticAbility(abilityIndex: Int): Character {
     val ability = mysticAbilities[abilityIndex]
-    require(ability.available) { "Esta habilidade não está disponível agora." }
     val isRune = ability.type.equals("Runa", true)
     val prepared = if (isRune) {
         copy(
@@ -330,8 +352,7 @@ private fun Character.useLegacyMysticAbility(abilityIndex: Int): Character {
         this
     }
     val costType = if (isRune) AbilityCostType.ARCANE else ability.costType
-    val channeled = if (isRune || ability.type.equals("Magia", true)) prepared.channelDivineOrArcanePower() else prepared
-    return channeled.payCanonicalAbilityCost(costType, ability.costValue, ability.id)
+    return prepared.payCanonicalAbilityCost(costType, ability.costValue, ability.id)
 }
 
 private fun Character.payAbilityCost(ability: Ability): Character = when (val cost = ability.cost) {
@@ -605,7 +626,7 @@ private fun Character.applyConsumeItemStateEffect(
 
 private fun DiceOrNumber.resolveAmount(): Int = when (this) {
     is DiceOrNumber.Fixed -> value
-    is DiceOrNumber.Roll -> dice.count * dice.die / 2 + dice.bonus
+    is DiceOrNumber.Roll -> error("Informe o resultado da rolagem antes de aplicar o efeito.")
 }.coerceAtLeast(0)
 
 private fun SpendableResource.toSessionResource(): SessionResource = when (this) {

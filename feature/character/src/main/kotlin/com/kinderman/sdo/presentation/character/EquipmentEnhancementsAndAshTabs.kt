@@ -56,7 +56,6 @@ internal fun EnhancementsTabContent(
         if (mode.isCreation) {
             CreationEnhancementsContent(
                 options = options,
-                remainingHeritage = mode.remainingHeritageOrNull,
                 onDismiss = onDismiss,
                 onAdd = onAdd,
             )
@@ -75,7 +74,6 @@ internal fun EnhancementsTabContent(
 @Composable
 private fun CreationEnhancementsContent(
     options: List<ItemPart>,
-    remainingHeritage: Int?,
     onDismiss: () -> Unit,
     onAdd: (InventoryItem) -> Unit,
 ) {
@@ -98,7 +96,7 @@ private fun CreationEnhancementsContent(
             itemsIndexed(categories, key = { _, cat -> cat }) { _, category ->
                 val eligible = options.filter {
                     ItemCreationRules.enhancementCategory(it.id) == category &&
-                        (it.creationCost ?: Int.MAX_VALUE) <= (remainingHeritage ?: Int.MAX_VALUE)
+                        it.creationCost != null
                 }
                 val minCost = eligible.mapNotNull(ItemPart::creationCost).minOrNull()
                 SdoInsetCard(contentPadding = 12.dp, verticalSpacing = 6.dp) {
@@ -419,11 +417,11 @@ private fun AshVariantDetailContent(
             secondaryLabel = "Voltar à lista",
             onSecondary = onBack,
             primaryLabel = when {
-                !allowed -> "Saldo PH insuficiente"
+                !allowed -> "Adicionar acima do orçamento"
                 remainingHeritage != null && previewCost != null -> "Adicionar • $previewCost PH"
                 else -> "Adicionar cinzas"
             },
-            primaryEnabled = allowed,
+            primaryEnabled = selected != null && previewCost != null,
             onPrimary = { selected?.let { onAdd(it, doses.coerceAtLeast(1)) } },
         )
     }

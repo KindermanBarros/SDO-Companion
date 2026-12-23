@@ -223,7 +223,7 @@ private fun AttributeBasicKnowledgeRow(
         if (skillCalculation.adjustment != 0) add("Ajuste ${skillCalculation.adjustment.signed()}")
         addAll(skillCalculation.modifiers.filter { it.value != 0 }.map { "${it.label} [${it.sourceType.name}] ${it.value.signed()}" })
     }
-    val maximum = limits.knowledgeBaseMaximum(skill.value)
+    val maximum = limits.knowledgeBaseMaximum
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TwoFields(
             first = { modifier -> Column(modifier) {

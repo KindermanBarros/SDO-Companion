@@ -31,7 +31,7 @@ fun Character.hasKnowledgeAttribute(knowledge: SpecialKnowledge): Boolean =
 
 fun Character.maximumKnowledgeLevel(knowledge: SpecialKnowledge): Int =
     if (hasKnowledgeAttribute(knowledge)) {
-        minOf(5, permanentAttributeValue(knowledge.attribute.trim())).coerceAtLeast(0)
+        5
     } else {
         0
     }

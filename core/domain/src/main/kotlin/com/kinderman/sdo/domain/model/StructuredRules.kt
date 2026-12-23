@@ -917,12 +917,8 @@ data class BodyState(
 
     fun withInjury(slot: BodyRegionSlot, event: InjuryEvent): BodyState =
         withUpdatedRegion(slot) { current ->
-            val newFailures = (current.failures + event.failuresAdded).coerceIn(0, 4)
-            val newState =
-                if (newFailures >= 4) BodyIntegrity.Destroyed else if (newFailures > 0) BodyIntegrity.Damaged else current.state
             current.copy(
-                failures = newFailures,
-                state = newState,
+                failures = (current.failures.toLong() + event.failuresAdded).coerceIn(0L, 4L).toInt(),
                 injuries = current.injuries + event,
             )
         }

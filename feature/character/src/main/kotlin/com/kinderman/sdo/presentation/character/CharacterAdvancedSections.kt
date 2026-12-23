@@ -402,7 +402,7 @@ private fun BodyRegionExpandedContent(
             verticalAlignment = Alignment.Bottom,
         ) {
             ChoiceField("Falhas", region.failures.coerceIn(0, 4), (0..4).toList(), enabled, Modifier.weight(1f)) { value ->
-                onUpdateRegion(region.copy(failures = value, state = bodyIntegrityForFailures(value, region.state)))
+                onUpdateRegion(region.copy(failures = value))
             }
             IntegerField("Ajuste PL", region.protection.localProtection, enabled, Modifier.weight(1f)) { value ->
                 onUpdateRegion(region.copy(protection = region.protection.copy(localProtection = value.coerceAtLeast(0))))
@@ -415,7 +415,7 @@ private fun BodyRegionExpandedContent(
         )
         BodyRegionEquipmentSummary(loadout = loadout, region = region)
         if (region.injuries.isNotEmpty()) BodyRegionInjuryHistory(injuries = region.injuries)
-        AddButton("Registrar lesão", enabled && region.failures < 4) { onUpdateRegion(region.withManualInjury()) }
+        AddButton("Registrar lesão", enabled) { onUpdateRegion(region.withManualInjury()) }
         if (onSelectHandItem != null) AddButton("Empunhar ou trocar item nesta mão", enabled, onClick = onSelectHandItem)
         AddButton("Vestir equipamentos nesta região", enabled, onClick = onSelectEquipment)
     }
@@ -466,21 +466,13 @@ private fun BodyRegionInjuryHistory(injuries: List<InjuryEvent>) {
     }
 }
 
-private fun bodyIntegrityForFailures(value: Int, currentState: BodyIntegrity): BodyIntegrity = when {
-    value >= 4 -> BodyIntegrity.Destroyed
-    value > 0 -> BodyIntegrity.Damaged
-    currentState in setOf(BodyIntegrity.Damaged, BodyIntegrity.Destroyed) -> BodyIntegrity.Intact
-    else -> currentState
-}
-
 private fun BodyRegionState.withManualInjury(): BodyRegionState {
     val nextFailures = (failures + 1).coerceAtMost(4)
     return copy(
         failures = nextFailures,
-        state = if (nextFailures >= 4) BodyIntegrity.Destroyed else BodyIntegrity.Damaged,
         injuries = injuries + InjuryEvent(
             source = Source.narrative(NarrativeSourceId("manual-injury")),
-            failuresAdded = 1,
+            failuresAdded = nextFailures - failures,
         ),
     )
 }

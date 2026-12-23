@@ -42,7 +42,7 @@ fun CharacterCreationWizard(
     val step = character.creationStep.coerceIn(1, CharacterCreation.STEP_COUNT)
     val error = CharacterCreation.flowError(step, character)
     Column(modifier.fillMaxSize()) {
-        CreationStepHeader(step = step, character = character, error = error)
+        CreationStepHeader(step = step, character = character, error = error ?: CharacterCreation.guidance(step, character))
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -61,6 +61,7 @@ fun CharacterCreationWizard(
             step = step,
             character = character,
             error = error,
+            enabled = enabled,
             onChange = onChange,
         )
     }
@@ -113,7 +114,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.creationStepItems(
     when (step) {
         1 -> item { IdentitySection(character, catalog, enabled, onOpenPhotoPicker = onOpenPhotoPicker, onChange = onChange) }
         2 -> item { AttributeSection(character, enabled, onChange, showBasicKnowledges = false) }
-        3 -> item { SpecialKnowledgeSection(character, catalog, enabled, onChange, selectionLimit = 5, lockLevels = true) }
+        3 -> item { SpecialKnowledgeSection(character, catalog, enabled, onChange, lockLevels = true) }
         4 -> {
             item { AttributeSection(character, enabled, onChange, showAttributes = false) }
             item { SpecialKnowledgeSection(character, catalog, enabled, onChange, allowEntryChanges = false) }
@@ -140,7 +141,6 @@ private fun CreationPowersStep(
             catalog = catalog.filter { it.kind == CatalogKind.POWER },
             enabled = enabled,
             onChange = onChange,
-            selectionLimit = 2,
         )
     }
 }
@@ -150,30 +150,41 @@ private fun CreationNavigationBar(
     step: Int,
     character: Character,
     error: String?,
+    enabled: Boolean,
     onChange: (Character) -> Unit,
 ) {
-    val canGoBack = step > 1 && (!character.isHeritageReselection || step > 7)
+    val canGoBack = enabled && step > 1 && (!character.isHeritageReselection || step > 7)
     val isLastStep = step >= CharacterCreation.STEP_COUNT
     val forwardLabel = when {
         !isLastStep -> "Continuar"
         character.isHeritageReselection -> "Concluir nova Herança"
         else -> "Finalizar personagem"
     }
-    val forwardEnabled = if (isLastStep) CharacterCreation.validate(character).isEmpty() else error == null
+    val forwardEnabled = enabled && error == null
+    val initialize = androidx.compose.runtime.saveable.rememberSaveable(character.id) { androidx.compose.runtime.mutableStateOf(false) }
     val onBackClick = { onChange(character.copy(creationStep = step - 1)) }
     val onForwardClick = {
-        onChange(if (isLastStep) CharacterCreation.finish(character) else character.copy(creationStep = step + 1))
+        onChange(if (isLastStep) CharacterCreation.finish(character, initialize = initialize.value) else character.copy(creationStep = step + 1))
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp).testTag("creation-navigation")) {
-        if (maxWidth < 420.dp) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.fillMaxWidth().testTag("creation-back"), onBackClick)
-                CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.fillMaxWidth().testTag("creation-forward"), onForwardClick)
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("creation-back"), onBackClick)
-                CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("creation-forward"), onForwardClick)
+    Column {
+        if (isLastStep && !character.isHeritageReselection && enabled) {
+            com.kinderman.sdo.ui.SdoFilterChip(
+                label = "Incluir itens iniciais, garantir 100 moedas e preencher recursos",
+                selected = initialize.value,
+                onClick = { initialize.value = !initialize.value },
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp).testTag("creation-navigation")) {
+            if (maxWidth < 420.dp) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.fillMaxWidth().testTag("creation-back"), onBackClick)
+                    CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.fillMaxWidth().testTag("creation-forward"), onForwardClick)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CharacterActionButton("Voltar", canGoBack, CharacterActionStyle.SECONDARY, Modifier.weight(1f).testTag("creation-back"), onBackClick)
+                    CharacterActionButton(forwardLabel, forwardEnabled, CharacterActionStyle.PRIMARY, Modifier.weight(1f).testTag("creation-forward"), onForwardClick)
+                }
             }
         }
     }

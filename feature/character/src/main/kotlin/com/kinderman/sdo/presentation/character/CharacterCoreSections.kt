@@ -209,7 +209,7 @@ private fun ManualResourceEditor(
         if (expanded) {
             ResourceCurrentControls(label, resource.current, maximum, accent, enabled) { onValue(resource.copy(current = it, maximum = maximum)) }
             if (fixedMaximum == null) ChoiceField("Máximo", maximum.coerceIn(0, 100), (0..100).toList(), enabled) {
-                onValue(resource.copy(current = resource.current.coerceAtMost(it), maximum = it))
+                onValue(resource.copy(maximum = it))
             } else Text("MÁXIMO FIXO // $fixedMaximum", color = accent, style = MaterialTheme.typography.labelSmall)
         }
     }

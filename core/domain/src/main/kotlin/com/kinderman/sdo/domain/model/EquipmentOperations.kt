@@ -19,9 +19,7 @@ object EquipmentOperations {
     /** Moves an item to a non-equipped storage state (`STORED`, `BACKPACK`, `QUICK_ACCESS`), clearing body and hand bindings. */
     fun moveToStorage(character: Character, itemId: String, state: InventoryState): Character {
         require(state !in ACTIVE_EQUIPMENT_STATES) { "Use wearItem or wieldItem for active equipment states." }
-        val item = character.inventory.firstOrNull { it.id == itemId } ?: return character
-        if (state == InventoryState.QUICK_ACCESS && !canSetQuickAccess(character, item)) return character
-        if (state == InventoryState.BACKPACK && character.backpackCapacity == 0) return character
+        if (character.inventory.none { it.id == itemId }) return character
         val updatedInventory = character.inventory.map { row ->
             if (row.id == itemId) row.withInventoryState(state).copy(wieldedHands = emptyList()) else row
         }
@@ -266,16 +264,13 @@ object EquipmentOperations {
         private val usableContainerId: String?,
         private val reserveHands: (InventoryItem, Set<BodyRegionSlot>) -> List<BodyRegionSlot>?,
     ) {
-        private val hasBackpack = usableContainerId != null
-        private var quickSlots = 0
         private val occupiedHands = linkedSetOf<BodyRegionSlot>()
 
         fun sanitize(item: InventoryItem): InventoryItem {
             if (item.isBroken && item.inventoryState in ACTIVE_EQUIPMENT_STATES) return storeCleared(item)
             return when (item.inventoryState) {
                 InventoryState.EQUIPPED -> sanitizeEquipped(item)
-                InventoryState.BACKPACK -> if (hasBackpack) item.copy(wieldedHands = emptyList()) else storeCleared(item)
-                InventoryState.QUICK_ACCESS -> sanitizeQuickAccess(item)
+                InventoryState.BACKPACK, InventoryState.QUICK_ACCESS -> item.copy(wieldedHands = emptyList())
                 InventoryState.WIELDED -> sanitizeWielded(item)
                 InventoryState.STORED -> item.copy(wieldedHands = emptyList())
             }
@@ -284,14 +279,6 @@ object EquipmentOperations {
         private fun sanitizeEquipped(item: InventoryItem): InventoryItem =
             if (item.isContainerItem() && item.id != usableContainerId) storeCleared(item)
             else item.copy(wieldedHands = emptyList())
-
-        private fun sanitizeQuickAccess(item: InventoryItem): InventoryItem =
-            if (item.effectiveLoad() <= 1 && quickSlots < 2) {
-                quickSlots++
-                item.copy(wieldedHands = emptyList())
-            } else {
-                storeCleared(item)
-            }
 
         private fun sanitizeWielded(item: InventoryItem): InventoryItem {
             val assigned = reserveHands(item, occupiedHands) ?: return storeCleared(item)
@@ -354,11 +341,6 @@ object EquipmentOperations {
         val free = EquipmentRegions.HAND_SLOTS.filter { it !in occupied }
         val combined = (explicit + free).distinct()
         return if (combined.size >= required) combined.take(required) else null
-    }
-
-    private fun canSetQuickAccess(character: Character, item: InventoryItem): Boolean {
-        if (item.effectiveLoad() > 1) return false
-        return character.inventory.count { it.id != item.id && it.inventoryState == InventoryState.QUICK_ACCESS } < 2
     }
 
     private fun clearItemFromBody(character: Character, itemIds: Set<String>): BodyState? {
@@ -427,10 +409,7 @@ fun Character.damageInventoryItem(itemId: String, amount: Int = 1): Character =
 fun Character.validInventoryStates(item: InventoryItem): List<InventoryState> = buildList {
     if (item.isWieldableItem()) add(InventoryState.WIELDED)
     if (item.isBodyEquippableItem()) add(InventoryState.EQUIPPED)
-    val quickAccessCount = inventory.count { it.inventoryState == InventoryState.QUICK_ACCESS && it.id != item.id }
-    if (item.effectiveLoad() <= 1 && (item.inventoryState == InventoryState.QUICK_ACCESS || quickAccessCount < 2)) {
-        add(InventoryState.QUICK_ACCESS)
-    }
-    if (backpackCapacity > 0) add(InventoryState.BACKPACK)
+    add(InventoryState.QUICK_ACCESS)
+    if (!item.isContainerItem()) add(InventoryState.BACKPACK)
     add(InventoryState.STORED)
 }

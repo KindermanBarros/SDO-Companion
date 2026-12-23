@@ -92,7 +92,7 @@ private fun summarizeCatalogSelection(
     val overBudget = remainingHeritage != null && selectedCost > remainingHeritage
     val missingToolName = hasMissingToolName(selectedEntries, index.resolvedCategories, toolNames)
     val previewCost = selectedCost.takeIf { mode.isCreation && selectedEntries.isNotEmpty() }
-    val canConfirm = selectedEntries.isNotEmpty() && !overBudget && !missingToolName
+    val canConfirm = selectedEntries.isNotEmpty() && !missingToolName
     return CatalogSelectionSummary(selectedEntries, previewCost, overBudget, missingToolName, canConfirm)
 }
 
@@ -211,7 +211,7 @@ private fun toggleCatalogSelection(
 
 @Composable
 private fun catalogConfirmLabel(overBudget: Boolean, missingToolName: Boolean): String = when {
-    overBudget -> stringResource(R.string.inventory_over_budget)
+    overBudget -> "Adicionar acima do orçamento"
     missingToolName -> stringResource(R.string.inventory_missing_tool_name)
     else -> stringResource(R.string.inventory_confirm_selection)
 }

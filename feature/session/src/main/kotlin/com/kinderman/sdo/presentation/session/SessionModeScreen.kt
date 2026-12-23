@@ -58,7 +58,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.kinderman.sdo.domain.model.rollDice
+import com.kinderman.sdo.ui.SdoField
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -943,26 +946,82 @@ private fun SessionDialogs(
     }
     pendingAbilityId?.let { id ->
         val ability = entries.firstOrNull { it.ability.id == id }?.ability ?: return@let
-        AlertDialog(
-            onDismissRequest = onDismissAbility,
-            title = { Text("CONFIRMAR USO") },
-            text = {
-                SdoMetadataText(
-                    "${ability.name} // ${abilityCostLabel(ability.cost)}. O custo será descontado antes da ação e o recurso nunca ficará negativo.",
-                )
-            },
-            confirmButton = {
-                SdoTextButton(
-                    onClick = {
-                        onDismissAbility()
-                        onCommand(character, SessionCommand(type = SessionOperationType.ABILITY_USE, targetId = id))
-                    },
-                    modifier = Modifier.testTag("session_confirm_ability"),
-                    enabled = !readOnly && ability.available,
-                ) { Text("USAR") }
-            },
-            dismissButton = { SdoTextButton(onDismissAbility) { Text("CANCELAR") } },
-        )
+        AbilityUseDialog(ability, readOnly, onDismissAbility) { command ->
+            onDismissAbility()
+            onCommand(character, command)
+        }
+    }
+}
+
+@Composable
+private fun AbilityUseDialog(
+    ability: Ability,
+    readOnly: Boolean,
+    dismiss: () -> Unit,
+    submit: (SessionCommand) -> Unit,
+) {
+    val operations = ability.mechanicalEffect?.operations.orEmpty()
+    var pay by remember(ability) { mutableStateOf(false) }
+    var selected by remember(ability) { mutableStateOf(emptySet<Int>()) }
+    var totals by remember(ability) { mutableStateOf(emptyMap<Int, String>()) }
+    val ready = selected.all { operations[it].rollDice() == null || totals[it]?.toIntOrNull() != null }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(ability.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Selecione apenas o que deseja aplicar. Sem seleção, o uso fica registrado sem alterar a ficha.")
+                if (!ability.available) Text("Marcada como indisponível.", color = MaterialTheme.colorScheme.error)
+                if (ability.cost.amount > 0 && ability.cost !is AbilityCost.AshCost) {
+                    SdoFilterChip(label = "Descontar ${abilityCostLabel(ability.cost)}", selected = pay, onClick = { pay = !pay })
+                } else {
+                    Text(abilityCostLabel(ability.cost))
+                }
+                operations.forEachIndexed { index, operation ->
+                    AbilityEffectChoice(operation, index in selected, totals[index].orEmpty(), {
+                        selected = if (index in selected) selected - index else selected + index
+                    }, { totals = totals + (index to it) })
+                }
+            }
+        },
+        confirmButton = {
+            SdoTextButton(
+                onClick = {
+                    submit(SessionCommand(
+                        type = SessionOperationType.ABILITY_USE,
+                        targetId = ability.id,
+                        expectedAbility = ability,
+                        payCost = pay,
+                        selectedEffects = selected,
+                        rollTotals = totals.mapValues { it.value.toIntOrNull() ?: 0 },
+                    ))
+                },
+                modifier = Modifier.testTag("session_confirm_ability"),
+                enabled = !readOnly && ready,
+            ) { Text("REGISTRAR USO") }
+        },
+        dismissButton = { SdoTextButton(dismiss) { Text("CANCELAR") } },
+    )
+}
+
+@Composable
+private fun AbilityEffectChoice(
+    operation: com.kinderman.sdo.domain.model.EffectOperation,
+    selected: Boolean,
+    total: String,
+    toggle: () -> Unit,
+    update: (String) -> Unit,
+) {
+    Column {
+        SdoFilterChip(label = operation.sessionLabel(), selected = selected, onClick = toggle)
+        val dice = operation.rollDice()
+        if (selected && dice != null) {
+            SdoField(
+                label = "Total com bônus (${dice.count}d${dice.die}, bônus ${dice.bonus})",
+                value = total,
+                onValueChange = { if (it.all(Char::isDigit)) update(it) },
+            )
+        }
     }
 }
 
@@ -1038,7 +1097,7 @@ private fun SessionAbilityHeaderRow(
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, expandedLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!expanded) {
-            SessionAbilityQuickUseButton(available = entry.ability.available, editable = editable, onUse = onUse)
+            SessionAbilityQuickUseButton(editable = editable, onUse = onUse)
         }
     }
 }
@@ -1062,18 +1121,12 @@ private fun SessionAbilityFavoriteButton(
 }
 
 @Composable
-private fun SessionAbilityQuickUseButton(
-    available: Boolean,
-    editable: Boolean,
-    onUse: () -> Unit,
-) {
-    val unavailableLabel = stringResource(R.string.session_unavailable)
-    val semanticsModifier = if (available) Modifier else Modifier.semantics { contentDescription = unavailableLabel }
+private fun SessionAbilityQuickUseButton(editable: Boolean, onUse: () -> Unit) {
     CharacterActionButton(
-        label = stringResource(if (available) R.string.session_use_short else R.string.session_unavailable_mark),
-        enabled = editable && available,
+        label = stringResource(R.string.session_use_short),
+        enabled = editable,
         style = CharacterActionStyle.PRIMARY,
-        modifier = Modifier.widthIn(min = 64.dp, max = 96.dp).testTag("session_ability_use").then(semanticsModifier),
+        modifier = Modifier.widthIn(min = 64.dp, max = 96.dp).testTag("session_ability_use"),
         onClick = onUse,
     )
 }
@@ -1088,8 +1141,8 @@ private fun SessionAbilityExpandedDetails(
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         CharacterActionButton(
-            label = stringResource(if (entry.ability.available) R.string.session_use_ability else R.string.session_unavailable),
-            enabled = editable && entry.ability.available,
+            label = stringResource(R.string.session_use_ability),
+            enabled = editable,
             style = CharacterActionStyle.PRIMARY,
             modifier = Modifier.fillMaxWidth(),
             onClick = onUse,

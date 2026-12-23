@@ -330,7 +330,7 @@ private fun StrictInventoryFooterActions(
     onChange: (Character) -> Unit,
 ) {
     val modalMode = if (character.isInCreation) ItemModalMode.Creation(remainingHeritage) else ItemModalMode.Sheet
-    val canAcquire = enabled && (!character.isInCreation || remainingHeritage > 0)
+    val canAcquire = enabled
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         InventoryAcquisitionActions(
             character = character,
@@ -341,7 +341,7 @@ private fun StrictInventoryFooterActions(
         )
         if (character.isInCreation && remainingHeritage == 0) {
             SdoMetadataText(
-                "LIMITE DE PH ATINGIDO // remova ou altere um item de herança para adicionar outro.",
+                "Orçamento de PH atingido. Confira novos gastos com a mesa.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -519,19 +519,16 @@ private fun InventoryStorageAllocationChips(
     item: InventoryItem,
     onChange: (Character) -> Unit,
 ) {
-    val canQuickAccess = item.effectiveLoad() <= 1 &&
-        (item.inventoryState == InventoryState.QUICK_ACCESS || loadout.quickAccessItems.size < 2)
-    val canUseBackpack = character.backpackCapacity > 0 && !item.isContainerItem()
-    if (canQuickAccess) {
+    val heavy = item.effectiveLoad() > 1
+    val full = item.inventoryState != InventoryState.QUICK_ACCESS && loadout.quickAccessItems.size >= 2
+    SdoFilterChip(
+        label = if (heavy || full) "Acesso rápido · fora do limite" else "Acesso rápido",
+        selected = item.inventoryState == InventoryState.QUICK_ACCESS,
+        onClick = { onChange(character.withItemInventoryState(item.id, InventoryState.QUICK_ACCESS)) },
+    )
+    if (!item.isContainerItem()) {
         SdoFilterChip(
-            label = "Acesso rápido",
-            selected = item.inventoryState == InventoryState.QUICK_ACCESS,
-            onClick = { onChange(character.withItemInventoryState(item.id, InventoryState.QUICK_ACCESS)) },
-        )
-    }
-    if (canUseBackpack) {
-        SdoFilterChip(
-            label = "Mochila",
+            label = if (character.backpackCapacity > 0) "Mochila" else "Mochila · sem capacidade",
             selected = item.inventoryState == InventoryState.BACKPACK,
             onClick = { onChange(character.withItemInventoryState(item.id, InventoryState.BACKPACK)) },
         )

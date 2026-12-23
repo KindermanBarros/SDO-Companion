@@ -29,7 +29,16 @@ data class CharacterCreationError(
     val step: Int,
     val code: CharacterCreationErrorCode,
     val message: String,
-)
+) {
+    val blocksCreation: Boolean get() = when (code) {
+        CharacterCreationErrorCode.IDENTITY_INCOMPLETE,
+        CharacterCreationErrorCode.SPECIAL_KNOWLEDGE_INCOMPLETE,
+        CharacterCreationErrorCode.SPECIAL_KNOWLEDGE_DUPLICATE,
+        CharacterCreationErrorCode.KNOWLEDGE_LIMIT,
+        CharacterCreationErrorCode.HERITAGE_ITEM_INVALID -> true
+        else -> false
+    }
+}
 
 object CharacterCreation {
     const val STEP_COUNT = 8
@@ -53,7 +62,9 @@ object CharacterCreation {
         .filter { it.acquisitionSource == com.kinderman.sdo.domain.model.ItemAcquisitionSource.HERITAGE }
         .sumOf { it.initialCreationCost() }
 
-    fun validate(character: Character): List<CharacterCreationError> = if (character.isHeritageReselection) {
+    fun validate(character: Character): List<CharacterCreationError> = review(character).filter { it.blocksCreation }
+
+    private fun review(character: Character): List<CharacterCreationError> = if (character.isHeritageReselection) {
         validateStep(7, character)
     } else {
         (1 until STEP_COUNT).flatMap { validateStep(it, character) }
@@ -171,9 +182,13 @@ object CharacterCreation {
 
     fun stepError(step: Int, character: Character): String? = validateStep(step, character).firstOrNull()?.message
 
-    fun flowError(step: Int, character: Character): String? =
-        if (character.isHeritageReselection) validateStep(7, character).firstOrNull()?.message
-        else (1..step.coerceAtMost(STEP_COUNT - 1)).firstNotNullOfOrNull { validateStep(it, character).firstOrNull()?.message }
+    fun flowError(step: Int, character: Character): String? {
+        val issues = if (step == STEP_COUNT) review(character) else validateStep(step, character)
+        return issues.firstOrNull { it.blocksCreation }?.message
+    }
+
+    fun guidance(step: Int, character: Character): String? =
+        validateStep(step, character).firstOrNull { !it.blocksCreation }?.let { "Sugestão da mesa: ${it.message}" }
 
     fun reopenHeritage(character: Character): Character {
         require(!character.isInCreation) { "A ficha ainda está em criação." }
@@ -185,7 +200,7 @@ object CharacterCreation {
         ).withValidInventoryStates().synchronizeItemPowers()
     }
 
-    fun finish(character: Character, now: Long = System.currentTimeMillis()): Character {
+    fun finish(character: Character, now: Long = System.currentTimeMillis(), initialize: Boolean = false): Character {
         val errors = validate(character)
         require(errors.isEmpty()) { errors.first().message }
         val startingItems = buildList {
@@ -198,12 +213,15 @@ object CharacterCreation {
             ))
             if (character.inventory.none { it.name.equals("Objeto pessoal", true) }) add(InventoryItem(name = "Objeto pessoal", category = "Item", effect = "Sem efeito mecânico.", quantity = 1, acquisitionSource = ItemAcquisitionSource.NARRATIVE))
         }
-        return character.copy(
+        val completed = character.copy(
             creationStatus = CharacterCreationStatus.COMPLETED,
             creationStep = STEP_COUNT,
             creationCompletedAt = now,
             creationRulesVersion = maxOf(character.creationRulesVersion, 2),
             itemCreationDraft = null,
+        )
+        if (!initialize || character.isHeritageReselection) return completed
+        return completed.copy(
             money = character.money.coerceAtLeast(100),
             inventory = character.inventory + startingItems,
             life = character.life.copy(current = character.lifeMaximum, maximum = character.lifeMaximum),

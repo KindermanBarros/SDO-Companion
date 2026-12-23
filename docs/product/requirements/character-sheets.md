@@ -92,3 +92,12 @@ Static baseline at f60cc65. Each row names the authoritative input, observed eff
 | [AchievementsScreen L1](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/feature/character/src/main/kotlin/com/kinderman/sdo/presentation/achievements/AchievementsScreen.kt#L1) → [Achievement L41](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/domain/src/main/kotlin/com/kinderman/sdo/domain/model/Achievement.kt#L41) · custom definition, award and featured icon | Awards deduplicate, featuring requires an earned ID and removal clears its selection. Writes achievementsPayload. | C decide merits and removal. B maintain selection. F authorization, unique IDs, valid icons and [AchievementCodec L9](https://github.com/KindermanBarros/SDO-Companion/blob/f60cc65e7ac34827b22863227e2549b09d42ac6f/core/domain/src/main/kotlin/com/kinderman/sdo/domain/model/AchievementCodec.kt#L9) limits of 100 custom entries, 200 awards and 240,000 encoded bytes. |
 
 Use the [divine inventory](divine-automation.md) for additional writes hidden in Destiny, corruption, ascension and vessel controls. Use the [session inventory](campaigns.md#session-automation-inventory) for command variants.
+
+## Phase 4 manual checks
+
+These expectations supersede the phase 2 inventory for the edited controls.
+
+1. At zero energy, record an unavailable power without payment. Verify a history entry with unchanged balances. Select a single condition separately and check removal. Enter a rolled total and verify the resulting adjustment. Cancel and repeat offline.
+2. Finish an exceptional allocation. Confirm missing identity, invalid references and invalid item costs still block creation. Compare starter defaults on and off. Reopening heritage must preserve balances.
+3. Change level alone, skip remaining milestone choices and keep duplicate names with separate IDs. Edit a power and check all five balances.
+4. Store a third quick item, exceed load, equip and unequip armor. Reopen and check storage, hand references and bonuses. At zero life or four failures check healing and manual integrity controls. Confirm undo and redo.

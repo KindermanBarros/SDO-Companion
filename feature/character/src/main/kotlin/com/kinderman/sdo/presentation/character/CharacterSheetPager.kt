@@ -228,14 +228,21 @@ private fun CharacterSheetPages(
             )
         }
     }
+    if (editable) DuplicateAbilityReview(character, onChange)
+}
+
+@Composable
+private fun DuplicateAbilityReview(character: Character, onChange: (Character) -> Unit) {
+    var dismissed by rememberSaveable(character.id) { mutableStateOf(false) }
+    if (dismissed) return
     character.abilityDuplicates().firstOrNull()?.let { duplicate ->
         var keepId by remember(duplicate.key) { mutableStateOf(duplicate.entries.first().first) }
         AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = { dismissed = true },
             title = { Text("DUPLICATA // ${duplicate.type.uppercase()}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Escolha qual registro manter. Cada duplicata precisa ser resolvida separadamente.")
+                    Text("Você pode manter todos os registros ou escolher apenas um.")
                     duplicate.entries.forEachIndexed { index, (id, name) ->
                         SdoTextButton(onClick = { keepId = id }) {
                             Text("${if (keepId == id) "[ MANTER ]" else "MANTER"} ${index + 1}. $name")
@@ -247,7 +254,7 @@ private fun CharacterSheetPages(
             confirmButton = {
                 SdoTextButton(onClick = { onChange(character.resolveAbilityDuplicate(duplicate, keepId)) }) { Text("CONFIRMAR EXCLUSÃO") }
             },
-            dismissButton = {},
+            dismissButton = { SdoTextButton(onClick = { dismissed = true }) { Text("MANTER TODOS") } },
         )
     }
 }
