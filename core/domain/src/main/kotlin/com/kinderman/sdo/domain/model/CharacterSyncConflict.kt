@@ -3,28 +3,7 @@ package com.kinderman.sdo.domain.model
 import com.kinderman.sdo.domain.catalog.withNormalizedInventory
 
 internal fun changedScalarKeys(local: Character, remote: Character): Set<String> = buildSet {
-    diff("ownerId", local.ownerId, remote.ownerId)
-    diff("canonicalSchemaVersion", local.canonicalSchemaVersion, remote.canonicalSchemaVersion)
-    diff("achievements", local.achievements, remote.achievements)
-    diff("migrationReviews", local.migrationReviews, remote.migrationReviews)
-    diff("unrecognizedFieldsJson", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson)
-    diff("campaignId", local.campaignId, remote.campaignId)
-    diff("name", local.name, remote.name)
-    diff("race", local.race, remote.race)
-    diff("subRace", local.subRace, remote.subRace)
-    diff("raceAttribute", local.raceAttribute, remote.raceAttribute)
-    diff("occupation", local.occupation, remote.occupation)
-    diff("height", local.height, remote.height)
-    diff("age", local.age, remote.age)
-    diff("sex", local.sex, remote.sex)
-    diff("identity", local.photoUri, remote.photoUri)
-    diff("level", local.level, remote.level)
-    diff("size", local.size, remote.size)
-    diff("creationStatus", local.creationStatus, remote.creationStatus)
-    diff("creationStep", local.creationStep, remote.creationStep)
-    diff("creationCompletedAt", local.creationCompletedAt, remote.creationCompletedAt)
-    diff("creationRulesVersion", local.creationRulesVersion, remote.creationRulesVersion)
-    diff("itemSchemaVersion", local.itemSchemaVersion, remote.itemSchemaVersion)
+    compareIdentityAndCreation(local, remote)
     diff("progressionLifeBonus", local.progressionLifeBonus, remote.progressionLifeBonus)
     diff("progressionSanityBonus", local.progressionSanityBonus, remote.progressionSanityBonus)
     diff("progressionArcaneBonus", local.progressionArcaneBonus, remote.progressionArcaneBonus)
@@ -73,6 +52,31 @@ internal fun changedScalarKeys(local: Character, remote: Character): Set<String>
         local.divineAscension.passiveCapabilities,
         remote.divineAscension.passiveCapabilities,
     )
+}
+
+private fun MutableSet<String>.compareIdentityAndCreation(local: Character, remote: Character) {
+    diff("ownerId", local.ownerId, remote.ownerId)
+    diff("canonicalSchemaVersion", local.canonicalSchemaVersion, remote.canonicalSchemaVersion)
+    diff("achievements", local.achievements, remote.achievements)
+    diff("migrationReviews", local.migrationReviews, remote.migrationReviews)
+    diff("unrecognizedFieldsJson", local.unrecognizedFieldsJson, remote.unrecognizedFieldsJson)
+    diff("campaignId", local.campaignId, remote.campaignId)
+    diff("name", local.name, remote.name)
+    diff("race", local.race, remote.race)
+    diff("subRace", local.subRace, remote.subRace)
+    diff("raceAttribute", local.raceAttribute, remote.raceAttribute)
+    diff("occupation", local.occupation, remote.occupation)
+    diff("height", local.height, remote.height)
+    diff("age", local.age, remote.age)
+    diff("sex", local.sex, remote.sex)
+    diff("identity", local.photoUri, remote.photoUri)
+    diff("level", local.level, remote.level)
+    diff("size", local.size, remote.size)
+    diff("creationStatus", local.creationStatus, remote.creationStatus)
+    diff("creationStep", local.creationStep, remote.creationStep)
+    diff("creationCompletedAt", local.creationCompletedAt, remote.creationCompletedAt)
+    diff("creationRulesVersion", local.creationRulesVersion, remote.creationRulesVersion)
+    diff("itemSchemaVersion", local.itemSchemaVersion, remote.itemSchemaVersion)
 }
 
 internal fun applyScalarEdits(
