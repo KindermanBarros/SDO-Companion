@@ -48,11 +48,14 @@ def screen(stage, login=False):
                     login = False
                 break
         else:
-            if any(node.get("package") == APP for node in nodes) and "MODO LOCAL // OFFLINE" not in labels:
-                if any(k in " ".join(labels) for k in ("FICHAS", "PERSONAGENS", "CAMPANHAS", "NOVA FICHA", "PERSONAGEM")):
-                    capture(stage)
-                    print(stage, "dashboard visible", flush=True)
-                    return
+            dashboard = any(node.get("package") == APP and label.strip() in {"FICHAS", "MINHAS FICHAS"}
+                            for node, label in zip(nodes, labels))
+            if dashboard and "SAIR" in labels and "AUTH_GATE" not in labels:
+                capture(stage)
+                print(stage, "dashboard visible", flush=True)
+                return
+            if login and "AUTH_GATE" in labels:
+                shell("input", "swipe", "520", "850", "520", "240", "400")
     capture(stage)
     raise RuntimeError(f"{stage}: dashboard unavailable")
 
@@ -111,14 +114,16 @@ def main():
     adb("install", "-r", "after.apk")
     launch("upgrade")
     shell("settings", "put", "system", "accelerometer_rotation", "0")
-    shell("settings", "put", "system", "user_rotation", "1")
+    shell("wm", "user-rotation", "lock", "1")
+    time.sleep(3)
     screen("rotation")
     shell("input", "keyevent", "KEYCODE_HOME")
     shell("svc", "wifi", "enable")
     shell("svc", "data", "enable")
     launch("resume")
     check_pending()
-    shell("settings", "put", "system", "user_rotation", "0")
+    shell("wm", "user-rotation", "lock", "0")
+    time.sleep(3)
     adb("install", "-r", "-d", "before.apk")
     launch("rollback")
     check_pending()
