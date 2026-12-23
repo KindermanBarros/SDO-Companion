@@ -444,9 +444,7 @@ private fun coalesceBatchTargets(
         val key = newTarget.canonicalTargetKey()
         val candidate = state.localHeads[key]?.let { state.mutablePending[it] }
         val oldTarget = candidate?.effectiveTargets()?.firstOrNull { it.canonicalTargetKey() == key }
-        if (candidate != null && oldTarget != null && oldTarget.nextRevision == newTarget.expectedRevision &&
-            oldTarget.valueJson == newTarget.baseValueJson && newTarget.op == TargetOp.SET
-        ) {
+        if (candidate != null && oldTarget != null && newTarget.continuesAssignment(oldTarget)) {
             applyTargetCoalesce(state, candidate, oldTarget, newTarget)
         } else {
             leftover += newTarget
@@ -454,6 +452,9 @@ private fun coalesceBatchTargets(
     }
     return leftover
 }
+
+private fun SparkTargetSpec.continuesAssignment(previous: SparkTargetSpec): Boolean =
+    op == TargetOp.SET && expectedRevision == previous.nextRevision && baseValueJson == previous.valueJson
 
 private fun applyTargetCoalesce(
     state: CoalesceState,
