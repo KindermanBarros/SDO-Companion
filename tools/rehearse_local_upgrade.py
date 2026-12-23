@@ -76,7 +76,7 @@ def read_db():
 def restore(data):
     stop()
     shell("run-as", APP, "rm", "-f", DB + "-wal", DB + "-shm")
-    adb("exec-in", "run-as", APP, "tee", DB, data=data)
+    adb("shell", "-T", "run-as", APP, "tee", DB, data=data)
 
 
 def check_pending():

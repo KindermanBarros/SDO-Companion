@@ -30,9 +30,16 @@ jobs:
       - name: Build disposable local variants with one debug key
         run: |
           mv baseline "$RUNNER_TEMP/phase1"
-          (cd "$RUNNER_TEMP/phase1" && ./gradlew :app:assembleDevDebug -PreleaseCode=1 --build-cache)
+          build_variant() {
+            for attempt in 1 2 3; do
+              ./gradlew :app:assembleDevDebug "-PreleaseCode=$1" --build-cache && return 0
+              sleep "$((attempt * 10))"
+            done
+            return 1
+          }
+          (cd "$RUNNER_TEMP/phase1" && build_variant 1)
           cp "$RUNNER_TEMP"/phase1/app/build/outputs/apk/dev/debug/*.apk before.apk
-          ./gradlew :app:assembleDevDebug -PreleaseCode=2 --build-cache
+          build_variant 2
           cp app/build/outputs/apk/dev/debug/*.apk after.apk
           ./gradlew --stop
       - name: Enable KVM
