@@ -1,0 +1,39 @@
+name: Compare pending sheet operations
+on:
+  workflow_dispatch:
+  push:
+    branches: ['refactor/product-simplification']
+    paths: ['tools/QueueComparisonTest.kt', '.github/workflows/queue-comparison.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: f60cc65e7ac34827b22863227e2549b09d42ac6f
+          path: baseline
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Run the same fixtures against both production planners
+        run: |
+          mv baseline "$RUNNER_TEMP/phase1"
+          for version in "$RUNNER_TEMP/phase1" "$GITHUB_WORKSPACE"; do
+            echo "Testing $(git -C "$version" rev-parse HEAD)"
+            testdir="$version/core/data/src/test/kotlin"
+            mkdir -p "$testdir"
+            cp tools/QueueComparisonTest.kt "$testdir/"
+            if [[ "$version" != "$GITHUB_WORKSPACE" ]]; then
+              # Phase 1 predates the unsent-only argument and used a five-target append limit.
+              sed -i '/unsentEdits =/d;s/compare(targets, 1)/compare(targets, 2)/' "$testdir/QueueComparisonTest.kt"
+              sed -i '/^dependencies {/a\    testImplementation("junit:junit:4.13.2")' "$version/core/data/build.gradle.kts"
+            fi
+            (cd "$version" && ./gradlew :core:data:testDebugUnitTest --tests '*QueueComparisonTest' --build-cache)
+            grep 'Queue comparison:' "$version"/core/data/build/test-results/testDebugUnitTest/*.xml
+          done
