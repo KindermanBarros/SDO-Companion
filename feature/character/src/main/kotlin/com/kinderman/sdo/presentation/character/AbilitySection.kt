@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ fun AbilitySection(
     onChange: (Character) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var createdId by rememberSaveable(character.id) { mutableStateOf<String?>(null) }
     var selecting by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val abilities = character.allCanonicalAbilitiesSafely().filter { it.kind in kinds }
@@ -69,7 +71,11 @@ fun AbilitySection(
 
     TechPanel(modifier = modifier, accent = MaterialTheme.colorScheme.primary) {
         SectionHeader(sectionIndex, sectionTitle)
-        abilities.forEach { ability -> AbilityEditor(character, ability, kinds, enabled, onChange) }
+        abilities.forEach { ability ->
+            key(ability.id) {
+                AbilityEditor(character, ability, kinds, enabled, onChange, initiallyExpanded = ability.id == createdId)
+            }
+        }
         AbilitySectionActions(
             selectLabel = selectLabel,
             createLabel = createLabel,
@@ -78,6 +84,7 @@ fun AbilitySection(
             onSelectClick = { selecting = true },
             onCreateClick = {
                 val ability = createManualAbility(character, kinds)
+                createdId = ability.id
                 onChange(character.copy(abilities = character.allCanonicalAbilitiesSafely() + ability))
             },
         )
@@ -160,9 +167,10 @@ private fun AbilityEditor(
     allowedKinds: Set<AbilityKind>,
     enabled: Boolean,
     onChange: (Character) -> Unit,
+    initiallyExpanded: Boolean,
 ) {
     val published = ability.definition != null
-    var expanded by rememberSaveable(ability.id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(ability.id) { mutableStateOf(initiallyExpanded) }
     val isRacial = ability.source?.kind == SourceKind.Race
     val mechanicsEditable = enabled && ability.allowsMechanicalEditing
     var nameDraft by rememberSaveable(ability.id, ability.name) { mutableStateOf(ability.name) }
@@ -177,9 +185,6 @@ private fun AbilityEditor(
             onToggleExpand = { expanded = !expanded },
             onRemove = { onChange(character.withRemovedCanonicalAbility(ability.id)) },
         )
-        if (ability.kind != AbilityKind.POWER) {
-            SdoCardTitle(ability.name, style = MaterialTheme.typography.titleMedium)
-        }
         SdoMetadataText(
             ability.compactSummary(),
             color = MaterialTheme.colorScheme.primary,

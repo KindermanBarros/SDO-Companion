@@ -11,6 +11,8 @@ import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.domain.model.CharacterCreationStatus
 import com.kinderman.sdo.domain.model.ConditionEffect
 import com.kinderman.sdo.domain.model.ConditionInstance
+import com.kinderman.sdo.domain.model.MechanicalEffect
+import com.kinderman.sdo.domain.model.ItemState
 import com.kinderman.sdo.domain.model.Duration
 import com.kinderman.sdo.domain.model.Execution
 import com.kinderman.sdo.domain.model.ProgressionRecord
@@ -22,6 +24,9 @@ import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.decodeWireElementId
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 private val RESOURCE_FIELD_KEYS = setOf(
     "life", "sanity", "arcane", "energy", "destiny", "exhaustion", "corruption",
@@ -260,7 +265,7 @@ private fun applyAbilityField(character: Character, target: SparkTargetSpec, pla
     val existing = character.abilities.firstOrNull { it.id == id }
         ?: Ability(
             id = id,
-            name = id.ifBlank { "Habilidade" },
+            name = "Nova habilidade",
             kind = AbilityKind.POWER,
             cost = AbilityCost.PowerCost(0),
         )
@@ -284,7 +289,11 @@ private val abilityFieldUpdaters: Map<String, (Ability, Any?) -> Ability?> = map
     "action" to { e, p -> decodeAbilityPart(p, Execution.serializer(), e) { e.copy(execution = it) } },
     "range" to { e, p -> decodeAbilityPart(p, RangeSpec.serializer(), e) { e.copy(range = it) } },
     "duration" to ::updateAbilityDuration,
-    "meta" to ::updateAbilityKindFromMeta,
+    "meta" to ::updateAbilityFromMeta,
+    "modifiers" to { e, p ->
+        if (p == null) e.copy(mechanicalEffect = null)
+        else decodeAbilityPart(p, MechanicalEffect.serializer(), e) { e.copy(mechanicalEffect = it) }
+    },
 )
 
 private fun updateAbilityFieldValue(existing: Ability, key: String, plain: Any?): Ability? =
@@ -304,12 +313,13 @@ private fun updateAbilityDuration(existing: Ability, plain: Any?): Ability {
     return decodeAbilityPart(plain, Duration.serializer(), existing) { existing.copy(duration = it) }
 }
 
-private fun updateAbilityKindFromMeta(existing: Ability, plain: Any?): Ability? {
-    val meta = (plain as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: return null
-    val kindVal = runCatching {
-        AbilityKind.valueOf(meta["kind"]?.toString().orEmpty())
-    }.getOrDefault(existing.kind)
-    return existing.copy(kind = kindVal)
+// Creation packs the full ability into meta. Later metadata patches omit dedicated fields.
+private fun updateAbilityFromMeta(existing: Ability, plain: Any?): Ability? {
+    if (plain !is Map<*, *>) return null
+    val base = sharedJson.encodeToJsonElement(Ability.serializer(), existing).jsonObject
+    val patch = sharedJson.parseToJsonElement(SparkWireCodec.gson.toJson(plain)).jsonObject
+    val merged = JsonObject(base + patch + ("id" to JsonPrimitive(existing.id)))
+    return runCatching { sharedJson.decodeFromJsonElement(Ability.serializer(), merged) }.getOrNull()
 }
 
 private fun intOrDefault(plain: Any?, fallback: Int): Int = asInt(plain) ?: fallback
@@ -320,4 +330,26 @@ private inline fun <reified T> decodeListViaGson(plain: Any?): List<T> {
     return runCatching {
         sharedPlainGson.fromJson<List<T>>(sharedPlainGson.toJson(list), type)
     }.getOrDefault(emptyList())
+}
+
+// New item states require both definition and scope. Decode them together, just as a pull does.
+internal fun projectItemStates(character: Character, targets: List<SparkTargetSpec>): Character {
+    val changes = targets.filter { it.kind == TargetKind.ITEM_FIELD && it.itemId.startsWith("istate_") }
+    if (changes.isEmpty()) return character
+    val states = character.itemStates.associateByTo(linkedMapOf()) { it.id.value }
+    changes.groupBy(SparkTargetSpec::itemId).forEach { (wireId, edits) ->
+        val id = decodeWireElementId("istate", wireId)
+        val fields = linkedMapOf<String, Map<String, Any?>>()
+        states[id]?.let { current ->
+            val encoded = sharedJson.encodeToString(ItemState.serializer(), current)
+            SparkWireCodec.asMap(jsonToPlainValue(encoded)).forEach { (key, value) ->
+                fields[key] = mapOf("value" to value)
+            }
+        }
+        edits.forEach { fields[it.key] = mapOf("value" to jsonToPlainValue(it.valueJson)) }
+        if ("definition" in fields && "scope" in fields) {
+            states[id] = decodeItemState(wireId, SparkItemBundle(emptyMap(), fields))
+        }
+    }
+    return character.copy(itemStates = states.values.toList())
 }

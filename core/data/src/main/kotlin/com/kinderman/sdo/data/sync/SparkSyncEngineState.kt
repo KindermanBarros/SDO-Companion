@@ -169,7 +169,7 @@ internal class SparkSyncEngineState(
         persistReplaySideEffectsLocked(intents, replay)
         if (activeAccountId != accountId || !isAccountCurrent(accountId)) return
 
-        val projected = buildProjectedCharacter(snapshot, replay)
+        val projected = replay.projectedCharacter
         if (projected.deleted) {
             intents.forEach { deleteIntentConflictsLocked(localStore, accountId, it) }
         }
@@ -189,23 +189,6 @@ internal class SparkSyncEngineState(
                 localStore.upsertIntent(updated.toRecord())
             }
         }
-    }
-
-    private fun buildProjectedCharacter(
-        snapshot: AccountSheetSnapshot,
-        replay: OptimisticReplayResult,
-    ): Character {
-        var projected = replay.projectedCharacter
-        replay.intents
-            .filter { it.status == SheetIntentStatus.PENDING || it.status == SheetIntentStatus.SENDING }
-            .flatMap(SheetIntent::effectiveTargets)
-            .forEach { target ->
-                projected = applyExtendedTargetProjection(projected, target, absoluteForDelta = false)
-            }
-        if (snapshot.localPhotoUri.isNotBlank() && projected.photoUri.isBlank()) {
-            projected = projected.copy(photoUri = snapshot.localPhotoUri)
-        }
-        return projected
     }
 
     suspend fun applyCommittedTargetsToAccountSheetLocked(
@@ -255,7 +238,7 @@ internal class SparkSyncEngineState(
         val nextSnap = existing.copy(
             sheetRevision = sheetRev,
             fieldRevisions = fieldRevs,
-            confirmedCharacter = updatedChar.copy(dirty = false),
+            confirmedCharacter = projectItemStates(updatedChar, unprojected).copy(dirty = false),
             tombstonedItemIds = tombstones,
             sheetDeleted = sheetDeleted,
             updatedAt = serverTimestamp,
@@ -527,7 +510,22 @@ internal fun orderIntentsTopologically(intents: List<SheetIntent>): List<SheetIn
 internal fun projectReplay(
     snapshot: AccountSheetSnapshot,
     intents: List<SheetIntent>,
-) = applyPendingIntentsOnConfirmed(snapshot, intents)
+): OptimisticReplayResult {
+    val replay = applyPendingIntentsOnConfirmed(snapshot, orderIntentsTopologically(intents))
+    var projected = replay.projectedCharacter
+    replay.intents.filter { it.status == SheetIntentStatus.PENDING || it.status == SheetIntentStatus.SENDING }
+        .forEach { intent ->
+            val targets = intent.effectiveTargets()
+            targets.forEach { target ->
+                projected = applyExtendedTargetProjection(projected, target, absoluteForDelta = false)
+            }
+            projected = projectItemStates(projected, targets)
+        }
+    if (snapshot.localPhotoUri.isNotBlank() && projected.photoUri.isBlank()) {
+        projected = projected.copy(photoUri = snapshot.localPhotoUri)
+    }
+    return replay.copy(projectedCharacter = projected)
+}
 
 internal fun computeWorkingRevisionsAndHeads(
     snapshot: AccountSheetSnapshot?,

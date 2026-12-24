@@ -85,8 +85,8 @@ internal enum class SheetPage(
     PROFILE("01—03", "PERFIL", isVesselTab = true),
     APTITUDES("04—06", "APTIDÕES", isVesselTab = true),
     PATH("07", "CAMINHO", isVesselTab = true),
-    POWERS("08", "PODERES", isVesselTab = true),
-    MYSTIC("09", "MÍSTICO", isVesselTab = true),
+    POWERS("08", "PODERES"),
+    MYSTIC("09", "MÍSTICO"),
     INVENTORY("10", "INVENTÁRIO", isVesselTab = true),
     BODY("11—12", "CORPO", isVesselTab = true),
     RECORD("13", "ESTADO", isVesselTab = true),
@@ -179,6 +179,8 @@ private fun CharacterSheetPages(
             add(SheetPage.DIVINE_ESSENCE)
             add(SheetPage.DIVINE_ACTS_LINKS)
             add(SheetPage.DIVINE_PASSIVES)
+            add(SheetPage.POWERS)
+            add(SheetPage.MYSTIC)
             if (showVesselTabs) {
                 addAll(SheetPage.entries.filter { it.isVesselTab })
             }

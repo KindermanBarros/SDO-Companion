@@ -97,7 +97,7 @@ class SparkFirestoreSyncEngine private constructor(
         scope = scope,
         workScheduler = WorkManagerSparkScheduler(context),
         clock = clock,
-        drainDebounceMs = 800L,
+        drainDebounceMs = 250L,
         online = { connectivity.isOnline.value },
     )
 

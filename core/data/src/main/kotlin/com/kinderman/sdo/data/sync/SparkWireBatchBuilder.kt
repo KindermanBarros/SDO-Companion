@@ -11,7 +11,7 @@ import com.kinderman.sdo.domain.model.SparkTargetSpec
 import com.kinderman.sdo.domain.model.TargetKind
 import com.kinderman.sdo.domain.model.TargetOp
 import com.kinderman.sdo.domain.model.computeCanonicalPayloadHash
-import com.kinderman.sdo.domain.model.chunkSparkTargets
+import com.kinderman.sdo.domain.model.isWithinSparkTransactionBudget
 
 private val INVENTORY_META_PACK_KEYS = listOf(
     "name", "state", "quantity", "durabilityCurrent", "durabilityMax",
@@ -479,12 +479,26 @@ private fun chunkWritesWithinBudget(writes: List<SparkTargetWrite>): List<List<S
 }
 
 private fun chunkWriteGroup(group: List<SparkTargetWrite>): List<List<SparkTargetWrite>> {
-    var offset = 0
-    return chunkSparkTargets(group.map { it.target }).map { targets ->
-        val start = offset
-        offset += targets.size
-        group.subList(start, offset)
+    val result = mutableListOf<List<SparkTargetWrite>>()
+    var pending = mutableListOf<SparkTargetWrite>()
+    for ((index, write) in group.withIndex()) {
+        val target = write.target
+        // Avoid publishing a root without its packed fields or the required item state identity.
+        val required = if (target.kind == TargetKind.ITEM && target.op == TargetOp.CREATE) {
+            group.subList(index + 1, group.size).takeWhile {
+                it.target.itemId == target.itemId && it.target.key in setOf("meta", "definition", "scope")
+            }
+        } else {
+            emptyList()
+        }
+        if (pending.isNotEmpty() && !isWithinSparkTransactionBudget((pending + write + required).map { it.target })) {
+            result += pending
+            pending = mutableListOf()
+        }
+        pending += write
     }
+    if (pending.isNotEmpty()) result += pending
+    return result
 }
 
 private fun isDefaultItemFieldOnCreate(itemId: String, fieldKey: String, value: Any?): Boolean = when {

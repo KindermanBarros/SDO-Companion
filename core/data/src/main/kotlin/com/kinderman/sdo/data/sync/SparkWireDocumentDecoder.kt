@@ -147,7 +147,7 @@ private fun decodeInventoryItem(itemId: String, bundle: SparkItemBundle): Invent
     return SparkWireCodec.fromPlainMap(merged, InventoryItem::class.java)
 }
 
-private fun decodeItemState(itemId: String, bundle: SparkItemBundle): ItemState {
+internal fun decodeItemState(itemId: String, bundle: SparkItemBundle): ItemState {
     val merged = linkedMapOf<String, Any?>(
         "id" to decodeWireElementId("istate", itemId),
         "definition" to bundleProp(bundle, "definition"),
@@ -172,6 +172,7 @@ private fun decodeAbility(itemId: String, bundle: SparkItemBundle): Ability {
     merged["id"] = merged["id"] ?: decodeWireElementId("abil", itemId)
     copyPresentFields(bundle, merged, ABILITY_COPY_KEYS)
     bundleProp(bundle, "action")?.let { merged["execution"] = it }
+    if (bundle.fields.containsKey("modifiers")) merged["mechanicalEffect"] = bundleProp(bundle, "modifiers")
     if (bundle.fields.containsKey("duration")) {
         merged["duration"] = bundleProp(bundle, "duration")
     }
