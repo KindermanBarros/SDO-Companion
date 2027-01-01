@@ -119,15 +119,17 @@ private val hudColors = darkColorScheme(
     secondary = Color(0xFF5690DA),
     onSecondary = Color(0xFF040D1B),
     tertiary = Color(0xFFEE227D),
-    onTertiary = Color(0xFF040D1B),
+    onTertiary = Color(0xFFFCFCFD),
     background = Color(0xFF040D1B),
     onBackground = Color(0xFFFCFCFD),
-    surface = Color(0xFF191B1C),
+    surface = Color(0xFF121A24),
     onSurface = Color(0xFFFCFCFD),
-    surfaceVariant = Color(0xFF132B49),
+    surfaceVariant = Color(0xFF162B45),
     onSurfaceVariant = Color(0xFFCADCF2),
+    outline = Color(0xFF496B91),
+    outlineVariant = Color(0xFF244061),
     error = Color(0xFFEE227D),
-    onError = Color(0xFF040D1B),
+    onError = Color(0xFFFCFCFD),
 )
 
 private val cybergrungeColors = darkColorScheme(
@@ -321,11 +323,11 @@ private fun hudTypography(scale: Float) = Typography(
         letterSpacing = 0.sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = RawDisplayFont,
-        fontWeight = FontWeight.Normal,
-        fontSize = (34 * scale).sp,
-        lineHeight = (44 * scale).sp,
-        letterSpacing = 0.sp,
+        fontFamily = TechInterfaceFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = (28 * scale).sp,
+        lineHeight = (34 * scale).sp,
+        letterSpacing = 1.sp,
     ),
     titleLarge = TextStyle(
         fontFamily = TechInterfaceFont,
@@ -396,13 +398,13 @@ private fun cyberGrungeTypography(scale: Float): Typography {
         headlineSmall = TextStyle(fontFamily = heading, fontSize = (25 * scale).sp, lineHeight = (32 * scale).sp, platformStyle = safeFontMetrics),
         titleLarge = TextStyle(fontFamily = heading, fontSize = (22 * scale).sp, lineHeight = (29 * scale).sp, platformStyle = safeFontMetrics),
         titleMedium = TextStyle(fontFamily = heading, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp, platformStyle = safeFontMetrics),
-        titleSmall = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (19 * scale).sp, platformStyle = safeFontMetrics),
-        bodyLarge = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (18 * scale).sp, platformStyle = safeFontMetrics),
-        bodyMedium = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (17 * scale).sp, platformStyle = safeFontMetrics),
-        bodySmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
-        labelLarge = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (16 * scale).sp, platformStyle = safeFontMetrics),
-        labelMedium = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
-        labelSmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (14 * scale).sp, platformStyle = safeFontMetrics),
+        titleSmall = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (20 * scale).sp, platformStyle = safeFontMetrics),
+        bodyLarge = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (20 * scale).sp, platformStyle = safeFontMetrics),
+        bodyMedium = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (19 * scale).sp, platformStyle = safeFontMetrics),
+        bodySmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (17 * scale).sp, platformStyle = safeFontMetrics),
+        labelLarge = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (18 * scale).sp, platformStyle = safeFontMetrics),
+        labelMedium = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (16 * scale).sp, platformStyle = safeFontMetrics),
+        labelSmall = TextStyle(fontFamily = terminal, fontSize = (9 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
     )
 }
 
@@ -419,6 +421,12 @@ private val themeVariantColorSchemes: Map<SdoThemeVariant, androidx.compose.mate
     SdoThemeVariant.CYBERGRUNGE_SIGNAL to cybergrungeColors,
     SdoThemeVariant.HIGH_CONTRAST to highContrastColors,
 )
+
+/** Returns representative (accent, canvas) preview colors for theme selection swatches. */
+fun SdoThemeVariant.previewColors(): Pair<Color, Color> {
+    val scheme = themeVariantColorSchemes[this] ?: hudColors
+    return scheme.primary to scheme.background
+}
 
 @Composable
 private fun resolveThemeColors(preferences: SdoPreferences): androidx.compose.material3.ColorScheme {
@@ -620,7 +628,7 @@ fun SdoInsetCard(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-            .border(1.dp, accent, shape)
+            .border(1.dp, accent.copy(alpha = 0.52f), shape)
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,
@@ -730,13 +738,15 @@ fun TelemetryTag(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val shape = CutCornerShape(topEnd = 6.dp, bottomStart = 4.dp)
     Text(
         text = text.uppercase(),
         color = color,
         style = MaterialTheme.typography.labelSmall,
         modifier = modifier
-            .border(1.dp, color.copy(alpha = .65f))
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .background(color.copy(alpha = 0.14f), shape)
+            .border(1.dp, color.copy(alpha = 0.65f), shape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 

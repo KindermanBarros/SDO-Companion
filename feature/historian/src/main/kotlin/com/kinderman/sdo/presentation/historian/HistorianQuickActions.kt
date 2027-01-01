@@ -4,6 +4,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.kinderman.sdo.ui.SdoTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -311,8 +312,19 @@ private fun QuickActionsDialogBody(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("1. ESCOLHA A AÇÃO", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        SdoResponsiveGrid(QuickActionKind.entries, minItemWidth = 116.dp) { action, modifier ->
-            SdoFilterChip(action.label, selected == action, { onSelectAction(action) }, modifier)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickActionKind.entries.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { action ->
+                        SdoFilterChip(
+                            label = action.label,
+                            selected = selected == action,
+                            onClick = { onSelectAction(action) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
         if (campaignCharacters.size > 1) {
             QuickActionTargetSelector(

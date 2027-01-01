@@ -33,5 +33,10 @@ class GameRulesGuideTest {
         assertTrue(divineTopics.any { it.id == "deidades_e_avatares.atos_de_dominio_e_conflitos" && it.examples.isNotEmpty() })
         assertTrue(topics.any { it.scales.isNotEmpty() })
         assertTrue(topics.any { it.formulas.isNotEmpty() })
+        assertTrue(
+            topics.flatMap(GameRuleTopic::effectiveKeywords).none { keyword ->
+                keyword.startsWith("Parte ", ignoreCase = true) || keyword.length > 22
+            },
+        )
     }
 }

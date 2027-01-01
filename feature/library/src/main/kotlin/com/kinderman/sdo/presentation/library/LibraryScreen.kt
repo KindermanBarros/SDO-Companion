@@ -1,6 +1,8 @@
 package com.kinderman.sdo.presentation.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -59,6 +63,8 @@ import com.kinderman.sdo.domain.model.CampaignMember
 import com.kinderman.sdo.domain.model.DeityDetailView
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.policy.DeityAccessPolicy
+import com.kinderman.sdo.ui.SdoActionButton
+import com.kinderman.sdo.ui.SdoActionStyle
 import com.kinderman.sdo.ui.SdoCompactFilterBar
 import com.kinderman.sdo.ui.SdoIconButton
 import com.kinderman.sdo.ui.SdoFilterChip
@@ -73,6 +79,7 @@ import com.kinderman.sdo.ui.SdoThemeVariant
 import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
+import com.kinderman.sdo.ui.sdoClickable
 import java.text.DateFormat
 import java.util.Date
 
@@ -401,12 +408,13 @@ private fun LibraryTabSelector(
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         LibraryTab.entries.forEach { tab ->
-            SdoFilterChip(
+            SdoActionButton(
                 label = tab.label,
-                selected = activeTab == tab,
                 onClick = { onSelectTab(tab) },
+                style = if (activeTab == tab) SdoActionStyle.PRIMARY else SdoActionStyle.SECONDARY,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -737,6 +745,16 @@ private fun LazyListScope.handbookRuleItems(
     }
 }
 
+private fun buildActiveRuleFilters(
+    ruleQuery: String,
+    ruleKeyword: String,
+    ruleCategory: String,
+): List<String> = buildList {
+    if (ruleQuery.isNotBlank()) add("\"$ruleQuery\"")
+    if (ruleKeyword != "Todas") add(ruleKeyword)
+    if (ruleCategory != "Todas") add(ruleCategory)
+}
+
 @Composable
 private fun RulesFilterPanel(
     ruleSearch: String,
@@ -749,20 +767,18 @@ private fun RulesFilterPanel(
     onRuleKeywordChange: (String) -> Unit,
     onClearRuleFilters: () -> Unit,
 ) {
+    val activeFilters = buildActiveRuleFilters(ruleQuery, ruleKeyword, ruleCategory)
     TechPanel(accent = MaterialTheme.colorScheme.primary) {
         SectionHeader("01", "Livro do Jogador • Regras")
         HudTextField(
             label = "Buscar regra ou keyword",
             value = ruleSearch,
-            placeholder = "Ex.: combate, deidades, pilares, trauma, runas",
+            placeholder = "Combate, deidades, runas...",
             onValue = onRuleSearchChange,
         )
         SdoCompactFilterBar(
-            activeFilters = listOf(ruleKeyword, ruleCategory).filterNot { it == "Todas" },
-            onClear = {
-                onRuleKeywordChange("Todas")
-                onRuleCategoryChange("Todas")
-            },
+            activeFilters = activeFilters,
+            onClear = onClearRuleFilters,
         ) {
             SdoMetadataText("KEYWORDS", color = MaterialTheme.colorScheme.primary)
             RuleFilterChipStrip(
@@ -777,19 +793,10 @@ private fun RulesFilterPanel(
                 onToggle = { onRuleCategoryChange(if (ruleCategory == it) "Todas" else it) },
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SdoMetadataText(
-                "$resultCount regras encontradas",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (ruleQuery.isNotBlank() || ruleCategory != "Todas" || ruleKeyword != "Todas") {
-                SdoTextButton(onClick = onClearRuleFilters) { Text("LIMPAR FILTROS") }
-            }
-        }
+        SdoMetadataText(
+            "$resultCount regras encontradas",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -842,7 +849,11 @@ private fun GameRuleCard(
             ) {
                 keywords.forEach { keyword ->
                     val selected = activeKeyword.equals(keyword, ignoreCase = true)
-                    SdoFilterChip("#${keyword.uppercase()}", selected, { onSelectKeyword(keyword) })
+                    RuleKeywordPill(
+                        label = "#${keyword.uppercase()}",
+                        selected = selected,
+                        onClick = { onSelectKeyword(keyword) },
+                    )
                 }
             }
         }
@@ -853,6 +864,34 @@ private fun GameRuleCard(
             GameRuleExpandedContent(topic = topic)
         }
     }
+}
+
+@Composable
+private fun RuleKeywordPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = CutCornerShape(topEnd = 6.dp, bottomStart = 4.dp)
+    val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    }
+    val textColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text = label,
+        color = textColor,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(containerColor, shape)
+            .border(if (selected) 1.5.dp else 1.dp, accent, shape)
+            .sdoClickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    )
 }
 
 @Composable
@@ -867,7 +906,7 @@ private fun GameRuleHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SdoMetadataText(
                 text = "${topic.category.uppercase()} // ${topic.chapter.uppercase()}",
                 color = MaterialTheme.colorScheme.secondary,

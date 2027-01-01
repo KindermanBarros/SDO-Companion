@@ -34,6 +34,7 @@ import com.kinderman.sdo.domain.model.ResourceValue
 import com.kinderman.sdo.domain.catalog.withRaceSelection
 import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.SdoInsetCard
+import com.kinderman.sdo.ui.SdoResourceBar
 import com.kinderman.sdo.ui.TechPanel
 
 @Composable
@@ -107,7 +108,7 @@ internal fun ResourceSection(character: Character, enabled: Boolean, onChange: (
                 resource = character.life,
                 base = character.lifeBase,
                 maximum = character.lifeMaximum,
-                accent = MaterialTheme.colorScheme.secondary,
+                accent = MaterialTheme.colorScheme.primary,
                 enabled = enabled,
             ) { onChange(character.copy(life = it)) }
             CalculatedResourceEditor(
@@ -125,7 +126,7 @@ internal fun ResourceSection(character: Character, enabled: Boolean, onChange: (
                 resource = character.arcane,
                 base = character.arcaneBase,
                 maximum = character.arcaneMaximum,
-                accent = MaterialTheme.colorScheme.secondary,
+                accent = MaterialTheme.colorScheme.tertiary,
                 enabled = enabled,
             ) { onChange(character.copy(arcane = it)) }
             CalculatedResourceEditor(
@@ -134,7 +135,7 @@ internal fun ResourceSection(character: Character, enabled: Boolean, onChange: (
                 resource = character.energy,
                 base = character.energyBase,
                 maximum = character.energyMaximum,
-                accent = MaterialTheme.colorScheme.secondary,
+                accent = MaterialTheme.colorScheme.primary,
                 enabled = enabled,
             ) { onChange(character.copy(energy = it)) }
         }
@@ -218,15 +219,17 @@ private fun ManualResourceEditor(
 @Composable
 private fun ResourceSummary(current: Int, maximum: Int, accent: Color) {
     val safeMaximum = maximum.coerceAtLeast(0)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column {
-            Text("ATUAL", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text(current.coerceIn(0, safeMaximum).toString(), color = accent, style = MaterialTheme.typography.titleLarge)
+    val clampedCurrent = current.coerceIn(0, safeMaximum)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(clampedCurrent.toString(), color = accent, style = MaterialTheme.typography.titleLarge)
+            Text("/ $safeMaximum", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         }
-        Column {
-            Text("MÁXIMO", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text(safeMaximum.toString(), color = accent, style = MaterialTheme.typography.titleLarge)
-        }
+        SdoResourceBar(current = clampedCurrent, maximum = safeMaximum, accent = accent, height = 8.dp)
     }
 }
 

@@ -1,13 +1,12 @@
-# Cybergrunge interface
+# Cybergrunge interface (Graduated — Production v2)
 
-Mode-specific companion to the [design system](design_system.md). Preserve the approved alternative identity; it is not a dark recolor of Standard.
+Mode-specific companion to the [design system](design_system.md). First-class production visual identity; never a dark recolor of Standard.
 
 ## Mode boundary
 
-Standard remains the stable default. In Settings, Cybergrunge follows Standard and has a yellow EXPERIMENTAL badge only at the interface selector, not on mastheads or panels.
-Keep theme selection available while Cybergrunge is active so any SdoThemeVariant palette applies to Cybergrunge surfaces, typography, and effects.
+Standard remains the default mode. In Settings, **Interface Cybergrunge** is a graduated production option alongside Standard — **do not show any `EXPERIMENTAL` badge** on the mode selector, mastheads, or panels.
+Keep theme selection available while Cybergrunge is active so any `SdoThemeVariant` palette applies to Cybergrunge surfaces, typography, and effects.
 The visual mode changes presentation, not data, permissions, RPG rules or navigation semantics.
-The previous implementation plan described foundation work incorporated in PR #128; it is historical delivery guidance, not an outstanding ten-stage mandate. See [Memory](../MEMORY.md).
 
 ## Identity
 
@@ -19,11 +18,10 @@ Represent a static phase of the actual layered effects in Pen; a red stroke on a
 
 ## Typography and palette
 
-- Press Start 2P is the functional terminal face, including Portuguese glyphs; functional sizes follow existing 10–14sp tokens before reading/system scaling.
-- Acidic is for large headings; Drunk Fonts is for expressive mastheads. Missing decorative glyphs use the platform fallback.
-- Preserve full readable text and the shared wrapping rule; single-word card headings autosize. The old truncation/two-line ellipsis allowance is retired.
-- Use the current mode's semantic tokens: deep black/paper, signal red, restrained cold cyan, terminal green and rust/amber warnings.
-- Functional red is #FF4D70 with #090608 button text; #E0003B remains structural red. Do not repurpose Standard palette meanings or hardcode isolated colors in screens.
+- `Press Start 2P` is the authentic terminal face, including Portuguese glyphs; SDO Design v2 expands functional line-heights (`15–20sp` across `9–12sp` tokens) with `includeFontPadding = true` so diacritics (`Ã`, `Õ`, `Ç`, `É`) never clip and multi-line reading stays comfortable.
+- `Acidic` is for large headings; `Drunk Fonts` is for expressive mastheads. Missing decorative glyphs use the platform fallback.
+- Preserve full readable text and the shared wrapping rule; single-word card headings autosize. All 5 mobile navigation cells render icons plus complete untruncated uppercase labels (`FICHAS`, `SESSÃO`, `MESTRE`, `AJUSTES`, `BIBLIOTECA`).
+- Use the current mode's semantic tokens: deep black (`#090608`), panel (`#120B0F`), functional signal red (`#FF4D70` with `#090608` button text; `#E0003B` structural red), cold cyan (`#00D9D0`), and rust/amber/gold accents. Do not repurpose Standard palette meanings or hardcode isolated colors in screens.
 - Preserve the theme's role mapping for primary/selected, positive telemetry, recoverable warning, destructive and disabled states.
 
 ## Interaction and components
@@ -54,11 +52,11 @@ Effects may use shaders, masks, layers, blur and particles when supported by exi
 Animate visible list items only; reuse resources; rapid interactions must not accumulate orphaned/infinite jobs. Standard must not compose Cybergrunge-only effects.
 Honor existing render budgets; do not expand cost or add dependencies to satisfy the historical plan.
 
-## Phone composition
+## Phone and tablet composition
 
-Prioritize vertical phones, thumb-reachable controls and one dominant impact area. Concentrate dense signals at margins/background while retaining one functional content column.
+Prioritize vertical phones, thumb-reachable controls (`>=48dp`) and one dominant impact area. Concentrate dense signals (diagonal slashes, ghost numbers, reticle, fracture lines, 7-dash panel chrome, directional RGB edge tears) at margins/borders while keeping foreground data crisp.
+On `EXPANDED` tablets (`>=840dp`), Cybergrunge pairs its authentic `136dp` `SDO//OS` numbered chamfered `SdoNavigationRail` (`▶ 01 FICHAS` .. `05 BIBLIOTECA`) with the shared `SdoTwoPaneLayout` multi-pane workspaces.
 Expressive headings must not consume most of the viewport. Ghost codes/data are background atmosphere, not fabricated user/domain content.
-Affected wide/compact states follow the approved task contract; responsive layout does not prove additional device acceptance.
 
 ## Implementation and verification
 

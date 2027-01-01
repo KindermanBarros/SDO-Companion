@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.core.ui.R
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.domain.catalog.DivinePillarGuide
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation
 import com.kinderman.sdo.domain.model.Ability
@@ -139,29 +141,37 @@ internal fun CharacterDivineEssenceTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineEssenceMasterActions(
     canRollback: Boolean,
     onManageAscension: () -> Unit,
     onRollback: () -> Unit,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SdoOutlinedButton(
             onClick = onManageAscension,
-            modifier = Modifier.testTag("divine_essence_edit_ascension"),
+            modifier = Modifier.fillMaxWidth().testTag("divine_essence_edit_ascension"),
         ) {
-            Text("Gerenciar Ascensão (Mestre)")
+            AdaptiveSingleLineText(
+                text = "Gerenciar Ascensão (Mestre)",
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 8.sp,
+            )
         }
         if (canRollback) {
             SdoOutlinedButton(
                 onClick = onRollback,
-                modifier = Modifier.testTag("divine_essence_rollback_ascension"),
+                modifier = Modifier.fillMaxWidth().testTag("divine_essence_rollback_ascension"),
             ) {
-                Text("Reverter Ascensão", color = MaterialTheme.colorScheme.error)
+                AdaptiveSingleLineText(
+                    text = "Reverter Ascensão",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelLarge,
+                    minimumSize = 8.sp,
+                )
             }
         }
     }
@@ -417,28 +427,33 @@ private fun DivineVesselVisibilityCard(
     SdoInsetCard(
         accent = if (vesselOperational) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
         contentPadding = 12.dp,
-        verticalSpacing = 4.dp,
+        verticalSpacing = 8.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TelemetryTag(
-                    vesselVisibilityTag(character, runtime, vesselAlive),
-                    if (vesselOperational) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Exibir abas do Receptáculo",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TelemetryTag(
+                vesselVisibilityTag(character, runtime, vesselAlive),
+                if (vesselOperational) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SdoInfoButton(
                 title = "Abas do Receptáculo",
                 message = "Mostra ou oculta as abas táticas do corpo físico no navegador da ficha. Ative ou desative o Receptáculo em Atos e Vínculos.",
                 accent = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Exibir abas do Receptáculo",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
             Box(Modifier.testTag("divine_toggle_vessel_tabs")) {
                 SdoSwitch(

@@ -20,9 +20,9 @@ Do not stack barcodes, seals and diagonal cuts together more than once in the sa
 ## Geometry and density
 
 - Base grid 4dp; primary rhythm 8/12/16/24dp.
-- Main panels: `CutCornerShape(topEnd = 22.dp, bottomStart = 14.dp)`.
-- Character cards: top-end 24dp / bottom-start 12dp; cells and inputs: 12dp / 8dp.
-- Background grid: minor lines every 12dp (`Grid`, alpha 0.16), major guides every 48dp (`GridGuide`, alpha 0.40).
+- Main panels: `CutCornerShape(topEnd = 18.dp, bottomStart = 12.dp)` (refined corner bite for phone width).
+- Character cards: top-end 24dp / bottom-start 12dp; cells, inset cards and inputs: `CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)`.
+- Background grid: minor lines every 12dp (`Grid`, alpha 0.09), major guides every 48dp (`GridGuide`, alpha 0.22) so foreground data leads cleanly.
 - Compact density removes excess spacing, never legibility, complete labels or touch area.
 - Enlarged reading uses the existing preference (1.16 multiplier); preserve system scaling.
 
@@ -39,7 +39,7 @@ The light Aperture White theme uses orange actions, blue information, dark text 
 |---|---|
 | Actions and primitives | `SdoActionButton`, `SdoButton`, `SdoTextButton`, `SdoIconButton`, `SdoOutlinedButton` |
 | Clickable surfaces | `SdoCard`; isolate nested actions |
-| Filters and responsive actions | `SdoFilterChip`, `SdoResponsiveGrid` |
+| Filters and responsive actions | `SdoFilterChip`, `SdoResponsiveGrid`, `SdoResourceBar` |
 | Panels and choices | `CyberPanel`, `TechPanel`, `SdoChoicePanel`, `SdoTogglePanel` |
 | Text input | `SdoField`, `HudTextField` |
 | Empty / error / offline | `SdoEmptyState`, `SdoErrorState`, `SdoOfflineState` |
@@ -47,8 +47,9 @@ The light Aperture White theme uses orange actions, blue information, dark text 
 
 Screens prefer these contracts; Material internals/required structural slots remain implementation details. Extract repeated local styling rather than cloning components.
 `HudBackground` draws the Void canvas and two grid densities. `TechPanel` uses semantic surface at 96% opacity, chamfered cuts and a 72% accent border.
-`SectionHeader` combines a chamfered badge, uppercase heading and technical divider; `TelemetryTag` uses compact technical borders and explicit state text.
-`Barcode` uses neutral bars/signal accents; `ComplianceMark` uses `CE//SDO` as restrained fictional branding, not a functional message.
+`SectionHeader` combines a chamfered badge, uppercase heading and technical divider; `TelemetryTag` uses chamfered tinted pills (`14%` accent fill) and explicit state text.
+`SdoChoicePanel` renders chamfered selectable cards (`ATIVO` badge); Settings pairs visual mode cards with a 2-column visual theme swatch grid (`SdoThemeVariant.previewColors`).
+`SdoResourceBar` renders color-coded chamfered vital meters across Dashboard cards, Character Sheet hero/resources, and Session 2×2 resource tiles.
 `HudTextField` maps Carbon background, TechCutDark inactive border, primary focus/cursor, LabelFunctional labels and readable foreground text through current semantic roles.
 
 ## Content and interactions
@@ -79,11 +80,12 @@ No strobe, shake or rapid high-contrast flashes in Standard; Cybergrunge's separ
 
 ## Responsive layout
 
-- Compact phones use one column; pairs are reserved for short fields. Increase grid cell width for enlarged text.
-- Side navigation starts at 600dp width and 480dp usable height; smaller/short windows use bottom navigation. Compact sheets retain their no-bottom-bar behavior.
-- Main content maximum width 1120dp; login 640dp. Navigation stays outside that limit and respects safe insets.
+- Compact phones use one column; pairs are reserved for short numeric fields. Increase grid cell width for enlarged text.
+- Dashboard places `+ NOVA FICHA` inline in the action bar (no floating FAB overlapping cards).
+- Side navigation (`SdoNavigationRail`, HUD-styled surface with `SDO` header and divider) starts at 600dp width and 480dp usable height; smaller/short windows use HUD-styled `SdoNavigationBar`. Compact sheets retain their no-bottom-bar behavior.
+- Expanded tablets (`>=840dp`) use `SdoTwoPaneLayout` (`maxContentWidth = 1280dp`): Dashboard Master-Detail inspector, Character Sheet persistent left Section Index Rail, 2-Pane Session HUD, and 2-column Historian grid.
 - Settings uses adaptive panels at least 360dp before text scaling, with full-width heading/local warning. Filters reflow complete account/campaign names.
-- Preserve the current canonical sheet order, page navigation and saved per-page scroll; the approved task contract owns scoped index refinements, not an old page-number table.
+- Preserve the current canonical sheet order, 1-tap group jump strip, page navigation and saved per-page scroll.
 
 ## Implementation
 

@@ -42,6 +42,7 @@ import com.kinderman.sdo.domain.model.inventoryState
 import com.kinderman.sdo.domain.model.validInventoryStates
 import com.kinderman.sdo.presentation.character.ChoiceField
 import com.kinderman.sdo.presentation.character.IntegerField
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.ui.SdoCardTitle
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
@@ -117,7 +118,12 @@ private fun SessionInventoryItemCard(
                 onClick = { onRequestConsume(runtime.kind) },
                 enabled = !readOnly && runtime.remaining > 0,
                 modifier = Modifier.fillMaxWidth().testTag("session_consume_${item.id}_${runtime.kind.name}"),
-            ) { Text(stringResource(R.string.session_consume_counter, stringResource(consumptionLabel(runtime.kind)), runtime.remaining)) }
+            ) {
+                AdaptiveSingleLineText(
+                    text = stringResource(R.string.session_consume_counter, stringResource(consumptionLabel(runtime.kind)), runtime.remaining),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }

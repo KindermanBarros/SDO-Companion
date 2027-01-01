@@ -7,7 +7,7 @@ These are historical palette references, not permission to bypass current semant
 
 | Theme | Variant | Primary | Secondary | Error | Background | Surface |
 |---|---|---|---|---|---|---|
-| Ciano industrial | Dark | #30C0B7 | #5690DA | #EE227D | #040D1B | #191B1C |
+| Ciano industrial | Dark | #30C0B7 | #5690DA | #EE227D (`onError: #FCFCFD`) | #040D1B | #121A24 (`surfaceVariant: #162B45`) |
 | Verde terminal | Dark | #70FF9A | #B7FFCA | #FF7A9E | #030D07 | #0D1C12 |
 | Rubro arcano | Dark | #FF866E | #FFC06B | #FF75AA | #150605 | #2A1210 |
 | Violeta Rúnico | Dark | #BCA8FF | #69E6DC | #FF8DBD | #0D0719 | #21172F |

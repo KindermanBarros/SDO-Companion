@@ -3,7 +3,13 @@ package com.kinderman.sdo.presentation.dashboard
 import com.kinderman.sdo.presentation.character.DivineGoldAccent
 import com.kinderman.sdo.presentation.character.DivinePinkAccent
 import com.kinderman.sdo.ui.LocalSdoPreferences
+import com.kinderman.sdo.ui.LocalSdoWindowClass
+import com.kinderman.sdo.ui.SdoActionButton
+import com.kinderman.sdo.ui.SdoActionStyle
+import com.kinderman.sdo.ui.SdoResourceBar
+import com.kinderman.sdo.ui.SdoTwoPaneLayout
 import com.kinderman.sdo.ui.SdoVisualMode
+import com.kinderman.sdo.ui.SdoWindowClass
 import com.kinderman.sdo.ui.SdoCardTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -24,8 +30,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,7 +62,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.AlertDialog
 import com.kinderman.sdo.ui.SdoCard
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import com.kinderman.sdo.ui.SdoIconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.kinderman.sdo.domain.model.isConceptualDeity
+import com.kinderman.sdo.domain.model.isVesselOperational
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.domain.model.Campaign
@@ -94,7 +105,6 @@ import com.kinderman.sdo.ui.Acid
 import com.kinderman.sdo.ui.AcidCyan
 import com.kinderman.sdo.ui.AdaptiveActionLabel
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
-import com.kinderman.sdo.ui.Barcode
 import com.kinderman.sdo.ui.CyberLoadingIndicator
 import com.kinderman.sdo.ui.HudBackground
 import com.kinderman.sdo.ui.HudTextField
@@ -382,94 +392,224 @@ private fun DashboardScaffoldContent(
     onLeaveCampaign: (Campaign) -> Unit,
     onOpenJournal: (Campaign) -> Unit,
 ) {
+    val isExpanded = LocalSdoWindowClass.current == SdoWindowClass.EXPANDED
+    var inspectedCharacterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val inspectedCharacter = remember(filteredCharacters, inspectedCharacterId) {
+        filteredCharacters.firstOrNull { it.id == inspectedCharacterId } ?: filteredCharacters.firstOrNull()
+    }
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = snackbarHost,
-        floatingActionButton = {
-            if (section == DashboardSection.CHARACTERS) {
-                FloatingActionButton(
-                    onClick = onAdd,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp),
-                ) { Icon(Icons.Default.Add, "Criar personagem sem campanha") }
-            }
-        },
     ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compactCards) 9.dp else 14.dp),
+        DashboardAdaptiveBody(
+            isExpanded = isExpanded && section == DashboardSection.CHARACTERS && inspectedCharacter != null,
+            inspectedCharacter = inspectedCharacter,
+            campaigns = campaigns,
+            onOpen = onOpen,
+            onOpenJournal = onOpenJournal,
+            modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            item {
-                DashboardHeaderSection(
-                    admin = admin,
-                    uid = uid,
-                    compactCards = compactCards,
-                    section = section,
-                    characters = characters,
-                    filteredCharacterCount = filteredCharacters.size,
-                    activeCampaignCount = activeCampaignCount,
-                    deliveries = deliveries,
-                    onSelectSection = onSelectSection,
-                    onOpenSettings = onOpenSettings,
-                    onLogout = onLogout,
-                    onRespondDelivery = onRespondDelivery,
-                    onCreateCampaign = onCreateCampaign,
-                    onJoinCampaign = onJoinCampaign,
-                )
-            }
-            if (section == DashboardSection.CHARACTERS) {
-                item("character-filters") {
-                    DashboardCharacterSearchBlock(
-                        admin = admin,
-                        searchQuery = searchQuery,
-                        ownerFilter = ownerFilter,
-                        campaignFilter = campaignFilter,
-                        statusFilter = statusFilter,
-                        ownersById = ownersById,
-                        campaigns = campaigns,
-                        onSearchChange = onSearchChange,
-                        onOpenAdminFilters = onOpenAdminFilters,
-                    )
-                }
-            }
-            if (cloudSyncing) item("sync-loading") { DashboardSyncLoadingPanel() }
-            when (section) {
-                DashboardSection.CHARACTERS -> dashboardCharacterItems(
-                    filteredCharacters = filteredCharacters,
-                    filtersActive = filtersActive,
-                    admin = admin,
-                    compactCards = compactCards,
-                    ownersById = ownersById,
-                    campaigns = campaigns,
-                    onOpen = onOpen,
-                    onOwnerClick = onOwnerClick,
-                )
-                DashboardSection.CAMPAIGNS -> dashboardCampaignItems(
-                    campaignSearchQuery = campaignSearchQuery,
-                    activeCampaigns = activeCampaigns,
-                    archivedCampaigns = archivedCampaigns,
-                    uid = uid,
-                    admin = admin,
-                    rolesByCampaign = rolesByCampaign,
-                    campaignInvites = campaignInvites,
-                    characters = characters,
-                    campaignMembers = campaignMembers,
-                    linkableCharacters = linkableCharacters,
-                    compactCards = compactCards,
-                    collapseCampaignCards = collapseCampaignCards,
-                    onSearchChange = onCampaignSearchChange,
-                    onOpen = onOpen,
-                    onUnlinkCharacter = onUnlinkCharacter,
-                    onLink = onLink,
-                    onAddToCampaign = onAddToCampaign,
-                    onArchiveCampaign = onArchiveCampaign,
-                    onDeleteCampaign = onDeleteCampaign,
-                    onLeaveCampaign = onLeaveCampaign,
+            DashboardPrimaryList(
+                admin = admin,
+                uid = uid,
+                compactCards = compactCards,
+                collapseCampaignCards = collapseCampaignCards,
+                cloudSyncing = cloudSyncing,
+                section = section,
+                characters = characters,
+                filteredCharacters = filteredCharacters,
+                campaigns = campaigns,
+                activeCampaigns = activeCampaigns,
+                archivedCampaigns = archivedCampaigns,
+                activeCampaignCount = activeCampaignCount,
+                rolesByCampaign = rolesByCampaign,
+                campaignInvites = campaignInvites,
+                campaignMembers = campaignMembers,
+                ownersById = ownersById,
+                linkableCharacters = linkableCharacters,
+                deliveries = deliveries,
+                searchQuery = searchQuery,
+                campaignSearchQuery = campaignSearchQuery,
+                ownerFilter = ownerFilter,
+                campaignFilter = campaignFilter,
+                statusFilter = statusFilter,
+                filtersActive = filtersActive,
+                onSelectSection = onSelectSection,
+                onAdd = onAdd,
+                onOpenSettings = onOpenSettings,
+                onLogout = onLogout,
+                onRespondDelivery = onRespondDelivery,
+                onCreateCampaign = onCreateCampaign,
+                onJoinCampaign = onJoinCampaign,
+                onSearchChange = onSearchChange,
+                onCampaignSearchChange = onCampaignSearchChange,
+                onOpenAdminFilters = onOpenAdminFilters,
+                onOpen = { id ->
+                    inspectedCharacterId = id
+                    onOpen(id)
+                },
+                onOwnerClick = onOwnerClick,
+                onUnlinkCharacter = onUnlinkCharacter,
+                onLink = onLink,
+                onAddToCampaign = onAddToCampaign,
+                onArchiveCampaign = onArchiveCampaign,
+                onDeleteCampaign = onDeleteCampaign,
+                onLeaveCampaign = onLeaveCampaign,
+                onOpenJournal = onOpenJournal,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardAdaptiveBody(
+    isExpanded: Boolean,
+    inspectedCharacter: Character?,
+    campaigns: List<Campaign>,
+    onOpen: (String) -> Unit,
+    onOpenJournal: (Campaign) -> Unit,
+    modifier: Modifier = Modifier,
+    listContent: @Composable () -> Unit,
+) {
+    if (isExpanded && inspectedCharacter != null) {
+        SdoTwoPaneLayout(
+            modifier = modifier,
+            primaryWeight = 0.56f,
+            primaryPane = listContent,
+            secondaryPane = {
+                DashboardTabletInspectorPane(
+                    character = inspectedCharacter,
+                    campaign = campaigns.firstOrNull { it.id == normalizeCampaignId(inspectedCharacter.campaignId) },
+                    onOpenSheet = { onOpen(inspectedCharacter.id) },
                     onOpenJournal = onOpenJournal,
                 )
+            },
+        )
+    } else {
+        Box(modifier) { listContent() }
+    }
+}
+
+@Composable
+private fun DashboardPrimaryList(
+    admin: Boolean,
+    uid: String,
+    compactCards: Boolean,
+    collapseCampaignCards: Boolean,
+    cloudSyncing: Boolean,
+    section: DashboardSection,
+    characters: List<Character>,
+    filteredCharacters: List<Character>,
+    campaigns: List<Campaign>,
+    activeCampaigns: List<Campaign>,
+    archivedCampaigns: List<Campaign>,
+    activeCampaignCount: Int,
+    rolesByCampaign: Map<String, CampaignRole>,
+    campaignInvites: List<CampaignInvite>,
+    campaignMembers: List<CampaignMember>,
+    ownersById: Map<String, UserProfile>,
+    linkableCharacters: List<Character>,
+    deliveries: List<CampaignDelivery>,
+    searchQuery: String,
+    campaignSearchQuery: String,
+    ownerFilter: String?,
+    campaignFilter: String?,
+    statusFilter: AdminCharacterStatus,
+    filtersActive: Boolean,
+    onSelectSection: (DashboardSection) -> Unit,
+    onAdd: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLogout: () -> Unit,
+    onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
+    onCreateCampaign: () -> Unit,
+    onJoinCampaign: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onCampaignSearchChange: (String) -> Unit,
+    onOpenAdminFilters: () -> Unit,
+    onOpen: (String) -> Unit,
+    onOwnerClick: (Character) -> Unit,
+    onUnlinkCharacter: (Character) -> Unit,
+    onLink: (Campaign) -> Unit,
+    onAddToCampaign: (Campaign) -> Unit,
+    onArchiveCampaign: (Campaign, Boolean) -> Unit,
+    onDeleteCampaign: (Campaign) -> Unit,
+    onLeaveCampaign: (Campaign) -> Unit,
+    onOpenJournal: (Campaign) -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactCards) 9.dp else 14.dp),
+    ) {
+        item {
+            DashboardHeaderSection(
+                admin = admin,
+                uid = uid,
+                compactCards = compactCards,
+                section = section,
+                characters = characters,
+                filteredCharacterCount = filteredCharacters.size,
+                activeCampaignCount = activeCampaignCount,
+                deliveries = deliveries,
+                onSelectSection = onSelectSection,
+                onAdd = onAdd,
+                onOpenSettings = onOpenSettings,
+                onLogout = onLogout,
+                onRespondDelivery = onRespondDelivery,
+                onCreateCampaign = onCreateCampaign,
+                onJoinCampaign = onJoinCampaign,
+            )
+        }
+        if (section == DashboardSection.CHARACTERS) {
+            item("character-filters") {
+                DashboardCharacterSearchBlock(
+                    admin = admin,
+                    searchQuery = searchQuery,
+                    ownerFilter = ownerFilter,
+                    campaignFilter = campaignFilter,
+                    statusFilter = statusFilter,
+                    ownersById = ownersById,
+                    campaigns = campaigns,
+                    onSearchChange = onSearchChange,
+                    onOpenAdminFilters = onOpenAdminFilters,
+                )
             }
+        }
+        if (cloudSyncing) item("sync-loading") { DashboardSyncLoadingPanel() }
+        when (section) {
+            DashboardSection.CHARACTERS -> dashboardCharacterItems(
+                filteredCharacters = filteredCharacters,
+                filtersActive = filtersActive,
+                admin = admin,
+                compactCards = compactCards,
+                ownersById = ownersById,
+                campaigns = campaigns,
+                onOpen = onOpen,
+                onOwnerClick = onOwnerClick,
+            )
+            DashboardSection.CAMPAIGNS -> dashboardCampaignItems(
+                campaignSearchQuery = campaignSearchQuery,
+                activeCampaigns = activeCampaigns,
+                archivedCampaigns = archivedCampaigns,
+                uid = uid,
+                admin = admin,
+                rolesByCampaign = rolesByCampaign,
+                campaignInvites = campaignInvites,
+                characters = characters,
+                campaignMembers = campaignMembers,
+                linkableCharacters = linkableCharacters,
+                compactCards = compactCards,
+                collapseCampaignCards = collapseCampaignCards,
+                onSearchChange = onCampaignSearchChange,
+                onOpen = onOpen,
+                onUnlinkCharacter = onUnlinkCharacter,
+                onLink = onLink,
+                onAddToCampaign = onAddToCampaign,
+                onArchiveCampaign = onArchiveCampaign,
+                onDeleteCampaign = onDeleteCampaign,
+                onLeaveCampaign = onLeaveCampaign,
+                onOpenJournal = onOpenJournal,
+            )
         }
     }
 }
@@ -588,6 +728,7 @@ private fun DashboardHeaderSection(
     activeCampaignCount: Int,
     deliveries: List<CampaignDelivery>,
     onSelectSection: (DashboardSection) -> Unit,
+    onAdd: () -> Unit,
     onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
     onRespondDelivery: (CampaignDelivery, Boolean) -> Unit,
@@ -611,6 +752,17 @@ private fun DashboardHeaderSection(
         val pendingDeliveries = deliveries.filter { it.state == CampaignDeliveryState.PENDING }
         if (pendingDeliveries.isNotEmpty()) {
             PendingDeliveriesPanel(deliveries = pendingDeliveries, onRespondDelivery = onRespondDelivery)
+        }
+        if (section == DashboardSection.CHARACTERS) {
+            SdoActionButton(
+                label = "+ NOVA FICHA",
+                onClick = onAdd,
+                style = SdoActionStyle.PRIMARY,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dashboard_add_character")
+                    .semantics { contentDescription = "Criar personagem sem campanha" },
+            )
         }
         if (section == DashboardSection.CAMPAIGNS) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -653,17 +805,12 @@ private fun DashboardSectionSwitcher(
 ) {
     SdoResponsiveGrid(DashboardSection.entries.toList(), minItemWidth = 148.dp, maxColumns = 2) { target, itemModifier ->
         val selected = section == target
-        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        SdoOutlinedButton(
+        SdoActionButton(
+            label = target.label,
             onClick = { onSelectSection(target) },
+            style = if (selected) SdoActionStyle.PRIMARY else SdoActionStyle.SECONDARY,
             modifier = itemModifier.testTag("dashboard_tab_${target.name.lowercase()}"),
-            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            border = BorderStroke(1.dp, borderColor),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            AdaptiveActionLabel(target.label, color = labelColor)
-        }
+        )
     }
 }
 
@@ -1736,8 +1883,73 @@ private fun CharacterAccessCard(
         Column(contentModifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
             CharacterAccessCardTopTags(character, visuals.isDeity, visuals.pendingAscension, visuals.deityGold, visuals.deityMagenta, visuals.cardAccent)
             CharacterAccessCardBody(character, visuals.isDeity, master, compact, owner, campaignName, visuals.deityGold, visuals.cardAccent, onOwnerClick)
-            if (!compact) Barcode(character.id)
+            if (!compact) {
+                CharacterAccessCardVitalsStrip(
+                    character = character,
+                    isDeity = visuals.isDeity,
+                    deityGold = visuals.deityGold,
+                    deityMagenta = visuals.deityMagenta,
+                )
+            }
         }
+    }
+}
+
+private data class CharacterVitalsStripData(
+    val current: Int,
+    val maximum: Int,
+    val primaryLabel: String,
+    val secondaryLabel: String,
+    val isLow: Boolean,
+)
+
+private fun buildCharacterVitalsStripData(character: Character, isDeity: Boolean): CharacterVitalsStripData =
+    if (isDeity) {
+        val current = character.destiny.current
+        val maximum = character.destinyMaximum
+        CharacterVitalsStripData(
+            current = current,
+            maximum = maximum,
+            primaryLabel = "PD $current/$maximum",
+            secondaryLabel = if (character.isVesselOperational()) "RECEPTÁCULO ATIVO" else "RECEPTÁCULO OFF",
+            isLow = false,
+        )
+    } else {
+        val current = character.life.current
+        val maximum = character.lifeMaximum
+        CharacterVitalsStripData(
+            current = current,
+            maximum = maximum,
+            primaryLabel = "VIDA $current/$maximum",
+            secondaryLabel = "SAN ${character.sanity.current}/${character.sanityMaximum} · EN ${character.energy.current}/${character.energyMaximum}",
+            isLow = maximum > 0 && current * 10 <= maximum * 3,
+        )
+    }
+
+@Composable
+private fun CharacterAccessCardVitalsStrip(
+    character: Character,
+    isDeity: Boolean,
+    deityGold: Color,
+    deityMagenta: Color,
+) {
+    val data = remember(character, isDeity) { buildCharacterVitalsStripData(character, isDeity) }
+    val barAccent = when {
+        isDeity -> deityGold
+        data.isLow -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val secondaryColor = if (isDeity) deityMagenta else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(data.primaryLabel, color = barAccent, style = MaterialTheme.typography.labelSmall)
+            Text(data.secondaryLabel, color = secondaryColor, style = MaterialTheme.typography.labelSmall)
+        }
+        SdoResourceBar(current = data.current, maximum = data.maximum, accent = barAccent, height = 6.dp)
     }
 }
 
@@ -1919,3 +2131,99 @@ private fun formatCharacterCardSubtitle(character: Character, isDeity: Boolean):
         listOf(character.race, character.occupation).filter(String::isNotBlank).joinToString(" · ")
             .ifBlank { "Sem raça ou ocupação" }
     }
+
+@Composable
+private fun DashboardTabletInspectorPane(
+    character: Character,
+    campaign: Campaign?,
+    onOpenSheet: () -> Unit,
+    onOpenJournal: (Campaign) -> Unit,
+) {
+    val isDeity = character.isConceptualDeity()
+    val accent = if (isDeity) DivineGoldAccent else MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp)
+            .testTag("dashboard_tablet_inspector"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TechPanel(accent = accent) {
+            TelemetryTag(
+                text = if (isDeity) character.divineAscension.tier.label else "INSPEÇÃO // FICHA",
+                color = accent,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.kinderman.sdo.ui.SdoCharacterAvatar(
+                    photoUri = character.photoUri,
+                    name = character.name,
+                    size = 64.dp,
+                    accent = accent,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SdoCardTitle(character.name.uppercase(), color = accent, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        formatCharacterCardSubtitle(character, isDeity),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        campaign?.name?.uppercase() ?: NO_CAMPAIGN_LABEL,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+            DashboardInspectorStats(character = character, isDeity = isDeity)
+            SdoActionButton(
+                label = "ABRIR FICHA COMPLETA",
+                onClick = onOpenSheet,
+                style = SdoActionStyle.PRIMARY,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (campaign != null) {
+                SdoActionButton(
+                    label = "ABRIR DIÁRIO DA CAMPANHA",
+                    onClick = { onOpenJournal(campaign) },
+                    style = SdoActionStyle.SECONDARY,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardInspectorStats(character: Character, isDeity: Boolean) {
+    val items = if (isDeity) {
+        val pillars = character.divineAscension.pillars
+        listOf(
+            "ASPECTO" to "${pillars.aspecto}",
+            "DOMÍNIO" to "${pillars.dominio}",
+            "SANTUÁRIO" to "${pillars.santuario}",
+            "PRESENÇA" to "${pillars.presenca}",
+            "DESTINO (PD)" to "${character.destiny.current}/${character.destinyMaximum}",
+            "CORRUPÇÃO" to "${character.corruption.current}",
+        )
+    } else {
+        listOf(
+            "VIDA" to "${character.life.current}/${character.lifeMaximum}",
+            "SANIDADE" to "${character.sanity.current}/${character.sanityMaximum}",
+            "ENERGIA" to "${character.energy.current}/${character.energyMaximum}",
+            "ARCANO" to "${character.arcane.current}/${character.arcaneMaximum}",
+            "DESTINO" to "${character.destiny.current}/${character.destinyMaximum}",
+            "EXAUSTÃO" to "${character.exhaustion.current}",
+        )
+    }
+    SdoResponsiveGrid(items, minItemWidth = 124.dp, maxColumns = 3) { (label, value), itemModifier ->
+        SdoInsetCard(modifier = itemModifier) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}

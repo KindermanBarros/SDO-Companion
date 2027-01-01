@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 
@@ -44,12 +47,39 @@ fun SdoTogglePanel(
             if (cybergrunge) {
                 CyberGrungeToggleRow(option)
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(option.label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Switch(checked = option.selected, onCheckedChange = option.onChange)
-                }
+                StandardToggleRow(option)
             }
         }
+    }
+}
+
+@Composable
+private fun StandardToggleRow(option: SdoToggleOption) {
+    val shape = CutCornerShape(topEnd = 10.dp, bottomStart = 6.dp)
+    val borderColor = if (option.selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape)
+            .border(1.dp, borderColor, shape)
+            .clip(shape)
+            .clickable { option.onChange(!option.selected) }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = option.label,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = option.selected, onCheckedChange = option.onChange)
     }
 }
 
@@ -104,15 +134,64 @@ fun <T> SdoChoicePanel(
                 )
                 return@forEach
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = option == selected, onClick = { onSelect(option) })
-                Column(Modifier.weight(1f)) {
-                    movableBadge(option)
-                    Text(label(option), color = MaterialTheme.colorScheme.onSurface)
-                    Text(description(option), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
+            StandardChoiceCard(
+                label = label(option),
+                description = description(option),
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                badge = { movableBadge(option) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StandardChoiceCard(
+    label: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    badge: @Composable () -> Unit,
+) {
+    val shape = CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .background(containerColor, shape)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
+            .clip(shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                TelemetryTag("ATIVO", MaterialTheme.colorScheme.primary)
             }
         }
+        badge()
+        Text(
+            text = description,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

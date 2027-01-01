@@ -7,8 +7,8 @@ enum class SdoVisualMode(
     val description: String,
     val allowsThemeSelection: Boolean,
 ) {
-    STANDARD("Interface padrão", "HUD técnico atual com o tema de cores selecionado.", true),
-    CYBERGRUNGE("Interface Cybergrunge", "Terminal experimental com falhas de sinal, glitches e componentes próprios.", true),
+    STANDARD("Interface padrão", "HUD técnico operacional com chanfros, malha e tema de cores selecionado.", true),
+    CYBERGRUNGE("Interface Cybergrunge", "Terminal retrofuturista com falhas de sinal, glitches e componentes próprios.", true),
 }
 
 enum class SdoThemeVariant(

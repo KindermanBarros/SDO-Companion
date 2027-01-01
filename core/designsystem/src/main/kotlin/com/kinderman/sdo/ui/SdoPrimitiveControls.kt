@@ -42,14 +42,18 @@ fun SdoTextButton(
     }
     val interaction = remember { MutableInteractionSource() }
     val shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp)
+    val borderColor = if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = .72f) else MaterialTheme.colorScheme.outlineVariant
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.clip(shape).cyberGrungePress(interaction),
         enabled = enabled,
         shape = shape,
         interactionSource = interaction,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .72f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        border = BorderStroke(1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        ),
         content = content,
     )
 }
@@ -60,7 +64,10 @@ fun SdoButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = SdoShapeTokens.control,
-    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    colors: ButtonColors = ButtonDefaults.buttonColors(
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+    ),
     content: @Composable RowScope.() -> Unit,
 ) {
     val cyber = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
@@ -78,7 +85,9 @@ fun SdoOutlinedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = SdoShapeTokens.control,
-    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
+    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+    ),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
@@ -86,7 +95,8 @@ fun SdoOutlinedButton(
     val cyber = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
     val resolvedShape = shape
     val resolvedBorder = border ?: if (cyber) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .72f))
+        val cyberBorder = if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = .72f) else MaterialTheme.colorScheme.outlineVariant
+        BorderStroke(1.dp, cyberBorder)
     } else {
         ButtonDefaults.outlinedButtonBorder(enabled)
     }

@@ -28,5 +28,6 @@ class SdoVisualModeTest {
         assertEquals(SdoVisualMode.STANDARD, SdoPreferences().visualMode)
         assertEquals(SdoThemeVariant.CYAN_INDUSTRIAL, SdoPreferences().theme)
         assertTrue(SdoVisualMode.entries.first() == SdoVisualMode.STANDARD)
+        assertTrue(!SdoVisualMode.CYBERGRUNGE.description.contains("experimental", ignoreCase = true))
     }
 }
