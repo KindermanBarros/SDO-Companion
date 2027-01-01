@@ -43,26 +43,31 @@ fun SdoActionButton(
         return
     }
     val shape = SdoShapeTokens.control
+    val disabledTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     when (style) {
         SdoActionStyle.PRIMARY -> Button(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.heightIn(min = SdoSpacingTokens.minimumTouchTarget),
             shape = shape,
-        ) { AdaptiveActionLabel(label, color = MaterialTheme.colorScheme.onPrimary) }
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                disabledContentColor = disabledTint,
+            ),
+        ) { AdaptiveActionLabel(label, color = if (enabled) MaterialTheme.colorScheme.onPrimary else disabledTint) }
         SdoActionStyle.SECONDARY -> OutlinedButton(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.heightIn(min = SdoSpacingTokens.minimumTouchTarget),
             shape = shape,
-        ) { AdaptiveActionLabel(label) }
+        ) { AdaptiveActionLabel(label, color = if (enabled) MaterialTheme.colorScheme.primary else disabledTint) }
         SdoActionStyle.DESTRUCTIVE -> OutlinedButton(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.heightIn(min = SdoSpacingTokens.minimumTouchTarget),
             shape = shape,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { AdaptiveActionLabel(label, color = MaterialTheme.colorScheme.error) }
+        ) { AdaptiveActionLabel(label, color = if (enabled) MaterialTheme.colorScheme.error else disabledTint) }
     }
 }
 

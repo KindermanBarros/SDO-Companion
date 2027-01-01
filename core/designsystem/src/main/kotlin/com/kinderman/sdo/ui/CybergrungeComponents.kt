@@ -128,12 +128,16 @@ internal fun CyberGrungeAction(
         SdoActionStyle.SECONDARY -> MaterialTheme.colorScheme.secondary
         SdoActionStyle.DESTRUCTIVE -> MaterialTheme.colorScheme.error
     }
+    val disabledTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+    val activeLabelColor = if (style == SdoActionStyle.PRIMARY) MaterialTheme.colorScheme.onPrimary else signal
+    val labelColor = if (enabled) activeLabelColor else disabledTint
+    val dotColor = if (enabled) signal else disabledTint
     val shape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp)
     val interaction = remember { MutableInteractionSource() }
     val content: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(4.dp).background(signal))
-            AdaptiveActionLabel(label.uppercase(), color = if (style == SdoActionStyle.PRIMARY) MaterialTheme.colorScheme.onPrimary else signal)
+            Box(Modifier.width(4.dp).height(4.dp).background(dotColor))
+            AdaptiveActionLabel(label.uppercase(), color = labelColor)
         }
     }
     if (style == SdoActionStyle.PRIMARY) {
@@ -141,7 +145,12 @@ internal fun CyberGrungeAction(
             onClick = onClick, enabled = enabled,
             modifier = modifier.heightIn(min = SdoSpacingTokens.minimumTouchTarget).cyberGrungePress(interaction),
             shape = shape,
-            colors = ButtonDefaults.buttonColors(containerColor = signal),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = signal,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                disabledContentColor = disabledTint,
+            ),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             interactionSource = interaction,
             content = { content() },
@@ -151,8 +160,11 @@ internal fun CyberGrungeAction(
             onClick = onClick, enabled = enabled,
             modifier = modifier.heightIn(min = SdoSpacingTokens.minimumTouchTarget).cyberGrungePress(interaction),
             shape = shape,
-            border = androidx.compose.foundation.BorderStroke(1.dp, signal),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = signal),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) signal else MaterialTheme.colorScheme.outlineVariant),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = signal,
+                disabledContentColor = disabledTint,
+            ),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             interactionSource = interaction,
             content = { content() },

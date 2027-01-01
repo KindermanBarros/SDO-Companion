@@ -1004,10 +1004,20 @@ private fun SessionAbilityFiltersPanel(
 private fun SessionProtectionsPanel(character: Character) {
     TechPanel {
         SectionHeader("03", stringResource(R.string.session_protections))
-        character.calculatedProtections().forEach { (name, value) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value.toString(), color = MaterialTheme.colorScheme.onSurface)
+        com.kinderman.sdo.ui.SdoResponsiveGrid(
+            items = character.calculatedProtections().toList(),
+            minItemWidth = 112.dp,
+            maxColumns = 3,
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) { (name, value), itemModifier ->
+            SdoInsetCard(
+                modifier = itemModifier,
+                contentPadding = 10.dp,
+                verticalSpacing = 4.dp,
+            ) {
+                Text(name.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                Text(value.toString(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
             }
         }
     }
@@ -1128,23 +1138,25 @@ private fun SessionAbilityCard(
         entry.ability.available -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outlineVariant
     }
-    val largeText = LocalDensity.current.fontScale * LocalSdoPreferences.current.fontScale.multiplier > 1.15f
     SdoInsetCard(
         modifier = Modifier.fillMaxWidth(),
         accent = accent,
         contentPadding = if (compact) 11.dp else 14.dp,
-        verticalSpacing = 9.dp,
+        verticalSpacing = 8.dp,
     ) {
         SessionAbilityHeaderRow(
             entry = entry,
             expanded = expanded,
             editable = editable,
-            largeText = largeText,
             onToggleFavorite = onToggleFavorite,
             onToggleExpand = { expanded = !expanded },
+        )
+        SessionAbilityActionRow(
+            entry = entry,
+            expanded = expanded,
+            editable = editable,
             onUse = onUse,
         )
-        if (largeText) SessionAbilityMetadata(entry)
         if (expanded) {
             SessionAbilityExpandedDetails(entry = entry, editable = editable, onUse = onUse)
         }
@@ -1156,10 +1168,8 @@ private fun SessionAbilityHeaderRow(
     entry: SessionAbilityEntry,
     expanded: Boolean,
     editable: Boolean,
-    largeText: Boolean,
     onToggleFavorite: () -> Unit,
     onToggleExpand: () -> Unit,
-    onUse: () -> Unit,
 ) {
     val expandedLabel = stringResource(if (expanded) R.string.session_collapse_ability else R.string.session_expand_ability)
     Row(
@@ -1178,12 +1188,37 @@ private fun SessionAbilityHeaderRow(
                 .semantics { stateDescription = expandedLabel }
                 .sdoClickable(onClick = onToggleExpand),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.ability.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-                if (!largeText) SessionAbilityMetadata(entry)
-            }
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, expandedLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = entry.ability.name,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                expandedLabel,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionAbilityActionRow(
+    entry: SessionAbilityEntry,
+    expanded: Boolean,
+    editable: Boolean,
+    onUse: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            SessionAbilityMetadata(entry)
         }
         if (!expanded) {
             SessionAbilityQuickUseButton(available = entry.ability.available, editable = editable, onUse = onUse)

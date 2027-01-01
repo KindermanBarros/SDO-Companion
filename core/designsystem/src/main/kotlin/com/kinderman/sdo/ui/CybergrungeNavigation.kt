@@ -205,7 +205,7 @@ private fun CyberGrungeNavigationBarCell(
         modifier.heightIn(min = 58.dp).border(1.dp, accent, shape).clip(shape)
             .background(container)
             .selectable(selected = item.selected, role = Role.Tab, onClick = item.onClick)
-            .padding(horizontal = 2.dp, vertical = 6.dp),
+            .padding(horizontal = 1.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
@@ -213,8 +213,8 @@ private fun CyberGrungeNavigationBarCell(
         AdaptiveSingleLineText(
             text = item.label.uppercase(),
             color = textColor,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.5.sp, letterSpacing = 0.sp),
-            minimumSize = 5.5.sp,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, letterSpacing = 0.sp),
+            minimumSize = 6.sp,
         )
     }
 }

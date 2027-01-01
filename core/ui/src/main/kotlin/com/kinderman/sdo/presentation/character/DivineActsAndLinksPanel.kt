@@ -349,18 +349,28 @@ private fun DivineDomainActItemCard(
             Text(act.effect, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onExecute != null) {
+            val costLabel = if (pdCost == 0) "0 PD" else "-$pdCost PD"
+            val labelColor = if (canCast) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            }
             SdoButton(
                 onClick = onExecute,
                 enabled = canCast,
                 modifier = Modifier.fillMaxWidth().testTag("divine_execute_act_${act.id}"),
             ) {
-                Text("Executar Ato (-$pdCost PD)")
+                AdaptiveSingleLineText(
+                    text = "Executar Ato ($costLabel)",
+                    color = labelColor,
+                    style = MaterialTheme.typography.labelLarge,
+                    minimumSize = 8.sp,
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DivineDomainSceneActions(
     canRecover: Boolean,
@@ -368,13 +378,30 @@ private fun DivineDomainSceneActions(
     onConfirmRecover: () -> Unit,
     onConfirmReset: () -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SdoOutlinedButton(onClick = onConfirmRecover, enabled = canRecover) {
-            Text(stringResource(R.string.character_divine_recover))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SdoOutlinedButton(
+            onClick = onConfirmRecover,
+            enabled = canRecover,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            AdaptiveSingleLineText(
+                text = stringResource(R.string.character_divine_recover),
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 8.sp,
+            )
         }
         if (hasSceneActivity) {
-            SdoOutlinedButton(onClick = onConfirmReset) {
-                Text(stringResource(R.string.character_divine_reset))
+            SdoOutlinedButton(
+                onClick = onConfirmReset,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            ) {
+                AdaptiveSingleLineText(
+                    text = stringResource(R.string.character_divine_reset),
+                    style = MaterialTheme.typography.labelLarge,
+                    minimumSize = 8.sp,
+                )
             }
         }
     }
