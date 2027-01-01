@@ -39,7 +39,7 @@ The light Aperture White theme uses orange actions, blue information, dark text 
 |---|---|
 | Actions and primitives | `SdoActionButton`, `SdoButton`, `SdoTextButton`, `SdoIconButton`, `SdoOutlinedButton` |
 | Clickable surfaces | `SdoCard`; isolate nested actions |
-| Filters and responsive actions | `SdoFilterChip`, `SdoResponsiveGrid` |
+| Filters and responsive actions | `SdoFilterChip`, `SdoResponsiveGrid`, `SdoResourceBar` |
 | Panels and choices | `CyberPanel`, `TechPanel`, `SdoChoicePanel`, `SdoTogglePanel` |
 | Text input | `SdoField`, `HudTextField` |
 | Empty / error / offline | `SdoEmptyState`, `SdoErrorState`, `SdoOfflineState` |
@@ -47,8 +47,9 @@ The light Aperture White theme uses orange actions, blue information, dark text 
 
 Screens prefer these contracts; Material internals/required structural slots remain implementation details. Extract repeated local styling rather than cloning components.
 `HudBackground` draws the Void canvas and two grid densities. `TechPanel` uses semantic surface at 96% opacity, chamfered cuts and a 72% accent border.
-`SectionHeader` combines a chamfered badge, uppercase heading and technical divider; `TelemetryTag` uses compact technical borders and explicit state text.
-`Barcode` uses neutral bars/signal accents; `ComplianceMark` uses `CE//SDO` as restrained fictional branding, not a functional message.
+`SectionHeader` combines a chamfered badge, uppercase heading and technical divider; `TelemetryTag` uses chamfered tinted pills (`14%` accent fill) and explicit state text.
+`SdoChoicePanel` renders chamfered selectable cards (`ATIVO` badge); Settings pairs visual mode cards with a 2-column visual theme swatch grid (`SdoThemeVariant.previewColors`).
+`SdoResourceBar` renders color-coded chamfered vital meters across Dashboard cards, Character Sheet hero/resources, and Session 2×2 resource tiles.
 `HudTextField` maps Carbon background, TechCutDark inactive border, primary focus/cursor, LabelFunctional labels and readable foreground text through current semantic roles.
 
 ## Content and interactions

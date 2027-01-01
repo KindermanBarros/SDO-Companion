@@ -323,11 +323,11 @@ private fun hudTypography(scale: Float) = Typography(
         letterSpacing = 0.sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = RawDisplayFont,
-        fontWeight = FontWeight.Normal,
-        fontSize = (34 * scale).sp,
-        lineHeight = (44 * scale).sp,
-        letterSpacing = 0.sp,
+        fontFamily = TechInterfaceFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = (28 * scale).sp,
+        lineHeight = (34 * scale).sp,
+        letterSpacing = 1.sp,
     ),
     titleLarge = TextStyle(
         fontFamily = TechInterfaceFont,
@@ -421,6 +421,12 @@ private val themeVariantColorSchemes: Map<SdoThemeVariant, androidx.compose.mate
     SdoThemeVariant.CYBERGRUNGE_SIGNAL to cybergrungeColors,
     SdoThemeVariant.HIGH_CONTRAST to highContrastColors,
 )
+
+/** Returns representative (accent, canvas) preview colors for theme selection swatches. */
+fun SdoThemeVariant.previewColors(): Pair<Color, Color> {
+    val scheme = themeVariantColorSchemes[this] ?: hudColors
+    return scheme.primary to scheme.background
+}
 
 @Composable
 private fun resolveThemeColors(preferences: SdoPreferences): androidx.compose.material3.ColorScheme {
@@ -732,13 +738,15 @@ fun TelemetryTag(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val shape = CutCornerShape(topEnd = 6.dp, bottomStart = 4.dp)
     Text(
         text = text.uppercase(),
         color = color,
         style = MaterialTheme.typography.labelSmall,
         modifier = modifier
-            .border(1.dp, color.copy(alpha = .65f))
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .background(color.copy(alpha = 0.14f), shape)
+            .border(1.dp, color.copy(alpha = 0.65f), shape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 

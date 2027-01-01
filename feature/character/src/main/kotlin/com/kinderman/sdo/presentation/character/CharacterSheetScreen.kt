@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kinderman.sdo.domain.model.DeityDetailView
 import com.kinderman.sdo.domain.model.DivineTier
+import com.kinderman.sdo.domain.model.isConceptualDeity
 import com.kinderman.sdo.domain.model.normalizeCampaignId
 import com.kinderman.sdo.domain.creation.CharacterCreation
 import com.kinderman.sdo.domain.creation.DivineAscensionCreation
@@ -69,13 +70,12 @@ import com.kinderman.sdo.domain.model.UserRole
 import com.kinderman.sdo.domain.model.UserSession
 import com.kinderman.sdo.domain.policy.CharacterAccessPolicy
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
-import com.kinderman.sdo.ui.Barcode
-import com.kinderman.sdo.ui.ComplianceMark
 import com.kinderman.sdo.ui.CyberGrungeHeroFont
 import com.kinderman.sdo.ui.HudBackground
 import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.SdoIconButton
 import com.kinderman.sdo.ui.SdoPreferences
+import com.kinderman.sdo.ui.SdoResourceBar
 import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SdoTheme
 import com.kinderman.sdo.ui.SdoThemeVariant
@@ -794,29 +794,45 @@ internal fun SheetHero(
 ) {
     val accent = if (character.isLocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     TechPanel(accent = accent) {
-        SheetHeroStatusRow(character = character, session = session, accent = accent)
-        Text("ARQUIVO", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        SheetHeroStatusRow(character = character, session = session, saveError = saveError, accent = accent)
         SheetHeroIdentityRow(
             character = character,
             accent = accent,
             editable = editable,
             onOpenPhotoPicker = onOpenPhotoPicker,
         )
-        Barcode("${character.id}-${character.name}")
-        SheetHeroFooterRow(character = character, saveError = saveError)
+        SheetHeroVitalSummary(character = character, accent = accent)
     }
 }
 
 @Composable
-private fun SheetHeroStatusRow(character: Character, session: UserSession, accent: Color) {
+private fun SheetHeroStatusRow(
+    character: Character,
+    session: UserSession,
+    saveError: String?,
+    accent: Color,
+) {
     val lockLabel = when (character.lockType) {
         CharacterLock.HISTORIAN -> "LOCK.H"
         CharacterLock.PLAYER -> "LOCK.P"
         CharacterLock.NONE -> "LV.${character.level}"
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TelemetryTag(if (session.isAdmin) "OVERRIDE.ADMIN" else "ACCOUNT")
-        TelemetryTag(lockLabel, accent)
+    val syncDescription = saveError ?: if (character.dirty) "Sincronizando alterações" else "Ficha sincronizada"
+    val syncTint = if (saveError == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TelemetryTag(if (session.isAdmin) "OVERRIDE.ADMIN" else "ACCOUNT")
+            TelemetryTag(lockLabel, accent)
+        }
+        com.kinderman.sdo.ui.SdoRotatingSyncIcon(
+            syncing = character.dirty && saveError == null,
+            contentDescription = syncDescription,
+            tint = syncTint,
+        )
     }
 }
 
@@ -844,11 +860,11 @@ private fun SheetHeroIdentityRow(
             com.kinderman.sdo.ui.SdoCharacterAvatar(
                 photoUri = character.photoUri,
                 name = character.name,
-                size = 64.dp,
+                size = 56.dp,
                 accent = accent,
             )
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 character.name.ifBlank { "FICHA SEM NOME" }.uppercase(),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -864,20 +880,26 @@ private fun SheetHeroIdentityRow(
 }
 
 @Composable
-private fun SheetHeroFooterRow(character: Character, saveError: String?) {
-    val syncDescription = saveError ?: if (character.dirty) "Sincronizando alterações" else "Ficha sincronizada"
-    val syncTint = if (saveError == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ComplianceMark()
-        com.kinderman.sdo.ui.SdoRotatingSyncIcon(
-            syncing = character.dirty && saveError == null,
-            contentDescription = syncDescription,
-            tint = syncTint,
-        )
+private fun SheetHeroVitalSummary(character: Character, accent: Color) {
+    val isDeity = character.isConceptualDeity()
+    val current = if (isDeity) character.destiny.current else character.life.current
+    val maximum = if (isDeity) character.destinyMaximum else character.lifeMaximum
+    val primaryLabel = if (isDeity) "PD $current/$maximum" else "VIDA $current/$maximum"
+    val secondaryLabel = if (isDeity) {
+        "CORRUPÇÃO ${character.corruption.current}%"
+    } else {
+        "SAN ${character.sanity.current}/${character.sanityMaximum} · ARC ${character.arcane.current}/${character.arcaneMaximum} · EN ${character.energy.current}/${character.energyMaximum}"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(primaryLabel, color = accent, style = MaterialTheme.typography.labelSmall)
+            Text(secondaryLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
+        SdoResourceBar(current = current, maximum = maximum, accent = accent, height = 6.dp)
     }
 }
 

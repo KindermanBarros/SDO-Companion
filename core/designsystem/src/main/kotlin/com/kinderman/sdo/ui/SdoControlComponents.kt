@@ -1,11 +1,15 @@
 package com.kinderman.sdo.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Button
@@ -17,6 +21,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
@@ -68,37 +74,84 @@ fun SdoFilterChip(
     modifier: Modifier = Modifier,
 ) {
     if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        OutlinedButton(
-            onClick = onClick,
-            modifier = modifier.heightIn(min = 48.dp),
-            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, accent),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = accent,
-                containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f) else androidx.compose.ui.graphics.Color.Transparent,
-            ),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-        ) { AdaptiveActionLabel(if (selected) "■ ${label.uppercase()}" else "□ ${label.uppercase()}", color = accent) }
+        CyberGrungeFilterChip(label = label, selected = selected, onClick = onClick, modifier = modifier)
         return
     }
+    val labelColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { AdaptiveActionLabel(label) },
+        label = { AdaptiveActionLabel(label, color = labelColor) },
         modifier = modifier.heightIn(min = 48.dp),
         shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .18f),
-            selectedLabelColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = MaterialTheme.colorScheme.outline,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
             selectedBorderColor = MaterialTheme.colorScheme.primary,
         ),
     )
+}
+
+@Composable
+private fun CyberGrungeFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)
+    } else {
+        Color.Transparent
+    }
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, accent),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent, containerColor = containerColor),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        AdaptiveActionLabel(if (selected) "■ ${label.uppercase()}" else "□ ${label.uppercase()}", color = accent)
+    }
+}
+
+/** Compact chamfered progress bar for character vitals and session resource meters. */
+@Composable
+fun SdoResourceBar(
+    current: Int,
+    maximum: Int,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 6.dp,
+) {
+    val fraction = if (maximum > 0) (current.toFloat() / maximum.toFloat()).coerceIn(0f, 1f) else 0f
+    val shape = CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+            .border(0.75.dp, accent.copy(alpha = 0.45f), shape),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(accent),
+            )
+        }
+    }
 }
 
 @Composable

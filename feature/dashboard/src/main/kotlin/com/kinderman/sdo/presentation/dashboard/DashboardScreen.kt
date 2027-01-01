@@ -6,6 +6,7 @@ import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.LocalSdoWindowClass
 import com.kinderman.sdo.ui.SdoActionButton
 import com.kinderman.sdo.ui.SdoActionStyle
+import com.kinderman.sdo.ui.SdoResourceBar
 import com.kinderman.sdo.ui.SdoTwoPaneLayout
 import com.kinderman.sdo.ui.SdoVisualMode
 import com.kinderman.sdo.ui.SdoWindowClass
@@ -81,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.kinderman.sdo.domain.model.isConceptualDeity
+import com.kinderman.sdo.domain.model.isVesselOperational
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.domain.model.Campaign
@@ -103,7 +105,6 @@ import com.kinderman.sdo.ui.Acid
 import com.kinderman.sdo.ui.AcidCyan
 import com.kinderman.sdo.ui.AdaptiveActionLabel
 import com.kinderman.sdo.ui.AdaptiveSingleLineText
-import com.kinderman.sdo.ui.Barcode
 import com.kinderman.sdo.ui.CyberLoadingIndicator
 import com.kinderman.sdo.ui.HudBackground
 import com.kinderman.sdo.ui.HudTextField
@@ -406,7 +407,6 @@ private fun DashboardScaffoldContent(
             campaigns = campaigns,
             onOpen = onOpen,
             onOpenJournal = onOpenJournal,
-            onAdd = onAdd,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             DashboardPrimaryList(
@@ -468,7 +468,6 @@ private fun DashboardAdaptiveBody(
     campaigns: List<Campaign>,
     onOpen: (String) -> Unit,
     onOpenJournal: (Campaign) -> Unit,
-    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     listContent: @Composable () -> Unit,
 ) {
@@ -483,7 +482,6 @@ private fun DashboardAdaptiveBody(
                     campaign = campaigns.firstOrNull { it.id == normalizeCampaignId(inspectedCharacter.campaignId) },
                     onOpenSheet = { onOpen(inspectedCharacter.id) },
                     onOpenJournal = onOpenJournal,
-                    onAdd = onAdd,
                 )
             },
         )
@@ -807,17 +805,12 @@ private fun DashboardSectionSwitcher(
 ) {
     SdoResponsiveGrid(DashboardSection.entries.toList(), minItemWidth = 148.dp, maxColumns = 2) { target, itemModifier ->
         val selected = section == target
-        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        val labelColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        SdoOutlinedButton(
+        SdoActionButton(
+            label = target.label,
             onClick = { onSelectSection(target) },
+            style = if (selected) SdoActionStyle.PRIMARY else SdoActionStyle.SECONDARY,
             modifier = itemModifier.testTag("dashboard_tab_${target.name.lowercase()}"),
-            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            border = BorderStroke(1.dp, borderColor),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            AdaptiveActionLabel(target.label, color = labelColor)
-        }
+        )
     }
 }
 
@@ -1890,8 +1883,73 @@ private fun CharacterAccessCard(
         Column(contentModifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
             CharacterAccessCardTopTags(character, visuals.isDeity, visuals.pendingAscension, visuals.deityGold, visuals.deityMagenta, visuals.cardAccent)
             CharacterAccessCardBody(character, visuals.isDeity, master, compact, owner, campaignName, visuals.deityGold, visuals.cardAccent, onOwnerClick)
-            if (!compact) Barcode(character.id)
+            if (!compact) {
+                CharacterAccessCardVitalsStrip(
+                    character = character,
+                    isDeity = visuals.isDeity,
+                    deityGold = visuals.deityGold,
+                    deityMagenta = visuals.deityMagenta,
+                )
+            }
         }
+    }
+}
+
+private data class CharacterVitalsStripData(
+    val current: Int,
+    val maximum: Int,
+    val primaryLabel: String,
+    val secondaryLabel: String,
+    val isLow: Boolean,
+)
+
+private fun buildCharacterVitalsStripData(character: Character, isDeity: Boolean): CharacterVitalsStripData =
+    if (isDeity) {
+        val current = character.destiny.current
+        val maximum = character.destinyMaximum
+        CharacterVitalsStripData(
+            current = current,
+            maximum = maximum,
+            primaryLabel = "PD $current/$maximum",
+            secondaryLabel = if (character.isVesselOperational()) "RECEPTÁCULO ATIVO" else "RECEPTÁCULO OFF",
+            isLow = false,
+        )
+    } else {
+        val current = character.life.current
+        val maximum = character.lifeMaximum
+        CharacterVitalsStripData(
+            current = current,
+            maximum = maximum,
+            primaryLabel = "VIDA $current/$maximum",
+            secondaryLabel = "SAN ${character.sanity.current}/${character.sanityMaximum} · EN ${character.energy.current}/${character.energyMaximum}",
+            isLow = maximum > 0 && current * 10 <= maximum * 3,
+        )
+    }
+
+@Composable
+private fun CharacterAccessCardVitalsStrip(
+    character: Character,
+    isDeity: Boolean,
+    deityGold: Color,
+    deityMagenta: Color,
+) {
+    val data = remember(character, isDeity) { buildCharacterVitalsStripData(character, isDeity) }
+    val barAccent = when {
+        isDeity -> deityGold
+        data.isLow -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val secondaryColor = if (isDeity) deityMagenta else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(data.primaryLabel, color = barAccent, style = MaterialTheme.typography.labelSmall)
+            Text(data.secondaryLabel, color = secondaryColor, style = MaterialTheme.typography.labelSmall)
+        }
+        SdoResourceBar(current = data.current, maximum = data.maximum, accent = barAccent, height = 6.dp)
     }
 }
 
@@ -2080,7 +2138,6 @@ private fun DashboardTabletInspectorPane(
     campaign: Campaign?,
     onOpenSheet: () -> Unit,
     onOpenJournal: (Campaign) -> Unit,
-    onAdd: () -> Unit,
 ) {
     val isDeity = character.isConceptualDeity()
     val accent = if (isDeity) DivineGoldAccent else MaterialTheme.colorScheme.primary
@@ -2129,20 +2186,12 @@ private fun DashboardTabletInspectorPane(
                 style = SdoActionStyle.PRIMARY,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (campaign != null) {
-                    SdoActionButton(
-                        label = "DIÁRIO",
-                        onClick = { onOpenJournal(campaign) },
-                        style = SdoActionStyle.SECONDARY,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            if (campaign != null) {
                 SdoActionButton(
-                    label = "+ NOVA FICHA",
-                    onClick = onAdd,
+                    label = "ABRIR DIÁRIO DA CAMPANHA",
+                    onClick = { onOpenJournal(campaign) },
                     style = SdoActionStyle.SECONDARY,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

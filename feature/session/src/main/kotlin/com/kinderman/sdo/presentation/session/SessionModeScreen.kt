@@ -3,6 +3,7 @@ package com.kinderman.sdo.presentation.session
 import androidx.activity.compose.BackHandler
 import com.kinderman.sdo.ui.sdoClickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import com.kinderman.sdo.ui.SdoCardTitle
+import com.kinderman.sdo.ui.SdoResourceBar
 import androidx.compose.material3.Text
 import com.kinderman.sdo.ui.SdoTextButton
 import androidx.compose.material3.TopAppBar
@@ -882,7 +884,7 @@ private fun SessionResourcesPanel(
     TechPanel(accent = MaterialTheme.colorScheme.secondary) {
         SectionHeader("01", stringResource(R.string.session_resources))
         val resources = buildSessionResources(character)
-        val visibleResources = if (allResources) resources else resources.take(2)
+        val visibleResources = if (allResources) resources else resources.take(4)
         SessionResourceRows(
             resources = visibleResources,
             compact = compact,
@@ -919,6 +921,7 @@ private fun SessionResourceRows(
                         label = resource.label,
                         current = resource.current,
                         maximum = resource.maximum,
+                        accent = sessionResourceAccent(resource.resource, resource.current, resource.maximum),
                         enabled = !readOnly,
                         compact = compact,
                         onChange = { next -> onChangeResource(resource, next) },
@@ -1176,7 +1179,7 @@ private fun SessionAbilityHeaderRow(
                 .sdoClickable(onClick = onToggleExpand),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(entry.ability.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
                 if (!largeText) SessionAbilityMetadata(entry)
             }
@@ -1271,20 +1274,37 @@ private fun SessionBodyStatus(label: String, failures: Int) {
 }
 
 @Composable
+private fun sessionResourceAccent(resource: SessionResource, current: Int, maximum: Int): Color {
+    val criticalLife = resource == SessionResource.LIFE && maximum > 0 && current * 10 <= maximum * 3
+    return when {
+        criticalLife -> MaterialTheme.colorScheme.error
+        resource == SessionResource.LIFE -> MaterialTheme.colorScheme.primary
+        resource == SessionResource.ENERGY -> MaterialTheme.colorScheme.secondary
+        resource == SessionResource.SANITY -> MaterialTheme.colorScheme.tertiary
+        resource == SessionResource.ARCANE -> MaterialTheme.colorScheme.secondary
+        resource == SessionResource.DESTINY -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+}
+
+@Composable
 private fun ResourceControl(
     label: String,
     current: Int,
     maximum: Int,
+    accent: Color,
     enabled: Boolean,
     compact: Boolean,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = CutCornerShape(topEnd = 10.dp, bottomStart = 6.dp)
     Column(
         modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant, CutCornerShape(topEnd = 8.dp, bottomStart = 6.dp))
-            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 4.dp else 6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f), shape)
+            .border(1.dp, accent.copy(alpha = 0.45f), shape)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 6.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -1292,14 +1312,15 @@ private fun ResourceControl(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text("$current/$maximum", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
+            Text("$current/$maximum", color = accent, style = MaterialTheme.typography.titleSmall)
         }
+        SdoResourceBar(current = current, maximum = maximum, accent = accent, height = 7.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SdoIconButton({ onChange(current - 1) }, enabled = enabled && current > 0, modifier = Modifier.weight(1f).heightIn(min = 36.dp)) {
-                Icon(Icons.Default.Remove, stringResource(R.string.session_decrease_resource, label))
+            SdoIconButton({ onChange(current - 1) }, enabled = enabled && current > 0, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                Icon(Icons.Default.Remove, stringResource(R.string.session_decrease_resource, label), tint = accent)
             }
-            SdoIconButton({ onChange(current + 1) }, enabled = enabled && current < maximum, modifier = Modifier.weight(1f).heightIn(min = 36.dp)) {
-                Icon(Icons.Default.Add, stringResource(R.string.session_increase_resource, label))
+            SdoIconButton({ onChange(current + 1) }, enabled = enabled && current < maximum, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                Icon(Icons.Default.Add, stringResource(R.string.session_increase_resource, label), tint = accent)
             }
         }
     }
