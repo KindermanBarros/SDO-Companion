@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.catalog.AchievementCatalog
 import com.kinderman.sdo.domain.model.Achievement
@@ -41,12 +42,14 @@ import com.kinderman.sdo.domain.model.AchievementRarity
 import com.kinderman.sdo.domain.model.Character
 import com.kinderman.sdo.presentation.character.SheetTextField
 import com.kinderman.sdo.ui.AchievementEmblemBadge
+import com.kinderman.sdo.ui.AdaptiveSingleLineText
 import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.SdoButton
 import com.kinderman.sdo.ui.SdoFilterChip
 import com.kinderman.sdo.ui.SdoInsetCard
 import com.kinderman.sdo.ui.SdoMetadataText
 import com.kinderman.sdo.ui.SdoOutlinedButton
+import com.kinderman.sdo.ui.SdoResourceBar
 import com.kinderman.sdo.ui.SdoTextButton
 import com.kinderman.sdo.ui.SectionHeader
 import com.kinderman.sdo.ui.Signal
@@ -233,16 +236,17 @@ private fun AchievementsHeaderPanel(
 ) {
     TechPanel(modifier = Modifier.fillMaxWidth().testTag("achievements_header")) {
         SectionHeader("18", stringResource(R.string.achievements_title))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TelemetryTag("CONQUISTAS // $earnedCount/$totalCount")
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SdoMetadataText(
                 text = stringResource(R.string.achievement_progress, earnedCount, totalCount),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            SdoResourceBar(
+                current = earnedCount,
+                maximum = totalCount.coerceAtLeast(1),
+                accent = MaterialTheme.colorScheme.primary,
+                height = 6.dp,
             )
         }
         if (featuredEntry != null) {
@@ -264,6 +268,7 @@ private fun AchievementsHeaderPanel(
         SheetTextField(
             label = stringResource(R.string.achievement_search),
             value = ui.search,
+            placeholder = "Título ou descrição...",
             modifier = Modifier.testTag("achievement_search"),
             onValue = ui.onSearchChange,
         )
@@ -271,9 +276,13 @@ private fun AchievementsHeaderPanel(
         SdoOutlinedButton(
             onClick = { ui.onCreatingChange(!ui.creating) },
             enabled = editable,
-            modifier = Modifier.testTag("achievement_create"),
+            modifier = Modifier.fillMaxWidth().testTag("achievement_create"),
         ) {
-            Text(stringResource(if (ui.creating) R.string.achievement_close_create else R.string.achievement_create))
+            AdaptiveSingleLineText(
+                text = stringResource(if (ui.creating) R.string.achievement_close_create else R.string.achievement_create),
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 8.sp,
+            )
         }
     }
 }
@@ -473,27 +482,72 @@ private fun AchievementEntryCard(
                 )
             }
         }
+        AchievementEntryActionsRow(
+            entry = entry,
+            earned = earned,
+            featured = featured,
+            isCustom = isCustom,
+            editable = editable,
+            onAward = onAward,
+            onRemove = onRemove,
+            onFeature = onFeature,
+        )
+    }
+}
+
+@Composable
+private fun AchievementEntryActionsRow(
+    entry: Achievement,
+    earned: Boolean,
+    featured: Boolean,
+    isCustom: Boolean,
+    editable: Boolean,
+    onAward: () -> Unit,
+    onRemove: () -> Unit,
+    onFeature: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         AchievementEntryAction(
             earned = earned,
             featured = featured,
             editable = editable,
             onAward = onAward,
             onToggleFeature = { onFeature(if (featured) null else entry.id) },
+            modifier = Modifier.weight(1f),
         )
         if (editable && (earned || isCustom)) {
-            AchievementRemoveButton(entry, isCustom, onRemove)
+            AchievementRemoveButton(
+                entry = entry,
+                isCustom = isCustom,
+                onRemove = onRemove,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-private fun AchievementRemoveButton(entry: Achievement, isCustom: Boolean, onRemove: () -> Unit) {
+private fun AchievementRemoveButton(
+    entry: Achievement,
+    isCustom: Boolean,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var confirmRemoval by rememberSaveable { mutableStateOf(false) }
     SdoTextButton(
         onClick = { confirmRemoval = true },
-        modifier = Modifier.testTag("achievement_remove_${entry.id}"),
+        modifier = modifier.testTag("achievement_remove_${entry.id}"),
     ) {
-        Text(stringResource(R.string.achievement_remove), color = MaterialTheme.colorScheme.error)
+        AdaptiveSingleLineText(
+            text = stringResource(R.string.achievement_remove),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelLarge,
+            minimumSize = 7.sp,
+        )
     }
     if (confirmRemoval) {
         AchievementRemovalDialog(
@@ -567,15 +621,30 @@ private fun AchievementEntryAction(
     editable: Boolean,
     onAward: () -> Unit,
     onToggleFeature: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (earned) {
         val label = if (featured) R.string.achievement_remove_adornment else R.string.achievement_adorn
-        SdoOutlinedButton(onClick = onToggleFeature, enabled = editable) {
-            Text(stringResource(label))
+        SdoOutlinedButton(
+            onClick = onToggleFeature,
+            enabled = editable,
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            AdaptiveSingleLineText(
+                text = stringResource(label),
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 7.sp,
+            )
         }
     } else {
-        SdoButton(onClick = onAward, enabled = editable) {
-            Text(stringResource(R.string.achievement_award))
+        SdoButton(onClick = onAward, enabled = editable, modifier = modifier) {
+            AdaptiveSingleLineText(
+                text = stringResource(R.string.achievement_award),
+                color = if (editable) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 7.sp,
+            )
         }
     }
 }

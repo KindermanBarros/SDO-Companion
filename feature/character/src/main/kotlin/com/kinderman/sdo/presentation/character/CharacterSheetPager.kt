@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import com.kinderman.sdo.ui.LocalSdoPreferences
 import com.kinderman.sdo.ui.LocalSdoWindowClass
-import com.kinderman.sdo.ui.SdoFilterChip
+import com.kinderman.sdo.ui.SdoVisualMode
 import com.kinderman.sdo.ui.SdoWindowClass
 import com.kinderman.sdo.ui.sdoClickable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.core.ui.R
 import com.kinderman.sdo.domain.model.derivedDivineEffects
@@ -279,16 +285,13 @@ private fun CharacterSheetPages(
     }
 }
 
-private fun sheetPageDropdownLabel(option: SheetPage, conceptual: Boolean): String =
-    if (conceptual && option.isVesselTab) "${option.label} (Receptáculo)" else option.label
-
 private fun sheetPageSectionSubtitle(
     page: SheetPage,
     currentPage: Int,
     pageCount: Int,
     conceptual: Boolean,
 ): String = if (conceptual && page.isVesselTab) {
-    "RECEPTÁCULO · SEÇÃO ${currentPage + 1} DE $pageCount"
+    "RECEPTÁCULO · SEÇÃO ${currentPage + 1}/$pageCount"
 } else {
     "SEÇÃO ${currentPage + 1} DE $pageCount"
 }
@@ -411,27 +414,12 @@ private fun SheetPageNavigator(
     val subtitleColor = if (isVessel) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         if (showGroupJumpStrip) {
-            val groupTargets = remember(pages, currentPage, conceptual) {
-                buildSheetGroupJumpTargets(pages, currentPage, conceptual)
-            }
-            if (groupTargets.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp)
-                        .testTag("sheet_group_jump_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    groupTargets.forEach { target ->
-                        SdoFilterChip(
-                            label = target.label,
-                            selected = target.active,
-                            onClick = { onNavigate(target.firstIndex) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
+            SheetGroupJumpStrip(
+                pages = pages,
+                currentPage = currentPage,
+                conceptual = conceptual,
+                onNavigate = onNavigate,
+            )
         }
         Surface(
             modifier = Modifier
@@ -467,6 +455,7 @@ private fun SheetPageNavigator(
                     )
                     SheetPageNavigatorDropdown(
                         pages = pages,
+                        currentPage = currentPage,
                         conceptual = conceptual,
                         navAccent = navAccent,
                         expanded = menuExpanded,
@@ -483,6 +472,74 @@ private fun SheetPageNavigator(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SheetGroupJumpStrip(
+    pages: List<SheetPage>,
+    currentPage: Int,
+    conceptual: Boolean,
+    onNavigate: (Int) -> Unit,
+) {
+    val groupTargets = remember(pages, currentPage, conceptual) {
+        buildSheetGroupJumpTargets(pages, currentPage, conceptual)
+    }
+    if (groupTargets.size <= 1) return
+    val isCybergrunge = LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+            .testTag("sheet_group_jump_strip"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        groupTargets.forEach { target ->
+            SheetGroupJumpTab(
+                target = target,
+                isCybergrunge = isCybergrunge,
+                onClick = { onNavigate(target.firstIndex) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetGroupJumpTab(
+    target: SheetGroupJumpTarget,
+    isCybergrunge: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = CutCornerShape(topEnd = 10.dp, bottomStart = 8.dp)
+    val containerColor = when {
+        target.active && isCybergrunge -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        target.active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    }
+    val borderColor = if (target.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val textColor = when {
+        target.active && isCybergrunge -> MaterialTheme.colorScheme.primary
+        target.active -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = modifier
+            .heightIn(min = 42.dp)
+            .clip(shape)
+            .background(containerColor, shape)
+            .border(if (target.active) 1.5.dp else 1.dp, borderColor, shape)
+            .sdoClickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AdaptiveSingleLineText(
+            text = target.label,
+            color = textColor,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+            minimumSize = 6.sp,
+        )
     }
 }
 
@@ -521,8 +578,8 @@ private fun SheetPageNavigatorLabel(
             AdaptiveSingleLineText(
                 text = sectionSubtitle,
                 color = subtitleColor,
-                style = MaterialTheme.typography.labelSmall,
-                minimumSize = 7.sp,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                minimumSize = 6.sp,
             )
         }
         Icon(Icons.Default.ExpandMore, "Escolher seção", tint = navAccent)
@@ -532,27 +589,75 @@ private fun SheetPageNavigatorLabel(
 @Composable
 private fun SheetPageNavigatorDropdown(
     pages: List<SheetPage>,
+    currentPage: Int,
     conceptual: Boolean,
     navAccent: androidx.compose.ui.graphics.Color,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onNavigate: (Int) -> Unit,
 ) {
+    val grouped = remember(pages, conceptual) {
+        pages.withIndex().groupBy { sheetJumpGroupLabel(it.value.pageGroup(), conceptual) }
+    }
     androidx.compose.material3.DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
     ) {
-        pages.forEachIndexed { index, option ->
-            androidx.compose.material3.DropdownMenuItem(
-                leadingIcon = { Text(option.code, color = navAccent, style = MaterialTheme.typography.labelSmall) },
-                text = { Text(sheetPageDropdownLabel(option, conceptual)) },
-                onClick = {
-                    onDismiss()
-                    onNavigate(index)
-                },
+        grouped.entries.forEachIndexed { groupIdx, (groupLabel, entries) ->
+            if (groupIdx > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            }
+            val headerColor = if (conceptual && groupLabel == "DIVINO") DivineGoldAccent else MaterialTheme.colorScheme.primary
+            Text(
+                text = "// $groupLabel",
+                color = headerColor,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            entries.forEach { (index, option) ->
+                SheetPageDropdownItem(
+                    option = option,
+                    isSelected = index == currentPage,
+                    navAccent = navAccent,
+                    onClick = {
+                        onDismiss()
+                        onNavigate(index)
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun SheetPageDropdownItem(
+    option: SheetPage,
+    isSelected: Boolean,
+    navAccent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    val rowBg = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) else androidx.compose.ui.graphics.Color.Transparent
+    val itemColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    androidx.compose.material3.DropdownMenuItem(
+        modifier = Modifier.background(rowBg),
+        leadingIcon = {
+            Text(
+                option.code,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else navAccent,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        },
+        text = {
+            Text(
+                text = option.label,
+                color = itemColor,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable

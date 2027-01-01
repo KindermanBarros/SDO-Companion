@@ -361,18 +361,24 @@ private fun BodyRegionHeader(
         Modifier.fillMaxWidth().sdoClickable(onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SdoMetadataText(
                 "D10.${region.roll.toString().padStart(2, '0')} // ${region.name.uppercase()}",
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
             )
-            val wieldedSuffix = wieldedName?.takeIf(String::isNotBlank)?.let { " // EMPUNHADO: $it" }.orEmpty()
             SdoMetadataText(
-                "${region.state.label.uppercase()} // ${region.failures}/4 FALHAS // PL $localProtection$wieldedSuffix",
+                "${region.state.label.uppercase()} // ${region.failures}/4 FALHAS // PL $localProtection",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelSmall,
             )
+            wieldedName?.takeIf(String::isNotBlank)?.let { itemLabel ->
+                Text(
+                    text = "EMPUNHADO: $itemLabel",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
         Icon(
             if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
