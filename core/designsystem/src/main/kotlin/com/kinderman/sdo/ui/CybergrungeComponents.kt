@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 
@@ -175,7 +176,8 @@ internal fun CyberGrungeField(
     val interaction = remember { MutableInteractionSource() }
     val fieldShape = CutCornerShape(topEnd = 16.dp, bottomStart = 10.dp)
     val filled = value.isNotEmpty()
-    val colors = rememberCyberGrungeFieldColors(filled)
+    val hasPlaceholder = placeholder != null
+    val colors = rememberCyberGrungeFieldColors(filled = filled, hasPlaceholder = hasPlaceholder)
     val fieldModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = if (multiline) 84.dp else 46.dp)
@@ -207,7 +209,17 @@ internal fun CyberGrungeField(
                     visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
                     interactionSource = interaction,
                     label = null,
-                    placeholder = placeholder?.let { hint -> { Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                    placeholder = placeholder?.let { hint ->
+                        {
+                            Text(
+                                text = hint,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = if (multiline) 3 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
                     colors = colors,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     container = {
@@ -227,11 +239,19 @@ internal fun CyberGrungeField(
 }
 
 @Composable
-private fun rememberCyberGrungeFieldColors(filled: Boolean) = OutlinedTextFieldDefaults.colors(
+private fun rememberCyberGrungeFieldColors(filled: Boolean, hasPlaceholder: Boolean) = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = if (filled) MaterialTheme.colorScheme.secondary.copy(alpha = .72f) else Color.Transparent,
+    unfocusedBorderColor = when {
+        filled -> MaterialTheme.colorScheme.secondary.copy(alpha = .72f)
+        hasPlaceholder -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = .85f)
+        else -> Color.Transparent
+    },
     focusedContainerColor = if (filled) Color.Black.copy(alpha = 0.82f) else Color.Black.copy(alpha = 0.45f),
-    unfocusedContainerColor = if (filled) Color.Black.copy(alpha = 0.82f) else Color.Transparent,
+    unfocusedContainerColor = when {
+        filled -> Color.Black.copy(alpha = 0.82f)
+        hasPlaceholder -> Color.Black.copy(alpha = 0.36f)
+        else -> Color.Transparent
+    },
     focusedLabelColor = MaterialTheme.colorScheme.primary,
     unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .72f),
 )

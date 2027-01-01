@@ -329,10 +329,16 @@ internal object GameRulesGuide {
             examples = exampleLines,
             isQuickReference = entries.all { it.tipo == "referencia" },
         )
-        val explicitTags = entries.flatMap { it.tags }.filter(String::isNotBlank).map(::formatSlug).distinct()
-        val mergedKeywords = (deriveKeywords(baseTopic) + explicitTags).distinct().take(6)
+        val explicitTags = entries.flatMap { it.tags }
+            .filter { raw -> raw.isNotBlank() && !raw.trim().startsWith("parte_", ignoreCase = true) }
+            .map(::formatSlug)
+            .filter { tag -> tag.isNotBlank() && tag.length <= MAX_RULE_KEYWORD_LENGTH }
+            .distinct()
+        val mergedKeywords = (deriveKeywords(baseTopic) + explicitTags).distinct().take(4)
         return baseTopic.copy(keywords = mergedKeywords)
     }
+
+    private const val MAX_RULE_KEYWORD_LENGTH = 22
 
     private fun extractFormulas(entries: List<AtomicRuleEntry>): List<String> =
         entries.mapNotNull { entry ->

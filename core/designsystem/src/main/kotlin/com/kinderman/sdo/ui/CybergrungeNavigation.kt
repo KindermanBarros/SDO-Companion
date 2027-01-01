@@ -213,8 +213,8 @@ private fun CyberGrungeNavigationBarCell(
         AdaptiveSingleLineText(
             text = item.label.uppercase(),
             color = textColor,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.sp),
-            minimumSize = 6.sp,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.5.sp, letterSpacing = 0.sp),
+            minimumSize = 5.5.sp,
         )
     }
 }

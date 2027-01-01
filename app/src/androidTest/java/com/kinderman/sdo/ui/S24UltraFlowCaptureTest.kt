@@ -17,6 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kinderman.sdo.domain.catalog.BuiltInCatalog
 import com.kinderman.sdo.domain.model.Ability
@@ -337,11 +341,38 @@ class S24UltraFlowCaptureTest {
                 compose.mainClock.advanceTimeBy(350L)
                 instrumentation.waitForIdleSync()
                 Thread.sleep(250L)
-                val capture = instrumentation.uiAutomation.executeShellCommand("screencap -p")
-                ParcelFileDescriptor.AutoCloseInputStream(capture).use { input ->
-                    File(outDir, "${step.fileName}.png").outputStream().use { output -> input.copyTo(output) }
+                captureScreen(instrumentation, File(outDir, "${step.fileName}.png"))
+                if (step == FlowStep.LIBRARY) {
+                    captureLibraryRulesStates(instrumentation, outDir)
                 }
             }
+        }
+    }
+
+    private fun captureLibraryRulesStates(
+        instrumentation: android.app.Instrumentation,
+        outDir: File,
+    ) {
+        compose.onNodeWithText("Regras do Jogo", ignoreCase = true).performClick()
+        compose.mainClock.advanceTimeBy(350L)
+        instrumentation.waitForIdleSync()
+        Thread.sleep(250L)
+        captureScreen(instrumentation, File(outDir, "04b_biblioteca_regras.png"))
+
+        val hashTags = compose.onAllNodesWithText("#", substring = true)
+        if (hashTags.fetchSemanticsNodes().isNotEmpty()) {
+            hashTags.onFirst().performClick()
+            compose.mainClock.advanceTimeBy(350L)
+            instrumentation.waitForIdleSync()
+            Thread.sleep(250L)
+            captureScreen(instrumentation, File(outDir, "04c_biblioteca_regras_filtrado.png"))
+        }
+    }
+
+    private fun captureScreen(instrumentation: android.app.Instrumentation, outFile: File) {
+        val capture = instrumentation.uiAutomation.executeShellCommand("screencap -p")
+        ParcelFileDescriptor.AutoCloseInputStream(capture).use { input ->
+            outFile.outputStream().use { output -> input.copyTo(output) }
         }
     }
 }
