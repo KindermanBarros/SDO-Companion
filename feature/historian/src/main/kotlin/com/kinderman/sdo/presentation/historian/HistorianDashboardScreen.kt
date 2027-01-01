@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -127,7 +128,9 @@ import com.kinderman.sdo.ui.TechPanel
 import com.kinderman.sdo.ui.TelemetryTag
 import com.kinderman.sdo.ui.SdoScreenMasthead
 import com.kinderman.sdo.ui.LocalSdoPreferences
+import com.kinderman.sdo.ui.LocalSdoWindowClass
 import com.kinderman.sdo.ui.SdoVisualMode
+import com.kinderman.sdo.ui.SdoWindowClass
 import java.text.DateFormat
 import java.util.Date
 
@@ -417,6 +420,7 @@ private fun HistorianScaffoldContent(
     onManageAscension: (String) -> Unit,
     onApplyCommand: (Character, SessionCommand) -> Unit,
 ) {
+    val isExpanded = LocalSdoWindowClass.current == SdoWindowClass.EXPANDED
     Scaffold(containerColor = Color.Transparent) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize().testTag("historian_screen_list"),
@@ -458,6 +462,7 @@ private fun HistorianScaffoldContent(
                     operationFilter = operationFilter,
                     readOnly = readOnly,
                     operationWritable = operationWritable,
+                    isExpanded = isExpanded,
                     canOperate = canOperate,
                     onSearchChange = onOperationSearchChange,
                     onFilterChange = onOperationFilterChange,
@@ -581,6 +586,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historianOperationIte
     operationFilter: OperationFilter,
     readOnly: Boolean,
     operationWritable: Boolean,
+    isExpanded: Boolean,
     canOperate: (Character) -> Boolean,
     onSearchChange: (String) -> Unit,
     onFilterChange: (OperationFilter) -> Unit,
@@ -626,12 +632,63 @@ private fun androidx.compose.foundation.lazy.LazyListScope.historianOperationIte
             }
         }
     }
-    items(filteredCharacters, key = { "operative:${campaign.id}:${it.id}" }) { character ->
-        val writable = canOperate(character)
+    historianOperationCharacterItems(
+        campaignId = campaign.id,
+        filteredCharacters = filteredCharacters,
+        telemetryByCharacterId = telemetryByCharacterId,
+        isExpanded = isExpanded,
+        canOperate = canOperate,
+        onOpenSession = onOpenSession,
+        onOpenSheet = onOpenSheet,
+        onQuickAction = onQuickAction,
+        onAdjustStat = onAdjustStat,
+        onManageAscension = onManageAscension,
+        onRemoveCondition = onRemoveCondition,
+    )
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.historianOperationCharacterItems(
+    campaignId: String,
+    filteredCharacters: List<Character>,
+    telemetryByCharacterId: Map<String, OperationalTelemetry>,
+    isExpanded: Boolean,
+    canOperate: (Character) -> Boolean,
+    onOpenSession: (String) -> Unit,
+    onOpenSheet: (String) -> Unit,
+    onQuickAction: (String, QuickActionKind?) -> Unit,
+    onAdjustStat: (String, HistorianSingleStatField) -> Unit,
+    onManageAscension: (String) -> Unit,
+    onRemoveCondition: (Character, com.kinderman.sdo.domain.model.ConditionInstance) -> Unit,
+) {
+    if (isExpanded) {
+        val rows = filteredCharacters.chunked(2)
+        items(rows, key = { row -> "operative-row:$campaignId:${row.joinToString("-") { it.id }}" }) { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { character ->
+                    Box(Modifier.weight(1f)) {
+                        OperationalCharacterCard(
+                            character = character,
+                            telemetry = telemetryByCharacterId.getValue(character.id),
+                            writable = canOperate(character),
+                            onOpenSession = onOpenSession,
+                            onOpenSheet = onOpenSheet,
+                            onQuickAction = { preset -> onQuickAction(character.id, preset) },
+                            onAdjustStat = { statField -> onAdjustStat(character.id, statField) },
+                            onManageAscension = { onManageAscension(character.id) },
+                            onRemoveCondition = { condition -> onRemoveCondition(character, condition) },
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        return
+    }
+    items(filteredCharacters, key = { "operative:$campaignId:${it.id}" }) { character ->
         OperationalCharacterCard(
             character = character,
             telemetry = telemetryByCharacterId.getValue(character.id),
-            writable = writable,
+            writable = canOperate(character),
             onOpenSession = onOpenSession,
             onOpenSheet = onOpenSheet,
             onQuickAction = { preset -> onQuickAction(character.id, preset) },

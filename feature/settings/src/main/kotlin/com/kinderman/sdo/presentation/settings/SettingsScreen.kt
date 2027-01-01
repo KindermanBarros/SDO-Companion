@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kinderman.sdo.ui.Acid
 import com.kinderman.sdo.ui.CyberPanel
-import com.kinderman.sdo.ui.ExperimentalBadge
 import com.kinderman.sdo.ui.HudBackground
 import com.kinderman.sdo.ui.Ice
 import com.kinderman.sdo.ui.Muted
@@ -130,9 +129,6 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.settingsChoiceIt
             label = SdoVisualMode::label,
             description = SdoVisualMode::description,
             onSelect = { onPreferencesChange(preferences.copy(visualMode = it)) },
-            optionBadge = { option ->
-                if (option == SdoVisualMode.CYBERGRUNGE) ExperimentalBadge()
-            },
         )
     }
     if (preferences.visualMode.allowsThemeSelection) item(key = "theme", contentType = SETTINGS_PANEL_CONTENT_TYPE) {

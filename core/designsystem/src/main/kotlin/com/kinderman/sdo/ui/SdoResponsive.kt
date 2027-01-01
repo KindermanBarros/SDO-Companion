@@ -3,14 +3,17 @@ package com.kinderman.sdo.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -54,7 +57,7 @@ fun SdoResponsiveFrame(
 @Composable
 fun SdoContentFrame(
     modifier: Modifier = Modifier,
-    maxContentWidth: Dp = 1120.dp,
+    maxContentWidth: Dp = 1280.dp,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -64,5 +67,21 @@ fun SdoContentFrame(
         Box(Modifier.widthIn(max = maxContentWidth).fillMaxSize()) {
             content()
         }
+    }
+}
+
+/** Adaptive master-detail / two-pane scaffold for EXPANDED tablet windows. */
+@Composable
+fun SdoTwoPaneLayout(
+    primaryPane: @Composable () -> Unit,
+    secondaryPane: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    primaryWeight: Float = 0.40f,
+) {
+    val safePrimary = primaryWeight.coerceIn(0.28f, 0.65f)
+    Row(modifier.fillMaxSize()) {
+        Box(Modifier.weight(safePrimary).fillMaxHeight()) { primaryPane() }
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.weight(1f - safePrimary).fillMaxHeight()) { secondaryPane() }
     }
 }

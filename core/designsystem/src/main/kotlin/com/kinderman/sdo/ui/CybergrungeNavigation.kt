@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -26,14 +27,18 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,18 +60,46 @@ data class SdoNavigationItem(
 @Composable
 fun SdoNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
     if (LocalSdoPreferences.current.visualMode != SdoVisualMode.CYBERGRUNGE) {
-        NavigationRail(modifier.widthIn(min = 92.dp)) {
+        StandardNavigationRail(items = items, modifier = modifier)
+        return
+    }
+    CyberGrungeNavigationRail(items = items, modifier = modifier)
+}
+
+@Composable
+private fun StandardNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxHeight()) {
+        NavigationRail(
+            modifier = Modifier.widthIn(min = 88.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            header = {
+                TelemetryTag("SDO", modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+            },
+        ) {
+            val itemColors = NavigationRailItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             items.forEach { item ->
                 NavigationRailItem(
                     selected = item.selected,
                     onClick = item.onClick,
                     icon = { Icon(item.icon, null) },
                     label = { SdoNavigationLabel(item.label) },
+                    colors = itemColors,
                 )
             }
         }
-        return
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+@Composable
+private fun CyberGrungeNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxHeight().width(136.dp)
             .background(MaterialTheme.colorScheme.background)
@@ -108,45 +141,81 @@ fun SdoNavigationRail(items: List<SdoNavigationItem>, modifier: Modifier = Modif
 @Composable
 fun SdoNavigationBar(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
     if (LocalSdoPreferences.current.visualMode != SdoVisualMode.CYBERGRUNGE) {
-        NavigationBar(modifier) {
+        StandardNavigationBar(items = items, modifier = modifier)
+        return
+    }
+    CyberGrungeNavigationBar(items = items, modifier = modifier)
+}
+
+@Composable
+private fun StandardNavigationBar(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            val itemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             items.forEach { item ->
                 NavigationBarItem(
                     selected = item.selected,
                     onClick = item.onClick,
                     icon = { Icon(item.icon, null) },
                     label = { SdoNavigationLabel(item.label) },
+                    colors = itemColors,
                 )
             }
         }
-        return
     }
+}
+
+@Composable
+private fun CyberGrungeNavigationBar(items: List<SdoNavigationItem>, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .7f))
             .navigationBarsPadding()
             .selectableGroup()
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items.forEachIndexed { index, item ->
-            val shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp)
-            val accent = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).border(1.dp, accent, shape).clip(shape)
-                    .background(if (item.selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f) else MaterialTheme.colorScheme.surface)
-                    .selectable(selected = item.selected, role = Role.Tab, onClick = item.onClick)
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                AdaptiveSingleLineText(
-                    text = item.label.uppercase(),
-                    color = if (item.selected) accent else MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp),
-                    minimumSize = 6.sp,
-                )
-            }
+        items.forEach { item ->
+            CyberGrungeNavigationBarCell(item = item, modifier = Modifier.weight(1f))
         }
+    }
+}
+
+@Composable
+private fun CyberGrungeNavigationBarCell(
+    item: SdoNavigationItem,
+    modifier: Modifier = Modifier,
+) {
+    val shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp)
+    val accent = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val container = if (item.selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f) else MaterialTheme.colorScheme.surface
+    val iconTint = if (item.selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor = if (item.selected) accent else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier.heightIn(min = 58.dp).border(1.dp, accent, shape).clip(shape)
+            .background(container)
+            .selectable(selected = item.selected, role = Role.Tab, onClick = item.onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(imageVector = item.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+        AdaptiveSingleLineText(
+            text = item.label.uppercase(),
+            color = textColor,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.sp),
+            minimumSize = 6.sp,
+        )
     }
 }
 

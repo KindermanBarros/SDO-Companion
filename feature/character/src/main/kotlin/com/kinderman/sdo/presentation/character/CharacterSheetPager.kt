@@ -3,13 +3,21 @@ package com.kinderman.sdo.presentation.character
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.kinderman.sdo.ui.LocalSdoWindowClass
+import com.kinderman.sdo.ui.SdoFilterChip
+import com.kinderman.sdo.ui.SdoWindowClass
 import com.kinderman.sdo.ui.sdoClickable
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -72,7 +80,12 @@ import com.kinderman.sdo.presentation.achievements.achievementsSheetItems
 import com.kinderman.sdo.presentation.achievements.rememberAchievementsUiState
 import java.util.UUID
 
-private enum class SheetPageGroup { DIVINE, CORE, WORLD, CHRONICLE }
+private enum class SheetPageGroup(val label: String) {
+    DIVINE("DIVINO"),
+    CORE("NÚCLEO"),
+    WORLD("MUNDO"),
+    CHRONICLE("CRÔNICA"),
+}
 
 internal enum class SheetPage(
     val code: String,
@@ -195,37 +208,51 @@ private fun CharacterSheetPages(
     val pageScrollStates = pages.map { rememberLazyListState() }
     val scope = rememberCoroutineScope()
     var pageMenu by remember { mutableStateOf(false) }
+    val isExpanded = LocalSdoWindowClass.current == SdoWindowClass.EXPANDED
+    val navigateToPage: (Int) -> Unit = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
 
-    Column(modifier.fillMaxSize()) {
-        SheetPageNavigator(
-            pages = pages,
-            currentPage = pagerState.currentPage,
-            menuExpanded = pageMenu,
-            onMenuExpandedChange = { pageMenu = it },
-            onNavigate = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-            conceptual = conceptual,
-        )
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f),
-            key = { pages[it].name },
-            beyondViewportPageCount = 0,
-        ) { pageIndex ->
-            SheetPageContent(
-                page = pages[pageIndex],
-                character = character,
-                session = session,
-                catalog = catalog,
-                characters = characters,
-                editable = editable,
-                onChange = onChange,
-                onOpenPhotoPicker = onOpenPhotoPicker,
-                onImportAchievementIcon = onImportAchievementIcon,
-                scrollState = pageScrollStates[pageIndex],
-                saveError = saveError,
-                canChangeAscension = canChangeAscension,
-                patronPresenca = patronPresenca,
+    Row(modifier.fillMaxSize()) {
+        if (isExpanded) {
+            SheetSectionIndexRail(
+                pages = pages,
+                currentPage = pagerState.currentPage,
+                conceptual = conceptual,
+                onNavigate = navigateToPage,
             )
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            SheetPageNavigator(
+                pages = pages,
+                currentPage = pagerState.currentPage,
+                menuExpanded = pageMenu,
+                onMenuExpandedChange = { pageMenu = it },
+                onNavigate = navigateToPage,
+                conceptual = conceptual,
+                showGroupJumpStrip = !isExpanded,
+            )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f),
+                key = { pages[it].name },
+                beyondViewportPageCount = 0,
+            ) { pageIndex ->
+                SheetPageContent(
+                    page = pages[pageIndex],
+                    character = character,
+                    session = session,
+                    catalog = catalog,
+                    characters = characters,
+                    editable = editable,
+                    onChange = onChange,
+                    onOpenPhotoPicker = onOpenPhotoPicker,
+                    onImportAchievementIcon = onImportAchievementIcon,
+                    scrollState = pageScrollStates[pageIndex],
+                    saveError = saveError,
+                    canChangeAscension = canChangeAscension,
+                    patronPresenca = patronPresenca,
+                )
+            }
         }
     }
     character.abilityDuplicates().firstOrNull()?.let { duplicate ->
@@ -266,6 +293,107 @@ private fun sheetPageSectionSubtitle(
     "SEÇÃO ${currentPage + 1} DE $pageCount"
 }
 
+private fun sheetJumpGroupLabel(group: SheetPageGroup, conceptual: Boolean): String = when {
+    conceptual && (group == SheetPageGroup.CORE || group == SheetPageGroup.WORLD) -> "RECEPTÁCULO"
+    else -> group.label
+}
+
+private data class SheetGroupJumpTarget(
+    val label: String,
+    val firstIndex: Int,
+    val active: Boolean,
+)
+
+private fun buildSheetGroupJumpTargets(
+    pages: List<SheetPage>,
+    currentPage: Int,
+    conceptual: Boolean,
+): List<SheetGroupJumpTarget> {
+    val activeLabel = sheetJumpGroupLabel(pages[currentPage].pageGroup(), conceptual)
+    val seen = linkedMapOf<String, Int>()
+    pages.forEachIndexed { index, page ->
+        val label = sheetJumpGroupLabel(page.pageGroup(), conceptual)
+        if (label !in seen) seen[label] = index
+    }
+    return seen.entries.map { (label, firstIndex) ->
+        SheetGroupJumpTarget(label = label, firstIndex = firstIndex, active = label == activeLabel)
+    }
+}
+
+@Composable
+private fun SheetSectionIndexRail(
+    pages: List<SheetPage>,
+    currentPage: Int,
+    conceptual: Boolean,
+    onNavigate: (Int) -> Unit,
+) {
+    val grouped = remember(pages, conceptual) {
+        pages.withIndex().groupBy { sheetJumpGroupLabel(it.value.pageGroup(), conceptual) }
+    }
+    Column(
+        modifier = Modifier
+            .width(224.dp)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .testTag("sheet_section_rail"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        grouped.forEach { (groupLabel, entries) ->
+            val groupColor = if (conceptual && groupLabel != "CRÔNICA") DivineGoldAccent else MaterialTheme.colorScheme.primary
+            Text(
+                text = groupLabel,
+                color = groupColor,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp, bottom = 2.dp),
+            )
+            entries.forEach { (index, option) ->
+                SheetSectionIndexRailItem(
+                    option = option,
+                    selected = index == currentPage,
+                    conceptual = conceptual,
+                    onClick = { onNavigate(index) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetSectionIndexRailItem(
+    option: SheetPage,
+    selected: Boolean,
+    conceptual: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = if (conceptual && !option.isVesselTab) DivineGoldAccent else MaterialTheme.colorScheme.primary
+    val borderColor = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+    val codeColor = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val labelColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = CutCornerShape(topEnd = 10.dp, bottomStart = 8.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().border(1.dp, borderColor, shape).sdoClickable(onClick = onClick),
+        color = containerColor,
+        shape = shape,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = option.code, color = codeColor, style = MaterialTheme.typography.labelSmall)
+            AdaptiveSingleLineText(
+                text = option.label,
+                color = labelColor,
+                style = MaterialTheme.typography.labelLarge,
+                minimumSize = 8.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SheetPageNavigator(
     pages: List<SheetPage>,
@@ -274,59 +402,85 @@ private fun SheetPageNavigator(
     onMenuExpandedChange: (Boolean) -> Unit,
     onNavigate: (Int) -> Unit,
     conceptual: Boolean = false,
+    showGroupJumpStrip: Boolean = true,
 ) {
     val page = pages[currentPage]
     val isVessel = conceptual && page.isVesselTab
     val sectionSubtitle = sheetPageSectionSubtitle(page, currentPage, pages.size, conceptual)
     val navAccent = if (conceptual && !page.isVesselTab) DivineGoldAccent else MaterialTheme.colorScheme.primary
     val subtitleColor = if (isVessel) DivineGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = .72f),
-                shape = CutCornerShape(topEnd = 16.dp, bottomStart = 12.dp),
-            ),
-        color = MaterialTheme.colorScheme.surface,
-        shape = CutCornerShape(topEnd = 16.dp, bottomStart = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SdoIconButton(
-                onClick = { onNavigate(currentPage - 1) },
-                enabled = currentPage > 0,
-                modifier = Modifier.testTag("sheet_page_prev"),
-            ) {
-                Icon(Icons.Default.ChevronLeft, "Página anterior")
+    Column(Modifier.fillMaxWidth()) {
+        if (showGroupJumpStrip) {
+            val groupTargets = remember(pages, currentPage, conceptual) {
+                buildSheetGroupJumpTargets(pages, currentPage, conceptual)
             }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .sdoClickable { onMenuExpandedChange(true) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-            ) {
-                SheetPageNavigatorLabel(
-                    page = page,
-                    sectionSubtitle = sectionSubtitle,
-                    subtitleColor = subtitleColor,
-                    navAccent = navAccent,
-                )
-                SheetPageNavigatorDropdown(
-                    pages = pages,
-                    conceptual = conceptual,
-                    navAccent = navAccent,
-                    expanded = menuExpanded,
-                    onDismiss = { onMenuExpandedChange(false) },
-                    onNavigate = onNavigate,
-                )
+            if (groupTargets.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                        .testTag("sheet_group_jump_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    groupTargets.forEach { target ->
+                        SdoFilterChip(
+                            label = target.label,
+                            selected = target.active,
+                            onClick = { onNavigate(target.firstIndex) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
-            SdoIconButton(
-                onClick = { onNavigate(currentPage + 1) },
-                enabled = currentPage < pages.lastIndex,
-                modifier = Modifier.testTag("sheet_page_next"),
-            ) {
-                Icon(Icons.Default.ChevronRight, "Próxima página")
+        }
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .border(
+                    width = 1.dp,
+                    color = navAccent.copy(alpha = .72f),
+                    shape = CutCornerShape(topEnd = 16.dp, bottomStart = 12.dp),
+                ),
+            color = MaterialTheme.colorScheme.surface,
+            shape = CutCornerShape(topEnd = 16.dp, bottomStart = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SdoIconButton(
+                    onClick = { onNavigate(currentPage - 1) },
+                    enabled = currentPage > 0,
+                    modifier = Modifier.testTag("sheet_page_prev"),
+                ) {
+                    Icon(Icons.Default.ChevronLeft, "Página anterior")
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .sdoClickable { onMenuExpandedChange(true) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    SheetPageNavigatorLabel(
+                        page = page,
+                        sectionSubtitle = sectionSubtitle,
+                        subtitleColor = subtitleColor,
+                        navAccent = navAccent,
+                    )
+                    SheetPageNavigatorDropdown(
+                        pages = pages,
+                        conceptual = conceptual,
+                        navAccent = navAccent,
+                        expanded = menuExpanded,
+                        onDismiss = { onMenuExpandedChange(false) },
+                        onNavigate = onNavigate,
+                    )
+                }
+                SdoIconButton(
+                    onClick = { onNavigate(currentPage + 1) },
+                    enabled = currentPage < pages.lastIndex,
+                    modifier = Modifier.testTag("sheet_page_next"),
+                ) {
+                    Icon(Icons.Default.ChevronRight, "Próxima página")
+                }
             }
         }
     }

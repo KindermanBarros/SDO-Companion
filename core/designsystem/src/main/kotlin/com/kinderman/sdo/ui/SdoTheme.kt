@@ -119,15 +119,17 @@ private val hudColors = darkColorScheme(
     secondary = Color(0xFF5690DA),
     onSecondary = Color(0xFF040D1B),
     tertiary = Color(0xFFEE227D),
-    onTertiary = Color(0xFF040D1B),
+    onTertiary = Color(0xFFFCFCFD),
     background = Color(0xFF040D1B),
     onBackground = Color(0xFFFCFCFD),
-    surface = Color(0xFF191B1C),
+    surface = Color(0xFF121A24),
     onSurface = Color(0xFFFCFCFD),
-    surfaceVariant = Color(0xFF132B49),
+    surfaceVariant = Color(0xFF162B45),
     onSurfaceVariant = Color(0xFFCADCF2),
+    outline = Color(0xFF496B91),
+    outlineVariant = Color(0xFF244061),
     error = Color(0xFFEE227D),
-    onError = Color(0xFF040D1B),
+    onError = Color(0xFFFCFCFD),
 )
 
 private val cybergrungeColors = darkColorScheme(
@@ -396,13 +398,13 @@ private fun cyberGrungeTypography(scale: Float): Typography {
         headlineSmall = TextStyle(fontFamily = heading, fontSize = (25 * scale).sp, lineHeight = (32 * scale).sp, platformStyle = safeFontMetrics),
         titleLarge = TextStyle(fontFamily = heading, fontSize = (22 * scale).sp, lineHeight = (29 * scale).sp, platformStyle = safeFontMetrics),
         titleMedium = TextStyle(fontFamily = heading, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp, platformStyle = safeFontMetrics),
-        titleSmall = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (19 * scale).sp, platformStyle = safeFontMetrics),
-        bodyLarge = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (18 * scale).sp, platformStyle = safeFontMetrics),
-        bodyMedium = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (17 * scale).sp, platformStyle = safeFontMetrics),
-        bodySmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
-        labelLarge = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (16 * scale).sp, platformStyle = safeFontMetrics),
-        labelMedium = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
-        labelSmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (14 * scale).sp, platformStyle = safeFontMetrics),
+        titleSmall = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (20 * scale).sp, platformStyle = safeFontMetrics),
+        bodyLarge = TextStyle(fontFamily = terminal, fontSize = (12 * scale).sp, lineHeight = (20 * scale).sp, platformStyle = safeFontMetrics),
+        bodyMedium = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (19 * scale).sp, platformStyle = safeFontMetrics),
+        bodySmall = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (17 * scale).sp, platformStyle = safeFontMetrics),
+        labelLarge = TextStyle(fontFamily = terminal, fontSize = (11 * scale).sp, lineHeight = (18 * scale).sp, platformStyle = safeFontMetrics),
+        labelMedium = TextStyle(fontFamily = terminal, fontSize = (10 * scale).sp, lineHeight = (16 * scale).sp, platformStyle = safeFontMetrics),
+        labelSmall = TextStyle(fontFamily = terminal, fontSize = (9 * scale).sp, lineHeight = (15 * scale).sp, platformStyle = safeFontMetrics),
     )
 }
 
@@ -620,7 +622,7 @@ fun SdoInsetCard(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-            .border(1.dp, accent, shape)
+            .border(1.dp, accent.copy(alpha = 0.52f), shape)
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,

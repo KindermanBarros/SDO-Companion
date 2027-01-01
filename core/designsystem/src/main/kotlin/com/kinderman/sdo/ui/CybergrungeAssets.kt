@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Code-native assets for the experimental Cybergrunge terminal interface. */
+/** Code-native assets for the Cybergrunge terminal interface. */
 @Composable
 internal fun CyberGrungeBackdrop(modifier: Modifier = Modifier) {
     val signal = MaterialTheme.colorScheme.primary

@@ -16,20 +16,20 @@ object SdoSpacingTokens {
 }
 
 object SdoOpacityTokens {
-    const val GRID_MINOR = .16f
-    const val GRID_MAJOR = .40f
-    const val BORDER = .72f
+    const val GRID_MINOR = .09f
+    const val GRID_MAJOR = .22f
+    const val BORDER = .64f
     const val GRUNGE = .075f
 }
 
 object SdoShapeTokens {
     val control: Shape @Composable get() = if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CutCornerShape(topStart = 2.dp, topEnd = 14.dp, bottomStart = 10.dp)
-    } else CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
+        CutCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomStart = 10.dp)
+    } else CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)
 
     val panel: Shape @Composable get() = if (LocalSdoPreferences.current.visualMode == SdoVisualMode.CYBERGRUNGE) {
-        CutCornerShape(topStart = 3.dp, topEnd = 28.dp, bottomStart = 18.dp, bottomEnd = 2.dp)
-    } else CutCornerShape(topEnd = 22.dp, bottomStart = 14.dp)
+        CutCornerShape(topStart = 2.dp, topEnd = 20.dp, bottomStart = 14.dp, bottomEnd = 2.dp)
+    } else CutCornerShape(topEnd = 18.dp, bottomStart = 12.dp)
 }
 
 object SdoMotionTokens {

@@ -2,6 +2,20 @@
 
 Centralizes active task states (`InProgress` / `InDevReview`), durable project invariants, and concise delivery history. Never create separate history/task files. Detailed commit history lives in `git log`.
 
+## 2026-12-31 21:50 America/La_Paz — SDO Design v2 UI system refactor, Cybergrunge graduation & Tablet layouts (`InDevReview`)
+
+- Isolated on dedicated branch `lab/sdo-design-v2` (pre-existing `2026-12-23` uncommitted edits preserved in `stash@{0}: On main: wip-2026-12-23-sheet-sync`). Designed and reviewed in Stitch (`2853370747418458609` v1 baseline; `13327637853973584034` SDO Design v2).
+- **`:core:designsystem` tokens, Cybergrunge graduation & navigation**:
+  - Refined Standard *Ciano Industrial* (`hudColors`: `#121A24` surface, `#162B45` inset, `#244061` outline, `#FCFCFD` `onError`/`onTertiary`), quiet HUD grid (`0.09`/`0.22`), refined chamfered shapes (`18dp/12dp` panels, `12dp/8dp` controls), and subdued `SdoInsetCard` border (`0.52f` alpha).
+  - **Graduated Cybergrunge out of Experimental**: removed `"experimental"` from `SdoVisualMode.CYBERGRUNGE.description`, removed `ExperimentalBadge()` from `SettingsScreen`, preserved full possessed terminal identity (`Press Start 2P`/`Acidic`/`Drunk Fonts`, glitches, 7-dash chrome, RGB edge tears, empty-signal bars, `SDO//OS` rail), expanded pixel line-heights (`15–20sp`), and upgraded `CyberGrungeNavigationBar` to `58dp` chamfered icon+label cells with complete Portuguese labels.
+  - Upgraded Standard `SdoNavigationBar`/`SdoNavigationRail` to HUD surface with dividers and `SDO` header; added `SdoTwoPaneLayout` and `1280dp` `SdoContentFrame` in `SdoResponsive.kt`.
+- **Phone ergonomics & Tablet multi-pane layouts (`EXPANDED >= 840dp`)**:
+  - `DashboardScreen`: replaced floating `+` FAB with inline chamfered `+ NOVA FICHA` (`dashboard_add_character`), plus `DashboardTabletInspectorPane` Master-Detail layout.
+  - `CharacterSheetPager`: added 1-tap `SheetPageGroup` jump strip (`NÚCLEO`/`MUNDO`/`CRÔNICA` or `DIVINO`/`RECEPTÁCULO`/`CRÔNICA`) and `224dp` persistent `SheetSectionIndexRail` on tablets.
+  - `SessionModeScreen`: added Tablet 2-Pane tactical HUD (`SdoTwoPaneLayout`); `HistorianDashboardScreen`: added Tablet 2-column operational party grid.
+- **Design docs**: updated `docs/design/{design_system,standard,standard_tokens,cybergrunge}.md` (all <=91 lines).
+- **Validation**: `detekt` (0 issues across all 6 touched modules), `:core:designsystem:testDebugUnitTest`, `:feature:character:testDebugUnitTest`, `:app:testDevDebugUnitTest` (incl. 7/7 Konsist tests), `:app:assembleDevDebug`, `:app:assembleDevDebugAndroidTest`, `:app:lintProdDebug` (0 errors/warnings), and emulator verification on `emulator-5554` (API 37): `S24UltraFlowCaptureTest`, `SharedVisualIdentityTest`, and `CyberGrungeComponentsInstrumentedTest` passed (`8/8`), with 27 Phone (`1440×3120`) and 27 Tablet (`1200×800dp`) live screenshots captured and inspected across Standard and Cybergrunge. Physical-device acceptance remains owner-owned.
+
 ## 2026-12-20 10:42 America/La_Paz — Player sheet recovery (InDevReview)
 
 - 2026-12-20 10:48 America/La_Paz. Read-only production diagnosis confirmed that a partial metadata replacement removed required ability name and cost. The active sheet failed to decode on an empty store. A separate older deletion predates the incident. Merging missing ability and power values from revision-one receipt base values into a temporary copy restored the active sheet in the JVM sync harness. Initial diagnosis was read-only.

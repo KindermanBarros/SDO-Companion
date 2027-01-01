@@ -20,9 +20,9 @@ Do not stack barcodes, seals and diagonal cuts together more than once in the sa
 ## Geometry and density
 
 - Base grid 4dp; primary rhythm 8/12/16/24dp.
-- Main panels: `CutCornerShape(topEnd = 22.dp, bottomStart = 14.dp)`.
-- Character cards: top-end 24dp / bottom-start 12dp; cells and inputs: 12dp / 8dp.
-- Background grid: minor lines every 12dp (`Grid`, alpha 0.16), major guides every 48dp (`GridGuide`, alpha 0.40).
+- Main panels: `CutCornerShape(topEnd = 18.dp, bottomStart = 12.dp)` (refined corner bite for phone width).
+- Character cards: top-end 24dp / bottom-start 12dp; cells, inset cards and inputs: `CutCornerShape(topEnd = 12.dp, bottomStart = 8.dp)`.
+- Background grid: minor lines every 12dp (`Grid`, alpha 0.09), major guides every 48dp (`GridGuide`, alpha 0.22) so foreground data leads cleanly.
 - Compact density removes excess spacing, never legibility, complete labels or touch area.
 - Enlarged reading uses the existing preference (1.16 multiplier); preserve system scaling.
 
@@ -79,11 +79,12 @@ No strobe, shake or rapid high-contrast flashes in Standard; Cybergrunge's separ
 
 ## Responsive layout
 
-- Compact phones use one column; pairs are reserved for short fields. Increase grid cell width for enlarged text.
-- Side navigation starts at 600dp width and 480dp usable height; smaller/short windows use bottom navigation. Compact sheets retain their no-bottom-bar behavior.
-- Main content maximum width 1120dp; login 640dp. Navigation stays outside that limit and respects safe insets.
+- Compact phones use one column; pairs are reserved for short numeric fields. Increase grid cell width for enlarged text.
+- Dashboard places `+ NOVA FICHA` inline in the action bar (no floating FAB overlapping cards).
+- Side navigation (`SdoNavigationRail`, HUD-styled surface with `SDO` header and divider) starts at 600dp width and 480dp usable height; smaller/short windows use HUD-styled `SdoNavigationBar`. Compact sheets retain their no-bottom-bar behavior.
+- Expanded tablets (`>=840dp`) use `SdoTwoPaneLayout` (`maxContentWidth = 1280dp`): Dashboard Master-Detail inspector, Character Sheet persistent left Section Index Rail, 2-Pane Session HUD, and 2-column Historian grid.
 - Settings uses adaptive panels at least 360dp before text scaling, with full-width heading/local warning. Filters reflow complete account/campaign names.
-- Preserve the current canonical sheet order, page navigation and saved per-page scroll; the approved task contract owns scoped index refinements, not an old page-number table.
+- Preserve the current canonical sheet order, 1-tap group jump strip, page navigation and saved per-page scroll.
 
 ## Implementation
 
